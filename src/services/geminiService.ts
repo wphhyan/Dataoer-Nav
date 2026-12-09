@@ -1,8 +1,11 @@
 import { AIConfig } from "../types";
+import { AI_PROXY_API_ENDPOINT, SYNC_PASSWORD_KEY } from "../utils/constants";
+import { safeGetStorage } from "../utils/storage";
 
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
 const AI_REQUEST_TIMEOUT_MS = 15000;
+const AI_PROXY_REQUEST_TIMEOUT_MS = 22000;
 
 export interface TestConnectionResult {
     ok: boolean;
@@ -15,15 +18,50 @@ export interface FetchModelsResult {
     endpoint?: string;
 }
 
+interface AIHttpResponse {
+    ok: boolean;
+    status: number;
+    text: string;
+}
+
+const isLoopbackHost = (hostname: string): boolean => {
+    const clean = hostname.toLowerCase();
+    return clean === 'localhost' || clean === '127.0.0.1' || clean === '[::1]' || clean === '::1';
+};
+
 const isLocalOrPrivateHost = (value: string): boolean => {
     const hostPart = value.split('/')[0].split(':')[0].toLowerCase();
     if (!hostPart) return false;
-    if (hostPart === 'localhost' || hostPart === '127.0.0.1' || hostPart === '0.0.0.0' || hostPart === '[::1]') {
+    if (isLoopbackHost(hostPart) || hostPart === '0.0.0.0') {
         return true;
     }
     if (hostPart.endsWith('.local')) return true;
     if (/^10\./.test(hostPart) || /^192\.168\./.test(hostPart)) return true;
     return /^172\.(1[6-9]|2\d|3[01])\./.test(hostPart);
+};
+
+const isPublicHttpsEndpoint = (rawUrl: string): boolean => {
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === 'https:' && !isLocalOrPrivateHost(parsed.hostname);
+    } catch {
+        return false;
+    }
+};
+
+const getMixedContentError = (rawUrl: string): string | null => {
+    if (typeof window === 'undefined' || window.location?.protocol !== 'https:') {
+        return null;
+    }
+    try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === 'http:' && !isLoopbackHost(parsed.hostname)) {
+            return '当前站点为 HTTPS，浏览器禁止直接访问 HTTP 局域网或明文地址；请为该服务配置公网 HTTPS 入口，或使用 HTTPS 云端接口';
+        }
+    } catch {
+        return null;
+    }
+    return null;
 };
 
 const normalizeBaseUrl = (rawBaseUrl?: string): string => {
@@ -102,6 +140,115 @@ const formatNetworkError = (error: unknown, isModelsRequest: boolean): string =>
         : '无法连接到接口，请检查 Base URL、网络连接或第三方接口的跨域（CORS）设置';
 };
 
+const performDirectAIRequest = async (
+    url: string,
+    method: 'GET' | 'POST',
+    headers: Record<string, string>,
+    body: string | undefined,
+    isModelsRequest: boolean
+): Promise<AIHttpResponse> => {
+    let response: Response;
+    try {
+        response = await fetchWithTimeout(url, {
+            method,
+            headers,
+            body: method === 'POST' ? body : undefined
+        });
+    } catch (error) {
+        throw new Error(formatNetworkError(error, isModelsRequest));
+    }
+    const text = await response.text();
+    return {
+        ok: response.ok,
+        status: response.status,
+        text
+    };
+};
+
+const performAIRequest = async (
+    url: string,
+    init: { method: 'GET' | 'POST'; headers: Record<string, string>; body?: string },
+    isModelsRequest: boolean
+): Promise<AIHttpResponse> => {
+    const mixedContentError = getMixedContentError(url);
+    if (mixedContentError) {
+        throw new Error(mixedContentError);
+    }
+
+    if (typeof window !== 'undefined' && isPublicHttpsEndpoint(url)) {
+        const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
+        const proxyHeaders: Record<string, string> = {
+            'Content-Type': 'application/json',
+            ...(syncPassword ? { 'X-Sync-Password': syncPassword } : {})
+        };
+
+        let proxyResponse: Response | null = null;
+        try {
+            proxyResponse = await fetchWithTimeout(
+                AI_PROXY_API_ENDPOINT,
+                {
+                    method: 'POST',
+                    headers: proxyHeaders,
+                    body: JSON.stringify({
+                        url,
+                        method: init.method,
+                        headers: init.headers,
+                        ...(init.method === 'POST' && init.body !== undefined ? { body: init.body } : {})
+                    })
+                },
+                AI_PROXY_REQUEST_TIMEOUT_MS
+            );
+        } catch {
+            // 代理端点连接异常时自动尝试浏览器直连
+            proxyResponse = null;
+        }
+
+        if (proxyResponse && proxyResponse.status !== 404) {
+            let envelope: {
+                proxyError?: boolean;
+                code?: string;
+                error?: string;
+                status?: number;
+                body?: string;
+            } | null = null;
+
+            try {
+                const parsed = await proxyResponse.json();
+                if (parsed && typeof parsed === 'object') {
+                    envelope = parsed;
+                }
+            } catch {
+                envelope = null;
+            }
+
+            if (envelope) {
+                if (envelope.proxyError === false && typeof envelope.status === 'number') {
+                    return {
+                        ok: envelope.status >= 200 && envelope.status < 300,
+                        status: envelope.status,
+                        text: typeof envelope.body === 'string' ? envelope.body : ''
+                    };
+                }
+
+                if (envelope.proxyError === true && envelope.code === 'PROXY_AUTH_REQUIRED') {
+                    // 未解锁站长密码时，允许 CORS 的公开接口仍可正常直连
+                    try {
+                        return await performDirectAIRequest(url, init.method, init.headers, init.body, isModelsRequest);
+                    } catch {
+                        throw new Error('该第三方接口拒绝浏览器跨域请求，请先在「数据」标签页填写同步密码以启用服务端转发');
+                    }
+                }
+
+                if (envelope.proxyError === true) {
+                    throw new Error(envelope.error || '服务端转发 AI 请求失败');
+                }
+            }
+        }
+    }
+
+    return performDirectAIRequest(url, init.method, init.headers, init.body, isModelsRequest);
+};
+
 const extractOpenAIMessageText = (content: unknown): string => {
     if (typeof content === 'string') return content.trim();
     if (Array.isArray(content)) {
@@ -148,9 +295,9 @@ const callGemini = async (config: AIConfig, prompt: string): Promise<string> => 
     const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
     const endpoint = `${baseUrl}/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
 
-    let response: Response;
-    try {
-        response = await fetchWithTimeout(endpoint, {
+    const response = await performAIRequest(
+        endpoint,
+        {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -159,17 +306,15 @@ const callGemini = async (config: AIConfig, prompt: string): Promise<string> => 
             body: JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }]
             })
-        });
-    } catch (error) {
-        throw new Error(formatNetworkError(error, false));
-    }
+        },
+        false
+    );
 
     if (!response.ok) {
-        const err = await response.text();
-        throw new Error(formatHttpError(response.status, err, false));
+        throw new Error(formatHttpError(response.status, response.text, false));
     }
 
-    const data = await response.json();
+    const data = JSON.parse(response.text);
     const parts = data?.candidates?.[0]?.content?.parts;
     if (!Array.isArray(parts)) return '';
     return parts
@@ -226,9 +371,9 @@ const requestOpenAIChat = async (config: AIConfig, systemPrompt: string, userPro
     }
 
     const endpoint = resolveOpenAIChatEndpoint(config.baseUrl);
-    let response: Response;
-    try {
-        response = await fetchWithTimeout(endpoint, {
+    const response = await performAIRequest(
+        endpoint,
+        {
             method: 'POST',
             headers: buildOpenAIHeaders(config.apiKey, true),
             body: JSON.stringify({
@@ -239,17 +384,15 @@ const requestOpenAIChat = async (config: AIConfig, systemPrompt: string, userPro
                 ],
                 temperature: 0.7
             })
-        });
-    } catch (error) {
-        throw new Error(formatNetworkError(error, false));
-    }
+        },
+        false
+    );
 
     if (!response.ok) {
-        const err = await response.text();
-        throw new Error(formatHttpError(response.status, err, false));
+        throw new Error(formatHttpError(response.status, response.text, false));
     }
 
-    const data = await response.json();
+    const data = JSON.parse(response.text);
     return extractOpenAIMessageText(data?.choices?.[0]?.message?.content);
 };
 
@@ -426,23 +569,30 @@ export const fetchAvailableModelsDetailed = async (config: AIConfig): Promise<Fe
     if (config.provider === 'gemini') {
         const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
         const endpoint = `${baseUrl}/v1beta/models`;
-        let response: Response;
+        let response: AIHttpResponse;
         try {
-            response = await fetchWithTimeout(endpoint, {
-                method: 'GET',
-                headers: { 'x-goog-api-key': config.apiKey.trim() }
-            });
+            response = await performAIRequest(
+                endpoint,
+                {
+                    method: 'GET',
+                    headers: { 'x-goog-api-key': config.apiKey.trim() }
+                },
+                true
+            );
         } catch (error) {
-            return { models: [], endpoint, error: formatNetworkError(error, true) };
+            return {
+                models: [],
+                endpoint,
+                error: error instanceof Error && error.message ? error.message : formatNetworkError(error, true)
+            };
         }
 
         if (!response.ok) {
-            const errText = await response.text();
-            return { models: [], endpoint, error: formatHttpError(response.status, errText, true) };
+            return { models: [], endpoint, error: formatHttpError(response.status, response.text, true) };
         }
 
         try {
-            const data = await response.json();
+            const data = JSON.parse(response.text);
             const rawModels = Array.isArray(data?.models) ? data.models : [];
             const hasGenerationMetadata = rawModels.some(
                 (m: any) => Array.isArray(m?.supportedGenerationMethods)
@@ -474,23 +624,30 @@ export const fetchAvailableModelsDetailed = async (config: AIConfig): Promise<Fe
     }
 
     const endpoint = resolveOpenAIModelsEndpoint(config.baseUrl);
-    let response: Response;
+    let response: AIHttpResponse;
     try {
-        response = await fetchWithTimeout(endpoint, {
-            method: 'GET',
-            headers: buildOpenAIHeaders(config.apiKey, false)
-        });
+        response = await performAIRequest(
+            endpoint,
+            {
+                method: 'GET',
+                headers: buildOpenAIHeaders(config.apiKey, false)
+            },
+            true
+        );
     } catch (error) {
-        return { models: [], endpoint, error: formatNetworkError(error, true) };
+        return {
+            models: [],
+            endpoint,
+            error: error instanceof Error && error.message ? error.message : formatNetworkError(error, true)
+        };
     }
 
     if (!response.ok) {
-        const errText = await response.text();
-        return { models: [], endpoint, error: formatHttpError(response.status, errText, true) };
+        return { models: [], endpoint, error: formatHttpError(response.status, response.text, true) };
     }
 
     try {
-        const data = await response.json();
+        const data = JSON.parse(response.text);
         const models = extractOpenAIModelIds(data);
         if (models.length === 0) {
             return {

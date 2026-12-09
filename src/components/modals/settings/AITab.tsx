@@ -246,7 +246,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks })
                         <Sparkles size={18} />
                     </div>
                     <div className="text-sm text-blue-800 dark:text-blue-200 leading-relaxed">
-                        <p>配置 AI 助手后，可自动为链接生成智能描述与分类建议。API Key 会保存在本地缓存并随您自己的 Cloudflare KV 数据同步，不会下发给公开访客，也不会发送到无关第三方服务器。</p>
+                        <p>配置 AI 助手后，可自动为链接生成智能描述与分类建议。公网 HTTPS 接口自动经由您自己的 Cloudflare Worker 同源转发，避免浏览器跨域拦截；API Key 仅保存在本地缓存并随您的 Cloudflare KV 同步，不会下发给公开访客。</p>
                     </div>
                 </div>
                 <div className="flex items-center justify-between gap-3 mt-1">
