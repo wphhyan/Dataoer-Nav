@@ -2,6 +2,15 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.1.8] - 2026-12-09
+
+### 新增功能与兼容性修复
+- Worker 新增仅站长可用的同源 AI 转发接口 `POST /api/v1/ai-proxy`（兼容 `/api/ai-proxy`），自动代发公网 `https://` 第三方模型请求，彻底解决 `slb.apikey.fan` 等不支持浏览器跨域（CORS）的中转接口刷不出模型的问题。
+- 转发接口强制校验同步密码 `X-Sync-Password`，屏蔽外站跨域调用，并内置严格 SSRF 防护（仅放行公网 HTTPS、拦截私网/回环/保留 IP 及危险重定向、限制 20 秒超时与收发体积上限）。
+- 前端对公网 HTTPS 接口自动走同源转发（本地仅跑 `vite dev` 返回 404 时自动回退直连）；从 HTTPS 页面填写 HTTP 局域网地址时直接给出明确的混合内容拦截提示。
+
+完整提交记录：[v0.1.7...v0.1.8 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.1.7...v0.1.8)
+
 ## [v0.1.7] - 2026-12-09
 
 ### 体验优化
