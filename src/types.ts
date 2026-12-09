@@ -136,7 +136,3 @@ export interface SyncConflict {
 
 // 同步状态枚举
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'pending' | 'error' | 'conflict';
-
-// 同步 API 响应
-export interface SyncApiResponse {
-}

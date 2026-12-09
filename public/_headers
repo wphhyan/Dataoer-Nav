@@ -6,5 +6,10 @@
 # 每次访问都要为每个文件发一次 304 校验请求；在走代理（单次往返约 200ms）的环境里
 # 这几个往返是纯粹的浪费。
 
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

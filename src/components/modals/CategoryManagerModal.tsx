@@ -3,7 +3,8 @@ import { X, ArrowUp, ArrowDown, Trash2, Edit2, Plus, Check, Palette, Square, Che
 import { Category } from '../../types';
 import { useDialog } from '../ui/DialogProvider';
 import Icon from '../ui/Icon';
-import IconSelector from '../ui/IconSelector';
+import { generateId } from '../../utils/id';
+const IconSelector = React.lazy(() => import('../ui/IconSelector'));
 import {
   canSetParent,
   flattenCategoryTree,
@@ -211,7 +212,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   const handleAdd = () => {
     if (!newCatName.trim()) return;
     const newCat: Category = {
-      id: Date.now().toString(),
+      id: generateId(),
       name: newCatName.trim(),
       icon: newCatIcon,
       hidden: newCatHidden,
@@ -543,13 +544,15 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                   </button>
                 </div>
                 <div className="flex-1 overflow-auto p-4">
-                  <IconSelector
-                    onSelectIcon={(iconName) => {
-                      handleIconSelect(iconName);
-                      setIsIconSelectorOpen(false);
-                      setIconSelectorTarget(null);
-                    }}
-                  />
+                  <React.Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">加载图标库...</div>}>
+                    <IconSelector
+                      onSelectIcon={(iconName) => {
+                        handleIconSelect(iconName);
+                        setIsIconSelectorOpen(false);
+                        setIconSelectorTarget(null);
+                      }}
+                    />
+                  </React.Suspense>
                 </div>
               </div>
             </div>

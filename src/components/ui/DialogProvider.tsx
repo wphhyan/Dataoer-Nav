@@ -1,16 +1,17 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { generateId } from '../../utils/id';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 
-type ToastVariant = 'info' | 'success' | 'warning' | 'error';
-type ConfirmVariant = 'default' | 'danger';
+export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
+export type ConfirmVariant = 'default' | 'danger';
 
-interface ToastItem {
+export interface ToastItem {
   id: string;
   message: string;
   variant: ToastVariant;
 }
 
-interface ConfirmOptions {
+export interface ConfirmOptions {
   title?: string;
   message: string;
   confirmText?: string;
@@ -23,7 +24,7 @@ interface ConfirmState {
   resolve: (value: boolean) => void;
 }
 
-interface DialogContextValue {
+export interface DialogContextValue {
   notify: (message: string, variant?: ToastVariant) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
 }
@@ -53,7 +54,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const notify = useCallback((message: string, variant: ToastVariant = 'info') => {
-    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const id = generateId();
     setToasts(prev => [...prev, { id, message, variant }]);
     setTimeout(() => removeToast(id), 2600);
   }, [removeToast]);

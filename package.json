@@ -12,7 +12,6 @@
     "build": "vite build",
     "preview": "vite preview",
     "deploy:workers": "npm run build && wrangler deploy",
-    "deploy:pages": "npm run build && wrangler pages deploy dist --project-name=y-nav",
     "kv:create": "wrangler kv:namespace create YNAV_WORKER_KV",
     "dev:workers": "npm run build && wrangler dev"
   },
@@ -22,7 +21,6 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource/manrope": "^5.2.8",
     "@fontsource/outfit": "^5.2.8",
-    "@google/genai": "^1.30.0",
     "lucide-react": "^0.554.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
@@ -32,8 +30,6 @@
     "@tailwindcss/vite": "^4.1.18",
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",
-    "autoprefixer": "^10.4.23",
-    "postcss": "^8.5.6",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",

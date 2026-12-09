@@ -4,6 +4,7 @@ import { Category } from '../../types';
 import Icon from '../ui/Icon';
 import { PRIVATE_CATEGORY_ID, SIDEBAR_COLLAPSED_CATEGORIES_KEY } from '../../utils/constants';
 import { flattenCategoryTree } from '../../utils/categoryTree';
+import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 
 interface SidebarProps {
   sidebarOpen: boolean;
@@ -27,71 +28,49 @@ interface SidebarProps {
   onOpenSettings: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({
-  sidebarOpen,
-  sidebarWidthClass,
-  isSidebarCollapsed,
-  navTitleText,
-  navTitleShort,
-  selectedCategory,
-  categories,
-  linkCounts,
-  privacyGroupEnabled,
-  isPrivateUnlocked,
-  privateCount,
-  repoUrl,
-  readOnly = false,
-  onSelectAll,
-  onSelectCategory,
-  onSelectPrivate,
-  onToggleCollapsed,
-  onOpenCategoryManager,
-  onOpenSettings
-}) => {
+const SidebarBrandTicker = React.memo<{ navTitleText: string }>(({ navTitleText }) => {
+  const prefersReducedMotion = typeof window !== 'undefined'
+    && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const brandLabel = React.useMemo(() => navTitleText.trim() || 'Dataoer Nav', [navTitleText]);
+  const ghostLabel = brandLabel.length >= 5 ? brandLabel : '00:00';
   // 状态机：'typing' | 'pausing' | 'deleting'
-  const [phase, setPhase] = React.useState<'typing' | 'pausing' | 'deleting'>('typing');
-  const [targetText, setTargetText] = React.useState('Nav'); // 当前要显示的目标文本
-  const [displayText, setDisplayText] = React.useState(''); // 实际显示的文本
+  const [phase, setPhase] = React.useState<'typing' | 'pausing' | 'deleting'>(
+    () => (prefersReducedMotion ? 'pausing' : 'typing')
+  );
+  const [targetText, setTargetText] = React.useState(brandLabel); // 当前要显示的目标文本
+  const [displayText, setDisplayText] = React.useState(() => (prefersReducedMotion ? brandLabel : '')); // 实际显示的文本
+  const [isPageHidden, setIsPageHidden] = React.useState(() => (
+    typeof document !== 'undefined' ? document.hidden : false
+  ));
 
-  // 被手动折叠的父分类（默认全部展开，折叠状态记在本地）
-  const [collapsedCategoryIds, setCollapsedCategoryIds] = React.useState<Set<string>>(() => {
-    try {
-      const raw = localStorage.getItem(SIDEBAR_COLLAPSED_CATEGORIES_KEY);
-      if (!raw) return new Set();
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
-
-  const toggleCategoryCollapsed = (categoryId: string) => {
-    setCollapsedCategoryIds(prev => {
-      const next = new Set(prev);
-      if (next.has(categoryId)) {
-        next.delete(categoryId);
-      } else {
-        next.add(categoryId);
-      }
-      try {
-        localStorage.setItem(SIDEBAR_COLLAPSED_CATEGORIES_KEY, JSON.stringify(Array.from(next)));
-      } catch {
-        // 忽略存储失败（隐私模式等）
-      }
-      return next;
-    });
-  };
-
-  // 展开成带层级的展示顺序
-  const categoryTree = React.useMemo(() => flattenCategoryTree(categories), [categories]);
-
-  // 核心打字机逻辑
   React.useEffect(() => {
-    let timeout: NodeJS.Timeout;
+    setTargetText(brandLabel);
+    setPhase(prefersReducedMotion ? 'pausing' : 'typing');
+    setDisplayText(prefersReducedMotion ? brandLabel : '');
+  }, [brandLabel, prefersReducedMotion]);
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleVisibilityChange = () => {
+      setIsPageHidden(document.hidden);
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
+  // 核心打字机逻辑（抽离到独立 memo 子组件，避免连带整个侧边栏重渲染；后台页签时自动暂停）
+  React.useEffect(() => {
+    if (prefersReducedMotion) {
+      setDisplayText(brandLabel);
+      return;
+    }
+    if (isPageHidden) return;
+
+    let timeout: ReturnType<typeof setTimeout>;
 
     const typeSpeed = 150;
     const deleteSpeed = 100;
-    const navPause = 5000; // Nav 停留较久
+    const navPause = 5000; // 品牌名称停留较久
     const timePauseMin = 3000;
     const timePauseMax = 6000; // 时间停留 3-6秒
 
@@ -118,7 +97,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     } else if (phase === 'pausing') {
       // 决定停留多久
       let delay = navPause;
-      if (targetText !== 'Nav') {
+      if (targetText !== brandLabel) {
         // 如果是时间，停留 3-6 秒
         delay = Math.floor(Math.random() * (timePauseMax - timePauseMin + 1)) + timePauseMin;
       }
@@ -134,16 +113,16 @@ const Sidebar: React.FC<SidebarProps> = ({
         }, deleteSpeed);
       } else {
         // 删除完毕，决定下一个文本
-        let nextText = 'Nav';
+        let nextText = brandLabel;
 
-        if (targetText === 'Nav') {
-          // 当前是 Nav，准备切换到其他信息
+        if (targetText === brandLabel) {
+          // 当前是品牌名称，准备切换到其他信息
           // 20% 概率显示日期，80% 显示时间
           const showDate = Math.random() < 0.2;
           nextText = showDate ? getCurrentDate() : getCurrentTime();
         } else {
-          // 当前是时间或日期，切回 Nav
-          nextText = 'Nav';
+          // 当前是时间或日期，切回品牌名称
+          nextText = brandLabel;
         }
 
         setTargetText(nextText);
@@ -152,13 +131,79 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
 
     return () => clearTimeout(timeout);
-  }, [displayText, phase, targetText]);
+  }, [displayText, phase, targetText, isPageHidden, prefersReducedMotion, brandLabel]);
+
+  return (
+    <div
+      className="relative flex items-center justify-center font-mono font-bold text-base max-w-[148px] overflow-hidden cursor-pointer select-none group"
+      title={brandLabel}
+    >
+      {/* Ghost element for layout sizing (holds the widest possible width) */}
+      <div className="flex items-center opacity-0 pointer-events-none whitespace-nowrap" aria-hidden="true">
+        <span className="mr-1.5">~/</span>
+        <span className="tracking-tight">{ghostLabel}</span>
+        <span className="w-2.5 ml-1"></span>
+      </div>
+
+      {/* Visible animated content */}
+      <div className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center whitespace-nowrap">
+        <span className="text-accent mr-1.5">~/</span>
+        <span className="text-slate-700 dark:text-slate-200 tracking-tight">{displayText}</span>
+        <span className="w-2.5 h-5 bg-accent ml-1 animate-pulse rounded-[2px] opacity-80 shadow-[0_0_8px_rgb(var(--accent-color)/0.6)]"></span>
+      </div>
+    </div>
+  );
+});
+
+const Sidebar: React.FC<SidebarProps> = ({
+  sidebarOpen,
+  sidebarWidthClass,
+  isSidebarCollapsed,
+  navTitleText,
+  navTitleShort,
+  selectedCategory,
+  categories,
+  linkCounts,
+  privacyGroupEnabled,
+  isPrivateUnlocked,
+  privateCount,
+  repoUrl,
+  readOnly = false,
+  onSelectAll,
+  onSelectCategory,
+  onSelectPrivate,
+  onToggleCollapsed,
+  onOpenCategoryManager,
+  onOpenSettings
+}) => {
+
+  // 被手动折叠的父分类（默认全部展开，折叠状态记在本地）
+  const [collapsedCategoryIds, setCollapsedCategoryIds] = React.useState<Set<string>>(() => {
+    const parsed = safeGetJsonStorage<string[]>(SIDEBAR_COLLAPSED_CATEGORIES_KEY, []);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  });
+
+  const toggleCategoryCollapsed = (categoryId: string) => {
+    setCollapsedCategoryIds(prev => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) {
+        next.delete(categoryId);
+      } else {
+        next.add(categoryId);
+      }
+      safeSetJsonStorage(SIDEBAR_COLLAPSED_CATEGORIES_KEY, Array.from(next));
+      return next;
+    });
+  };
+
+  // 展开成带层级的展示顺序
+  const categoryTree = React.useMemo(() => flattenCategoryTree(categories), [categories]);
 
   return (
     <aside
       className={`
         fixed lg:static inset-y-0 left-0 z-30 ${sidebarWidthClass} transform transition-all duration-300 ease-in-out
-        bg-white/40 dark:bg-slate-950/40 border-r border-slate-200/30 dark:border-white/5 backdrop-blur-2xl flex flex-col
+        bg-white/40 dark:bg-slate-950/40 border-r border-slate-200/30 dark:border-white/5 backdrop-blur-md flex flex-col
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
       `}
     >
@@ -171,26 +216,10 @@ const Sidebar: React.FC<SidebarProps> = ({
               className="h-9 w-9 rounded-xl bg-white/50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-white/10 flex items-center justify-center transition-all cursor-pointer shadow-sm hover:shadow-lg hover:shadow-accent/20 hover:border-accent/30 hover:bg-white dark:hover:bg-slate-800 hover:scale-105 active:scale-95 group"
               title="展开侧边栏"
             >
-              <span className="font-mono font-black text-xl text-slate-700 dark:text-slate-200 group-hover:text-accent transition-colors duration-300">Y</span>
+              <span className="font-mono font-black text-xl text-slate-700 dark:text-slate-200 group-hover:text-accent transition-colors duration-300">{navTitleShort || 'D'}</span>
             </button>
           ) : (
-            <div className="relative flex items-center justify-center font-mono font-bold text-lg cursor-pointer select-none group" title={navTitleText}>
-              {/* Ghost element for layout sizing (holds the widest possible width) */}
-              <div className="flex items-center opacity-0 pointer-events-none" aria-hidden="true">
-                <span className="mr-1.5">~/</span>
-                <span className="tracking-tight">Y-</span>
-                <span className="tracking-tight">00:00</span>
-                <span className="w-2.5 ml-1"></span>
-              </div>
-
-              {/* Visible animated content */}
-              <div className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center">
-                <span className="text-accent mr-1.5">~/</span>
-                <span className="text-slate-700 dark:text-slate-200 tracking-tight">Y-</span>
-                <span className="text-slate-700 dark:text-slate-200 tracking-tight">{displayText}</span>
-                <span className="w-2.5 h-5 bg-accent ml-1 animate-pulse rounded-[2px] opacity-80 shadow-[0_0_8px_rgb(var(--accent-color)/0.6)]"></span>
-              </div>
-            </div>
+            <SidebarBrandTicker navTitleText={navTitleText} />
           )}
         </div>
 
@@ -362,7 +391,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         {!isSidebarCollapsed && (
           <div className="px-3 pb-4">
             <div className="flex w-full items-center justify-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="font-mono font-semibold">元启 v{__APP_VERSION__}</span>
+              <span className="font-mono font-semibold truncate max-w-[140px]" title={navTitleText}>{navTitleText} v{__APP_VERSION__}</span>
               <span className="text-slate-300 dark:text-slate-600">·</span>
               <a
                 href={repoUrl}
@@ -380,4 +409,4 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
-export default Sidebar;
+export default React.memo(Sidebar);

@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { LinkItem, Category } from '../types';
+import { generateId } from '../utils/id';
 import { useDialog } from '../components/ui/DialogProvider';
 
 interface ContextMenuState {
@@ -129,7 +130,7 @@ export function useContextMenu({
         if (!contextMenu.link) return;
         const newLink: LinkItem = {
             ...contextMenu.link,
-            id: Date.now().toString(),
+            id: generateId(),
             createdAt: Date.now(),
             title: `${contextMenu.link.title} (副本)`,
             pinned: false, // Default to unpinned for duplicate? Or copy state? Let's unpin to be safe/clean.

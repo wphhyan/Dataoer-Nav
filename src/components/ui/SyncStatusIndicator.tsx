@@ -28,7 +28,8 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
 }) => {
     const [visible, setVisible] = useState(false);
     const [isExiting, setIsExiting] = useState(false);
-    const hideTimer = useRef<NodeJS.Timeout | null>(null);
+    const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const prevStatus = useRef<SyncStatus>(status);
 
     // 清除定时器
@@ -37,12 +38,20 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
             clearTimeout(hideTimer.current);
             hideTimer.current = null;
         }
+        if (exitTimer.current) {
+            clearTimeout(exitTimer.current);
+            exitTimer.current = null;
+        }
     };
 
     // 开始隐藏动画
     const startHide = () => {
+        if (exitTimer.current) {
+            clearTimeout(exitTimer.current);
+        }
         setIsExiting(true);
-        setTimeout(() => {
+        exitTimer.current = setTimeout(() => {
+            exitTimer.current = null;
             setVisible(false);
             setIsExiting(false);
         }, 300); // 动画持续时间
@@ -56,8 +65,13 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
 
     // 监听状态变化
     useEffect(() => {
-        // idle 状态不显示
+        // idle 状态不显示，但必须同步 prevStatus 以便下次切到 synced 能正常弹出
         if (status === 'idle') {
+            prevStatus.current = 'idle';
+            if (hideTimer.current) {
+                clearTimeout(hideTimer.current);
+                hideTimer.current = null;
+            }
             if (visible) startHide();
             return;
         }
@@ -74,7 +88,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
                 scheduleHide();
             }
         }
-    }, [status]);
+    }, [status, visible]);
 
     // 清理
     useEffect(() => {

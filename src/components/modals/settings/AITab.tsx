@@ -83,6 +83,8 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks })
         setProgress({ current: 0, total: missingLinks.length });
 
         let currentLinks = [...links];
+        let successCount = 0;
+        let failCount = 0;
 
         for (let i = 0; i < missingLinks.length; i++) {
             if (shouldStopRef.current) break;
@@ -90,15 +92,34 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks })
             const link = missingLinks[i];
             try {
                 const desc = await generateLinkDescription(link.title, link.url, config);
-                currentLinks = currentLinks.map(l => l.id === link.id ? { ...l, description: desc } : l);
-                onUpdateLinks(currentLinks);
-                setProgress({ current: i + 1, total: missingLinks.length });
+                if (desc && desc.trim()) {
+                    const cleanDesc = desc.trim();
+                    currentLinks = currentLinks.map(l => l.id === link.id ? { ...l, description: cleanDesc } : l);
+                    onUpdateLinks(currentLinks);
+                    successCount++;
+                } else {
+                    failCount++;
+                }
             } catch (e) {
+                failCount++;
                 console.error(`Failed to generate for ${link.title}`, e);
+            } finally {
+                setProgress({ current: i + 1, total: missingLinks.length });
             }
         }
 
+        const stoppedEarly = shouldStopRef.current;
         setIsProcessing(false);
+
+        if (stoppedEarly) {
+            notify(`已停止生成：成功 ${successCount} 条，失败 ${failCount} 条`, 'info');
+        } else if (failCount === 0) {
+            notify(`已为 ${successCount} 个链接补全描述`, 'success');
+        } else if (successCount > 0) {
+            notify(`已生成 ${successCount} 条描述，${failCount} 条生成失败（已保留空描述）`, 'warning');
+        } else {
+            notify('批量生成失败，请检查 AI 配置或网络连接', 'error');
+        }
     };
 
     return (
@@ -109,7 +130,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks })
                         <Sparkles size={18} />
                     </div>
                     <div className="text-sm text-blue-800 dark:text-blue-200 leading-relaxed">
-                        <p>配置 AI 助手后，可以自动为您的链接生成智能描述和分类建议。Key 仅存储在本地浏览器缓存中，不会发送到我们的服务器。</p>
+                        <p>配置 AI 助手后，可自动为链接生成智能描述与分类建议。API Key 会保存在本地缓存并随您自己的 Cloudflare KV 数据同步，不会下发给公开访客，也不会发送到无关第三方服务器。</p>
                     </div>
                 </div>
                 <div className="flex justify-end mt-1">
@@ -203,18 +224,16 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks })
                     </div>
                 </div>
 
-                {config.provider === 'openai' && (
-                    <div className="animate-in fade-in slide-in-from-top-1 duration-200">
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Base URL (可选)</label>
-                        <input
-                            type="text"
-                            value={config.baseUrl}
-                            onChange={(e) => onChange('baseUrl', e.target.value)}
-                            placeholder="https://api.openai.com/v1"
-                            className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                        />
-                    </div>
-                )}
+                <div className="animate-in fade-in slide-in-from-top-1 duration-200">
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Base URL (可选)</label>
+                    <input
+                        type="text"
+                        value={config.baseUrl}
+                        onChange={(e) => onChange('baseUrl', e.target.value)}
+                        placeholder={config.provider === 'gemini' ? 'https://generativelanguage.googleapis.com（留空默认官方）' : 'https://api.openai.com/v1'}
+                        className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                    />
+                </div>
             </div>
 
             <div className="pt-6 border-t border-slate-100 dark:border-slate-700/50">

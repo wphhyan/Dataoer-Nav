@@ -32,6 +32,12 @@ const LazyIcon: React.FC<LazyIconProps> = ({
     const [failed, setFailed] = React.useState(false);
 
     const url = React.useMemo(() => resolveIconUrl(src), [src]);
+    const [prevUrl, setPrevUrl] = React.useState(url);
+    if (url !== prevUrl) {
+        setPrevUrl(url);
+        setLoaded(false);
+        setFailed(false);
+    }
     const showImage = Boolean(url) && inView && !failed;
 
     return (
@@ -43,6 +49,7 @@ const LazyIcon: React.FC<LazyIconProps> = ({
             )}
             {showImage && (
                 <img
+                    key={url}
                     src={url}
                     alt={alt}
                     loading="lazy"

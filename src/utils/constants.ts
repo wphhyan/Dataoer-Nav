@@ -1,3 +1,6 @@
+import { generateId } from './id';
+import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage, safeSetStorage } from './storage';
+
 // Local Storage Keys
 export const LOCAL_STORAGE_KEY = 'ynav_data_cache_v2';
 export const AI_CONFIG_KEY = 'ynav_ai_config';
@@ -34,30 +37,42 @@ export const SYNC_API_ENDPOINT = '/api/v1/sync';
 export const SYNC_API_VERSION = 'v1';
 export const SYNC_DATA_SCHEMA_VERSION = 1;
 
-// GitHub Repo URL
-export const GITHUB_REPO_URL = 'https://github.com/yml2213/Y-Nav.git';
+// Brand & Repo Defaults
+export const DEFAULT_SITE_TITLE = 'Dataoer Nav - 个人智能导航';
+export const DEFAULT_NAV_TITLE = 'Dataoer Nav';
+export const GITHUB_REPO_URL = 'https://github.com/wphhyan/Dataoer-Nav';
 
 // 获取浏览器信息
-const getBrowserInfo = (): string => {
-    const ua = navigator.userAgent;
-    if (ua.includes('Edg/')) return 'Edge';
-    if (ua.includes('Chrome/')) return 'Chrome';
-    if (ua.includes('Firefox/')) return 'Firefox';
-    if (ua.includes('Safari/') && !ua.includes('Chrome')) return 'Safari';
-    if (ua.includes('OPR/') || ua.includes('Opera/')) return 'Opera';
+export const detectBrowserFromUA = (ua: string): string => {
+    if (/Edg(?:A|iOS)?\//i.test(ua)) return 'Edge';
+    if (/OPR\/|Opera\//i.test(ua)) return 'Opera';
+    if (/CriOS\/|Chrome\//i.test(ua)) return 'Chrome';
+    if (/FxiOS\/|Firefox\//i.test(ua)) return 'Firefox';
+    if (/Safari\//i.test(ua)) return 'Safari';
     return 'Unknown';
 };
 
-// 获取操作系统信息
-const getOSInfo = (): string => {
-    const ua = navigator.userAgent;
+// 获取操作系统信息（先匹配移动系统，避免 iOS/Android 命中 Mac/Linux）
+export const detectOSFromUA = (ua: string, maxTouchPoints: number = 0): string => {
+    if (/iPhone|iPad|iPod|iOS/i.test(ua) || (ua.includes('Mac') && maxTouchPoints > 1)) {
+        return 'iOS';
+    }
+    if (/Android/i.test(ua)) return 'Android';
     if (ua.includes('Win')) return 'Windows';
     if (ua.includes('Mac')) return 'macOS';
     if (ua.includes('Linux')) return 'Linux';
-    if (ua.includes('Android')) return 'Android';
-    if (ua.includes('iOS') || ua.includes('iPhone') || ua.includes('iPad')) return 'iOS';
     return 'Unknown';
 };
+
+const getBrowserInfo = (): string => (
+    typeof navigator !== 'undefined' ? detectBrowserFromUA(navigator.userAgent) : 'Unknown'
+);
+
+const getOSInfo = (): string => (
+    typeof navigator !== 'undefined'
+        ? detectOSFromUA(navigator.userAgent, navigator.maxTouchPoints || 0)
+        : 'Unknown'
+);
 
 // 设备信息接口
 export interface DeviceInfo {
@@ -69,30 +84,39 @@ export interface DeviceInfo {
 
 // 生成或获取设备唯一ID
 export const getDeviceId = (): string => {
-    let deviceId = localStorage.getItem(DEVICE_ID_KEY);
-    if (!deviceId) {
-        deviceId = `device_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-        localStorage.setItem(DEVICE_ID_KEY, deviceId);
+    let deviceId = safeGetStorage(DEVICE_ID_KEY);
+    const browser = getBrowserInfo();
+    const os = getOSInfo();
 
-        // 保存设备信息
+    if (!deviceId) {
+        deviceId = `device_${generateId()}`;
+        safeSetStorage(DEVICE_ID_KEY, deviceId);
+
         const deviceInfo: DeviceInfo = {
             id: deviceId,
-            browser: getBrowserInfo(),
-            os: getOSInfo(),
+            browser,
+            os,
             createdAt: Date.now()
         };
-        localStorage.setItem(DEVICE_INFO_KEY, JSON.stringify(deviceInfo));
+        safeSetJsonStorage(DEVICE_INFO_KEY, deviceInfo);
     } else {
-        // 如果是旧版本的设备ID,补充设备信息
-        const existingInfo = localStorage.getItem(DEVICE_INFO_KEY);
+        const existingInfo = safeGetJsonStorage<DeviceInfo | null>(DEVICE_INFO_KEY, null);
         if (!existingInfo) {
             const deviceInfo: DeviceInfo = {
                 id: deviceId,
-                browser: getBrowserInfo(),
-                os: getOSInfo(),
+                browser,
+                os,
                 createdAt: Date.now()
             };
-            localStorage.setItem(DEVICE_INFO_KEY, JSON.stringify(deviceInfo));
+            safeSetJsonStorage(DEVICE_INFO_KEY, deviceInfo);
+        } else if (existingInfo.browser !== browser || existingInfo.os !== os) {
+            const refreshedInfo: DeviceInfo = {
+                ...existingInfo,
+                id: existingInfo.id || deviceId,
+                browser,
+                os
+            };
+            safeSetJsonStorage(DEVICE_INFO_KEY, refreshedInfo);
         }
     }
     return deviceId;
@@ -100,11 +124,5 @@ export const getDeviceId = (): string => {
 
 // 获取设备信息
 export const getDeviceInfo = (): DeviceInfo | null => {
-    const infoStr = localStorage.getItem(DEVICE_INFO_KEY);
-    if (!infoStr) return null;
-    try {
-        return JSON.parse(infoStr);
-    } catch {
-        return null;
-    }
+    return safeGetJsonStorage<DeviceInfo | null>(DEVICE_INFO_KEY, null);
 };

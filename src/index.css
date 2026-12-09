@@ -1,16 +1,62 @@
 @import "tailwindcss";
-/* 字体只引 latin 子集。
-   全量子集里 cyrillic / greek / vietnamese 等 20/32 个子集本站完全用不到，
-   却会让渲染阻塞的 CSS 膨胀到 138KB。中文由 font-family 里的
-   PingFang SC / Microsoft YaHei 等系统字体兜底，不受影响。 */
-@import "@fontsource/manrope/latin-400.css";
-@import "@fontsource/manrope/latin-500.css";
-@import "@fontsource/manrope/latin-600.css";
-@import "@fontsource/manrope/latin-700.css";
-@import "@fontsource/outfit/latin-400.css";
-@import "@fontsource/outfit/latin-500.css";
-@import "@fontsource/outfit/latin-600.css";
-@import "@fontsource/outfit/latin-700.css";
+/* 字体仅引 latin 子集且只打包 woff2（现代浏览器均原生支持），避免附带无用旧格式 woff。
+   中文由 font-family 里的 PingFang SC / Microsoft YaHei 等系统字体兜底。 */
+@font-face {
+    font-family: 'Manrope';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 400;
+    src: url("@fontsource/manrope/files/manrope-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: 'Manrope';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 500;
+    src: url("@fontsource/manrope/files/manrope-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: 'Manrope';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 600;
+    src: url("@fontsource/manrope/files/manrope-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: 'Manrope';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 700;
+    src: url("@fontsource/manrope/files/manrope-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: 'Outfit';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 400;
+    src: url("@fontsource/outfit/files/outfit-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: 'Outfit';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 500;
+    src: url("@fontsource/outfit/files/outfit-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: 'Outfit';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 600;
+    src: url("@fontsource/outfit/files/outfit-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: 'Outfit';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 700;
+    src: url("@fontsource/outfit/files/outfit-latin-700-normal.woff2") format("woff2");
+}
 @variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -54,16 +100,14 @@
     /* slate-400 */
 }
 
-@media (prefers-color-scheme: dark) {
-    .dark ::-webkit-scrollbar-thumb {
-        background: #334155;
-        /* slate-700 */
-    }
+.dark ::-webkit-scrollbar-thumb {
+    background: #334155;
+    /* slate-700 */
+}
 
-    .dark ::-webkit-scrollbar-thumb:hover {
-        background: #475569;
-        /* slate-600 */
-    }
+.dark ::-webkit-scrollbar-thumb:hover {
+    background: #475569;
+    /* slate-600 */
 }
 
 /* Custom scrollbar for sidebar (hidden when needed) */
@@ -169,16 +213,14 @@
 }
 
 @keyframes aurora-shift {
-    0% {
-        background-position: 30% 20%;
+    0%, 100% {
+        transform: translate3d(-2%, -1.5%, 0) scale(1);
+        opacity: 0.9;
     }
 
     50% {
-        background-position: 70% 60%;
-    }
-
-    100% {
-        background-position: 30% 20%;
+        transform: translate3d(2%, 1.5%, 0) scale(1.04);
+        opacity: 1;
     }
 }
 
@@ -196,4 +238,15 @@
 
 .animate-aurora-shift {
     animation: aurora-shift 26s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-glow-drift,
+    .animate-glow-drift-alt,
+    .animate-glow-drift-slow,
+    .animate-aurora-shift,
+    .animate-shimmer-slow,
+    .animate-cursor-blink {
+        animation: none !important;
+    }
 }
