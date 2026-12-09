@@ -30,11 +30,11 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const safeHref = getSafeHref(link.url);
 
     const cardClasses = `
-        group relative transition-[transform,box-shadow,border-color] duration-200 rounded-2xl
+        group relative transition-[box-shadow,border-color] duration-200 rounded-2xl
         border bg-white dark:bg-slate-900/85
         ${isBatchEditMode
             ? 'cursor-pointer border-slate-200 dark:border-white/10'
-            : 'hover:-translate-y-1 hover:shadow-xl hover:shadow-accent/10 shadow-sm shadow-slate-200/50 dark:shadow-none cursor-pointer'
+            : 'hover:shadow-xl hover:shadow-accent/10 shadow-sm shadow-slate-200/50 dark:shadow-none cursor-pointer'
         }
         ${isSelected
             ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50 dark:bg-rose-900/10'
@@ -47,7 +47,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const colorClass = customToneStyle ? '' : getIconToneClass(link.icon, link.url, link.title);
 
     const iconContainerClasses = `
-        flex items-center justify-center shrink-0 rounded-xl overflow-hidden shadow-sm transition-transform duration-300 group-hover:scale-105
+        flex items-center justify-center shrink-0 rounded-xl overflow-hidden shadow-sm
         ${colorClass}
         ${isDetailedView
             ? 'w-12 h-12 border border-black/5 dark:border-white/5'

@@ -47,7 +47,7 @@ const SortableLinkCard: React.FC<SortableLinkCardProps> = ({
                     ? 'bg-emerald-500/10 border-emerald-400/50 ring-2 ring-emerald-500/20'
                     : 'bg-white/90 dark:bg-slate-900/85 border border-slate-200/60 dark:border-white/5'
                 }
-                ${isDragging ? 'shadow-2xl scale-105 z-50 ring-2 ring-accent' : 'hover:-translate-y-1 hover:shadow-xl hover:shadow-accent/10'}
+                ${isDragging ? 'shadow-2xl scale-105 z-50 ring-2 ring-accent' : 'hover:shadow-xl hover:shadow-accent/10'}
                 ${isDetailedView ? 'flex flex-col p-5 min-h-[120px]' : 'flex items-center p-3.5'}
             `}
             {...attributes}
