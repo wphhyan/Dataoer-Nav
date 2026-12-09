@@ -123,7 +123,7 @@ export function useConfig() {
 
     // Derived values
     const navTitleText = siteSettings.navTitle?.trim() || DEFAULT_NAV_TITLE;
-    const navTitleShort = Array.from<string>(navTitleText)[0]?.toUpperCase() || 'D';
+    const navTitleShort = Array.from<string>(navTitleText)[0]?.toUpperCase() || '大';
 
     return {
         // AI Config

@@ -2,7 +2,7 @@ import React from 'react';
 import { Settings, ChevronLeft, ChevronDown, ChevronRight } from 'lucide-react';
 import { Category } from '../../types';
 import Icon from '../ui/Icon';
-import { PRIVATE_CATEGORY_ID, SIDEBAR_COLLAPSED_CATEGORIES_KEY } from '../../utils/constants';
+import { DEFAULT_NAV_TITLE, FOOTER_BRAND_NAME, PRIVATE_CATEGORY_ID, SIDEBAR_COLLAPSED_CATEGORIES_KEY } from '../../utils/constants';
 import { flattenCategoryTree } from '../../utils/categoryTree';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 
@@ -28,11 +28,15 @@ interface SidebarProps {
   onOpenSettings: () => void;
 }
 
+const getVisualWidth = (text: string): number => (
+  Array.from(text).reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0)
+);
+
 const SidebarBrandTicker = React.memo<{ navTitleText: string }>(({ navTitleText }) => {
   const prefersReducedMotion = typeof window !== 'undefined'
     && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  const brandLabel = React.useMemo(() => navTitleText.trim() || 'Dataoer Nav', [navTitleText]);
-  const ghostLabel = brandLabel.length >= 5 ? brandLabel : '00:00';
+  const brandLabel = React.useMemo(() => navTitleText.trim() || DEFAULT_NAV_TITLE, [navTitleText]);
+  const ghostLabel = getVisualWidth(brandLabel) >= 5 ? brandLabel : '00:00';
   // 状态机：'typing' | 'pausing' | 'deleting'
   const [phase, setPhase] = React.useState<'typing' | 'pausing' | 'deleting'>(
     () => (prefersReducedMotion ? 'pausing' : 'typing')
@@ -216,7 +220,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               className="h-9 w-9 rounded-xl bg-white/50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-white/10 flex items-center justify-center transition-all cursor-pointer shadow-sm hover:shadow-lg hover:shadow-accent/20 hover:border-accent/30 hover:bg-white dark:hover:bg-slate-800 hover:scale-105 active:scale-95 group"
               title="展开侧边栏"
             >
-              <span className="font-mono font-black text-xl text-slate-700 dark:text-slate-200 group-hover:text-accent transition-colors duration-300">{navTitleShort || 'D'}</span>
+              <span className="font-mono font-black text-xl text-slate-700 dark:text-slate-200 group-hover:text-accent transition-colors duration-300">{navTitleShort || '大'}</span>
             </button>
           ) : (
             <SidebarBrandTicker navTitleText={navTitleText} />
@@ -391,7 +395,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         {!isSidebarCollapsed && (
           <div className="px-3 pb-4">
             <div className="flex w-full items-center justify-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="font-mono font-semibold truncate max-w-[140px]" title={navTitleText}>{navTitleText} v{__APP_VERSION__}</span>
+              <span className="font-mono font-semibold truncate max-w-[140px]" title={`${FOOTER_BRAND_NAME} v${__APP_VERSION__}`}>{FOOTER_BRAND_NAME} v{__APP_VERSION__}</span>
               <span className="text-slate-300 dark:text-slate-600">·</span>
               <a
                 href={repoUrl}
