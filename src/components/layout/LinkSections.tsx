@@ -366,7 +366,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
         {/* Pinned Section */}
         {showPinnedSection && (
-          <section className="pt-6">
+          <section className="pt-6" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' }}>
             {/* Section Header with Stats Badge */}
             <div className="relative z-30 flex items-center justify-between mb-6 pb-4 border-b border-slate-200/50 dark:border-white/5">
               <div className="flex items-center gap-3">
@@ -429,7 +429,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
         {/* Main Section */}
         {showMainSection && (
-          <section className="pt-6">
+          <section className="pt-6" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' }}>
             {/* Section Header */}
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-200/50 dark:border-white/5">
               <div className="flex items-center gap-3">
