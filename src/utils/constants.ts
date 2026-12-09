@@ -33,6 +33,7 @@ export const SIDEBAR_COLLAPSED_CATEGORIES_KEY = 'ynav_sidebar_collapsed_categori
 // Sync Configuration
 export const SYNC_DEBOUNCE_MS = 3000; // 3秒内无新操作则触发同步
 export const SYNC_API_ENDPOINT = '/api/v1/sync';
+export const AI_PROXY_API_ENDPOINT = '/api/v1/ai-proxy';
 // Sync API/Schema Versions
 export const SYNC_API_VERSION = 'v1';
 export const SYNC_DATA_SCHEMA_VERSION = 1;
