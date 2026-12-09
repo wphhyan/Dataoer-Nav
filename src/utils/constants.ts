@@ -39,7 +39,8 @@ export const SYNC_DATA_SCHEMA_VERSION = 1;
 
 // Brand & Repo Defaults
 export const DEFAULT_SITE_TITLE = 'Dataoer Nav - 个人智能导航';
-export const DEFAULT_NAV_TITLE = 'Dataoer Nav';
+export const DEFAULT_NAV_TITLE = '大桃子';
+export const FOOTER_BRAND_NAME = 'Dataoer';
 export const GITHUB_REPO_URL = 'https://github.com/wphhyan/Dataoer-Nav';
 
 // 获取浏览器信息
