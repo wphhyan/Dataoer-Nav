@@ -42,10 +42,10 @@ const SortableLinkCard: React.FC<SortableLinkCardProps> = ({
         <div
             ref={setNodeRef}
             style={style}
-            className={`group relative transition-all duration-300 cursor-grab active:cursor-grabbing min-w-0 max-w-full overflow-hidden backdrop-blur-md rounded-2xl
+            className={`group relative transition-[transform,box-shadow,border-color] duration-200 cursor-grab active:cursor-grabbing min-w-0 max-w-full overflow-hidden rounded-2xl
                 ${isSortingMode || isSortingPinned
                     ? 'bg-emerald-500/10 border-emerald-400/50 ring-2 ring-emerald-500/20'
-                    : 'bg-white/70 dark:bg-slate-900/50 border border-slate-200/60 dark:border-white/5'
+                    : 'bg-white/90 dark:bg-slate-900/85 border border-slate-200/60 dark:border-white/5'
                 }
                 ${isDragging ? 'shadow-2xl scale-105 z-50 ring-2 ring-accent' : 'hover:-translate-y-1 hover:shadow-xl hover:shadow-accent/10'}
                 ${isDetailedView ? 'flex flex-col p-5 min-h-[120px]' : 'flex items-center p-3.5'}

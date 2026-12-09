@@ -28,8 +28,8 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const isDetailedView = siteCardStyle === 'detailed';
 
     const cardClasses = `
-        group relative transition-all duration-300 rounded-2xl
-        border bg-white dark:bg-slate-900/40 backdrop-blur-sm
+        group relative transition-[transform,box-shadow,border-color] duration-200 rounded-2xl
+        border bg-white dark:bg-slate-900/85
         ${isBatchEditMode
             ? 'cursor-pointer border-slate-200 dark:border-white/10'
             : 'hover:-translate-y-1 hover:shadow-xl hover:shadow-accent/10 shadow-sm shadow-slate-200/50 dark:shadow-none cursor-pointer'
@@ -165,4 +165,4 @@ const LinkCard: React.FC<LinkCardProps> = ({
     );
 };
 
-export default LinkCard;
+export default React.memo(LinkCard);
