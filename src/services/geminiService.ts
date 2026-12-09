@@ -1,15 +1,146 @@
 import { AIConfig } from "../types";
 
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
+const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
+const AI_REQUEST_TIMEOUT_MS = 15000;
+
+export interface TestConnectionResult {
+    ok: boolean;
+    message: string;
+}
+
+export interface FetchModelsResult {
+    models: string[];
+    error?: string;
+    endpoint?: string;
+}
+
+const isLocalOrPrivateHost = (value: string): boolean => {
+    const hostPart = value.split('/')[0].split(':')[0].toLowerCase();
+    if (!hostPart) return false;
+    if (hostPart === 'localhost' || hostPart === '127.0.0.1' || hostPart === '0.0.0.0' || hostPart === '[::1]') {
+        return true;
+    }
+    if (hostPart.endsWith('.local')) return true;
+    if (/^10\./.test(hostPart) || /^192\.168\./.test(hostPart)) return true;
+    return /^172\.(1[6-9]|2\d|3[01])\./.test(hostPart);
+};
+
+const normalizeBaseUrl = (rawBaseUrl?: string): string => {
+    const trimmed = (rawBaseUrl || '').trim().replace(/\/+$/, '');
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    const protocol = isLocalOrPrivateHost(trimmed) ? 'http://' : 'https://';
+    return `${protocol}${trimmed}`;
+};
+
+const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs = AI_REQUEST_TIMEOUT_MS): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, {
+            ...init,
+            signal: controller.signal
+        });
+    } finally {
+        clearTimeout(timer);
+    }
+};
+
+const buildOpenAIHeaders = (apiKey: string, includeJsonContentType = false): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    if (includeJsonContentType) {
+        headers['Content-Type'] = 'application/json';
+    }
+    const cleanKey = apiKey.trim();
+    if (cleanKey) {
+        headers['Authorization'] = `Bearer ${cleanKey}`;
+    }
+    return headers;
+};
+
+const extractErrorSnippet = (rawText: string): string => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return '';
+    try {
+        const parsed = JSON.parse(trimmed);
+        const msg = parsed?.error?.message || parsed?.message || parsed?.detail;
+        if (typeof msg === 'string' && msg.trim()) {
+            return msg.trim().slice(0, 120);
+        }
+    } catch {
+        // Ignore invalid JSON error payloads
+    }
+    return trimmed.replace(/\s+/g, ' ').slice(0, 120);
+};
+
+const formatHttpError = (status: number, rawText: string, isModelsRequest: boolean): string => {
+    const snippet = extractErrorSnippet(rawText);
+    if (status === 401 || status === 403) {
+        return '鉴权失败，请检查 API Key 是否正确或是否有权限';
+    }
+    if (status === 404) {
+        return isModelsRequest
+            ? '未找到模型列表接口 (404)，请检查 Base URL 路径（如是否需要带 /v1）'
+            : '接口地址或模型不存在 (404)，请检查 Base URL 与模型名称';
+    }
+    if (status === 429) {
+        return '请求过于频繁或额度不足 (429)';
+    }
+    return snippet ? `接口返回错误 (${status})：${snippet}` : `接口返回错误 (${status})`;
+};
+
+const formatNetworkError = (error: unknown, isModelsRequest: boolean): string => {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+        return '请求超时（15 秒），请检查接口地址或网络连接';
+    }
+    if (error && typeof error === 'object' && 'name' in error && (error as { name?: string }).name === 'AbortError') {
+        return '请求超时（15 秒），请检查接口地址或网络连接';
+    }
+    return isModelsRequest
+        ? '无法连接到接口，请检查 Base URL 是否正确，或确认该第三方接口允许浏览器跨域（CORS）请求'
+        : '无法连接到接口，请检查 Base URL、网络连接或第三方接口的跨域（CORS）设置';
+};
+
+const extractOpenAIMessageText = (content: unknown): string => {
+    if (typeof content === 'string') return content.trim();
+    if (Array.isArray(content)) {
+        return content
+            .map(part => {
+                if (typeof part === 'string') return part;
+                if (part && typeof part === 'object' && 'text' in part && typeof (part as { text?: unknown }).text === 'string') {
+                    return (part as { text: string }).text;
+                }
+                return '';
+            })
+            .join('')
+            .trim();
+    }
+    return '';
+};
+
+const getConfigReadinessError = (config: AIConfig): string | null => {
+    if (config.provider === 'gemini') {
+        return config.apiKey.trim() ? null : '请先填写 API Key';
+    }
+    if (!config.apiKey.trim() && !config.baseUrl.trim()) {
+        return '请先填写 Base URL 和 API Key';
+    }
+    return null;
+};
+
+export const isAIConfigReady = (config: AIConfig): boolean => {
+    return getConfigReadinessError(config) === null;
+};
 
 const resolveGeminiBaseUrl = (baseUrl?: string): string => {
-    const trimmed = (baseUrl || '').trim().replace(/\/+$/, '');
-    if (!trimmed) return DEFAULT_GEMINI_BASE_URL;
+    const normalized = normalizeBaseUrl(baseUrl);
+    if (!normalized) return DEFAULT_GEMINI_BASE_URL;
     // 防止从 OpenAI 切换回 Gemini 时误把 OpenAI 地址当成 Gemini 反代
-    if (/api\.openai\.com/i.test(trimmed) || /\/chat\/completions$/i.test(trimmed)) {
+    if (/api\.openai\.com/i.test(normalized) || /\/chat\/completions$/i.test(normalized)) {
         return DEFAULT_GEMINI_BASE_URL;
     }
-    return trimmed.replace(/\/v1beta$/i, '');
+    return normalized.replace(/\/v1beta$/i, '');
 };
 
 const callGemini = async (config: AIConfig, prompt: string): Promise<string> => {
@@ -17,20 +148,25 @@ const callGemini = async (config: AIConfig, prompt: string): Promise<string> => 
     const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
     const endpoint = `${baseUrl}/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
 
-    const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': config.apiKey
-        },
-        body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }]
-        })
-    });
+    let response: Response;
+    try {
+        response = await fetchWithTimeout(endpoint, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': config.apiKey.trim()
+            },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }]
+            })
+        });
+    } catch (error) {
+        throw new Error(formatNetworkError(error, false));
+    }
 
     if (!response.ok) {
         const err = await response.text();
-        throw new Error(`Gemini API Error (${response.status}): ${err}`);
+        throw new Error(formatHttpError(response.status, err, false));
     }
 
     const data = await response.json();
@@ -46,19 +182,19 @@ const callGemini = async (config: AIConfig, prompt: string): Promise<string> => 
  * 解析 OpenAI 兼容接口的 Chat Completions 完整请求地址
  */
 export const resolveOpenAIChatEndpoint = (rawBaseUrl?: string): string => {
-    const trimmed = (rawBaseUrl || '').trim().replace(/\/+$/, '') || 'https://api.openai.com/v1';
-    if (/\/chat\/completions$/i.test(trimmed)) {
-        return trimmed;
+    const normalized = normalizeBaseUrl(rawBaseUrl) || DEFAULT_OPENAI_BASE_URL;
+    if (/\/chat\/completions$/i.test(normalized)) {
+        return normalized;
     }
     try {
-        const parsed = new URL(trimmed);
+        const parsed = new URL(normalized);
         const path = parsed.pathname.replace(/\/+$/, '');
         if (!path || path === '/') {
             return `${parsed.origin}/v1/chat/completions`;
         }
-        return `${trimmed}/chat/completions`;
+        return `${normalized}/chat/completions`;
     } catch {
-        return `${trimmed}/chat/completions`;
+        return `${normalized}/chat/completions`;
     }
 };
 
@@ -66,38 +202,37 @@ export const resolveOpenAIChatEndpoint = (rawBaseUrl?: string): string => {
  * 解析 OpenAI 兼容接口的 Models 完整请求地址
  */
 export const resolveOpenAIModelsEndpoint = (rawBaseUrl?: string): string => {
-    let trimmed = (rawBaseUrl || '').trim().replace(/\/+$/, '') || 'https://api.openai.com/v1';
-    trimmed = trimmed.replace(/\/chat\/completions$/i, '');
-    if (/\/models$/i.test(trimmed)) {
-        return trimmed;
+    let normalized = normalizeBaseUrl(rawBaseUrl) || DEFAULT_OPENAI_BASE_URL;
+    normalized = normalized.replace(/\/chat\/completions$/i, '');
+    if (/\/models$/i.test(normalized)) {
+        return normalized;
     }
     try {
-        const parsed = new URL(trimmed);
+        const parsed = new URL(normalized);
         const path = parsed.pathname.replace(/\/+$/, '');
         if (!path || path === '/') {
             return `${parsed.origin}/v1/models`;
         }
-        return `${trimmed}/models`;
+        return `${normalized}/models`;
     } catch {
-        return `${trimmed}/models`;
+        return `${normalized}/models`;
     }
 };
 
-/**
- * Helper to call OpenAI Compatible API
- */
-const callOpenAICompatible = async (config: AIConfig, systemPrompt: string, userPrompt: string): Promise<string> => {
-    try {
-        const endpoint = resolveOpenAIChatEndpoint(config.baseUrl);
+const requestOpenAIChat = async (config: AIConfig, systemPrompt: string, userPrompt: string): Promise<string> => {
+    const model = config.model.trim();
+    if (!model) {
+        throw new Error('请先选择或输入模型名称');
+    }
 
-        const response = await fetch(endpoint, {
+    const endpoint = resolveOpenAIChatEndpoint(config.baseUrl);
+    let response: Response;
+    try {
+        response = await fetchWithTimeout(endpoint, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${config.apiKey}`
-            },
+            headers: buildOpenAIHeaders(config.apiKey, true),
             body: JSON.stringify({
-                model: config.model,
+                model,
                 messages: [
                     { role: "system", content: systemPrompt },
                     { role: "user", content: userPrompt }
@@ -105,15 +240,25 @@ const callOpenAICompatible = async (config: AIConfig, systemPrompt: string, user
                 temperature: 0.7
             })
         });
+    } catch (error) {
+        throw new Error(formatNetworkError(error, false));
+    }
 
-        if (!response.ok) {
-            const err = await response.text();
-            console.error("OpenAI API Error:", err);
-            return "";
-        }
+    if (!response.ok) {
+        const err = await response.text();
+        throw new Error(formatHttpError(response.status, err, false));
+    }
 
-        const data = await response.json();
-        return data.choices?.[0]?.message?.content?.trim() || "";
+    const data = await response.json();
+    return extractOpenAIMessageText(data?.choices?.[0]?.message?.content);
+};
+
+/**
+ * Helper to call OpenAI Compatible API
+ */
+const callOpenAICompatible = async (config: AIConfig, systemPrompt: string, userPrompt: string): Promise<string> => {
+    try {
+        return await requestOpenAIChat(config, systemPrompt, userPrompt);
     } catch (e) {
         console.error("OpenAI Call Failed", e);
         return "";
@@ -124,7 +269,10 @@ const callOpenAICompatible = async (config: AIConfig, systemPrompt: string, user
  * Uses configured AI to generate a description (returns null on failure instead of placeholder text)
  */
 export const generateLinkDescription = async (title: string, url: string, config: AIConfig): Promise<string | null> => {
-    if (!config.apiKey) {
+    if (!isAIConfigReady(config)) {
+        return null;
+    }
+    if (config.provider === 'openai' && !config.model.trim()) {
         return null;
     }
 
@@ -156,7 +304,8 @@ export const generateLinkDescription = async (title: string, url: string, config
  * Suggests a category
  */
 export const suggestCategory = async (title: string, url: string, categories: { id: string, name: string }[], config: AIConfig): Promise<string | null> => {
-    if (!config.apiKey) return null;
+    if (!isAIConfigReady(config)) return null;
+    if (config.provider === 'openai' && !config.model.trim()) return null;
     if (categories.length === 0) return null;
 
     const fallbackId = categories.find(c => c.id === 'common')?.id || categories[0].id;
@@ -183,7 +332,6 @@ export const suggestCategory = async (title: string, url: string, categories: { 
             const text = await callGemini(config, `Task: Categorize this website.\n${prompt}`);
             return normalizeCategoryId(text);
         } else {
-            // OpenAI Compatible
             const result = await callOpenAICompatible(
                 config,
                 "You are an intelligent classification assistant. You only output the category ID.",
@@ -195,30 +343,165 @@ export const suggestCategory = async (title: string, url: string, categories: { 
         console.error(e);
         return null;
     }
-}
+};
+
+/**
+ * Tests the connection to the AI provider with detailed status
+ */
+export const testAIConnectionDetailed = async (config: AIConfig): Promise<TestConnectionResult> => {
+    const readinessError = getConfigReadinessError(config);
+    if (readinessError) {
+        return { ok: false, message: readinessError };
+    }
+    if (config.provider === 'openai' && !config.model.trim()) {
+        return { ok: false, message: '请先选择或输入模型名称' };
+    }
+
+    try {
+        if (config.provider === 'gemini') {
+            await callGemini(config, "Hello");
+            return { ok: true, message: '连接成功，当前接口与模型可正常调用' };
+        } else {
+            await requestOpenAIChat(
+                config,
+                "You are a connection tester.",
+                "Ping"
+            );
+            return { ok: true, message: '连接成功，当前接口与模型可正常调用' };
+        }
+    } catch (e) {
+        const message = e instanceof Error && e.message ? e.message : '连接测试失败，请检查配置';
+        return { ok: false, message };
+    }
+};
 
 /**
  * Tests the connection to the AI provider
  */
 export const testAIConnection = async (config: AIConfig): Promise<boolean> => {
-    if (!config.apiKey) return false;
+    const result = await testAIConnectionDetailed(config);
+    return result.ok;
+};
+
+const extractOpenAIModelIds = (payload: unknown): string[] => {
+    const ids: string[] = [];
+    const pushItem = (item: unknown) => {
+        if (typeof item === 'string') {
+            const trimmed = item.trim();
+            if (trimmed) ids.push(trimmed);
+            return;
+        }
+        if (item && typeof item === 'object') {
+            const record = item as { id?: unknown; name?: unknown; model?: unknown };
+            const candidate = record.id ?? record.name ?? record.model;
+            if (typeof candidate === 'string' && candidate.trim()) {
+                ids.push(candidate.trim().replace(/^models\//, ''));
+            }
+        }
+    };
+
+    if (Array.isArray(payload)) {
+        payload.forEach(pushItem);
+    } else if (payload && typeof payload === 'object') {
+        const obj = payload as { data?: unknown; models?: unknown };
+        if (Array.isArray(obj.data)) {
+            obj.data.forEach(pushItem);
+        } else if (Array.isArray(obj.models)) {
+            obj.models.forEach(pushItem);
+        }
+    }
+
+    return Array.from(new Set(ids)).sort((a, b) => a.localeCompare(b));
+};
+
+/**
+ * Fetches available models from the provider with error diagnostics
+ */
+export const fetchAvailableModelsDetailed = async (config: AIConfig): Promise<FetchModelsResult> => {
+    const readinessError = getConfigReadinessError(config);
+    if (readinessError) {
+        return { models: [], error: readinessError };
+    }
+
+    if (config.provider === 'gemini') {
+        const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
+        const endpoint = `${baseUrl}/v1beta/models`;
+        let response: Response;
+        try {
+            response = await fetchWithTimeout(endpoint, {
+                method: 'GET',
+                headers: { 'x-goog-api-key': config.apiKey.trim() }
+            });
+        } catch (error) {
+            return { models: [], endpoint, error: formatNetworkError(error, true) };
+        }
+
+        if (!response.ok) {
+            const errText = await response.text();
+            return { models: [], endpoint, error: formatHttpError(response.status, errText, true) };
+        }
+
+        try {
+            const data = await response.json();
+            const rawModels = Array.isArray(data?.models) ? data.models : [];
+            const hasGenerationMetadata = rawModels.some(
+                (m: any) => Array.isArray(m?.supportedGenerationMethods)
+            );
+            const filtered = hasGenerationMetadata
+                ? rawModels.filter((m: any) =>
+                    !Array.isArray(m?.supportedGenerationMethods) ||
+                    m.supportedGenerationMethods.includes('generateContent')
+                )
+                : rawModels;
+
+            const models = Array.from(new Set<string>(
+                filtered
+                    .map((m: any) => (typeof m?.name === 'string' ? m.name.replace(/^models\//, '').trim() : ''))
+                    .filter(Boolean)
+            )).sort((a, b) => a.localeCompare(b));
+
+            if (models.length === 0) {
+                return {
+                    models: [],
+                    endpoint,
+                    error: '接口返回成功，但未发现可用模型，可直接手动输入模型名称'
+                };
+            }
+            return { models, endpoint };
+        } catch {
+            return { models: [], endpoint, error: '解析模型列表响应失败，请检查 Base URL' };
+        }
+    }
+
+    const endpoint = resolveOpenAIModelsEndpoint(config.baseUrl);
+    let response: Response;
+    try {
+        response = await fetchWithTimeout(endpoint, {
+            method: 'GET',
+            headers: buildOpenAIHeaders(config.apiKey, false)
+        });
+    } catch (error) {
+        return { models: [], endpoint, error: formatNetworkError(error, true) };
+    }
+
+    if (!response.ok) {
+        const errText = await response.text();
+        return { models: [], endpoint, error: formatHttpError(response.status, errText, true) };
+    }
 
     try {
-        if (config.provider === 'gemini') {
-            await callGemini(config, "Hello");
-            return true;
-        } else {
-            // OpenAI Test
-            const result = await callOpenAICompatible(
-                config,
-                "You are a connection tester.",
-                "Ping"
-            );
-            return result.length > 0;
+        const data = await response.json();
+        const models = extractOpenAIModelIds(data);
+        if (models.length === 0) {
+            return {
+                models: [],
+                endpoint,
+                error: '接口返回成功，但未发现可用模型，可直接手动输入模型名称'
+            };
         }
-    } catch (e) {
-        console.error("Connection Test Failed", e);
-        return false;
+        return { models, endpoint };
+    } catch {
+        return { models: [], endpoint, error: '解析模型列表响应失败，请检查接口返回格式' };
     }
 };
 
@@ -226,46 +509,6 @@ export const testAIConnection = async (config: AIConfig): Promise<boolean> => {
  * Fetches available models from the provider
  */
 export const fetchAvailableModels = async (config: AIConfig): Promise<string[]> => {
-    if (!config.apiKey) return [];
-
-    try {
-        if (config.provider === 'gemini') {
-            const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
-            const response = await fetch(`${baseUrl}/v1beta/models`, {
-                headers: { 'x-goog-api-key': config.apiKey }
-            });
-            if (!response.ok) return [];
-            const data = await response.json();
-            // Data format: { models: [{ name: 'models/gemini-pro', ... }] }
-            if (data.models && Array.isArray(data.models)) {
-                return data.models
-                    .map((m: any) => m.name.replace('models/', '')) // Strip prefix
-                    .filter((n: string) => n.includes('gemini')); // Simple filter
-            }
-            return [];
-        } else {
-            const modelsUrl = resolveOpenAIModelsEndpoint(config.baseUrl);
-
-            const response = await fetch(modelsUrl, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${config.apiKey}`
-                }
-            });
-
-            if (!response.ok) {
-                return [];
-            }
-
-            const data = await response.json();
-            // OpenAI format: { data: [ { id: 'gpt-3.5-turbo', ... } ] }
-            if (data.data && Array.isArray(data.data)) {
-                return data.data.map((m: any) => m.id).sort();
-            }
-            return [];
-        }
-    } catch (e) {
-        console.error("Fetch Models Failed", e);
-        return [];
-    }
+    const result = await fetchAvailableModelsDetailed(config);
+    return result.models;
 };

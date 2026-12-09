@@ -24,14 +24,18 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     backgroundMotion: false
 };
 
-export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => ({
-    ...DEFAULT_AI_CONFIG,
-    ...(raw && typeof raw === 'object' ? raw : {}),
-    provider: raw?.provider === 'openai' ? 'openai' : 'gemini',
-    apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : DEFAULT_AI_CONFIG.apiKey,
-    baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl : DEFAULT_AI_CONFIG.baseUrl,
-    model: typeof raw?.model === 'string' && raw.model.trim() ? raw.model : DEFAULT_AI_CONFIG.model
-});
+export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => {
+    const provider = raw?.provider === 'openai' ? 'openai' : 'gemini';
+    const rawModel = typeof raw?.model === 'string' ? raw.model.trim() : '';
+    return {
+        ...DEFAULT_AI_CONFIG,
+        ...(raw && typeof raw === 'object' ? raw : {}),
+        provider,
+        apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : DEFAULT_AI_CONFIG.apiKey,
+        baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl : DEFAULT_AI_CONFIG.baseUrl,
+        model: rawModel || (provider === 'gemini' ? DEFAULT_AI_CONFIG.model : '')
+    };
+};
 
 export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteSettings => {
     const incoming = raw && typeof raw === 'object' ? raw : {};
