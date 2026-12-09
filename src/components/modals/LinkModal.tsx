@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Sparkles, Loader2, Pin, Wand2, Trash2, Upload, EyeOff } from 'lucide-react';
 import { LinkItem, Category, AIConfig } from '../../types';
-import { generateLinkDescription, suggestCategory } from '../../services/geminiService';
+import { generateLinkDescription, suggestCategory, isAIConfigReady } from '../../services/geminiService';
 import { useDialog } from '../ui/DialogProvider';
 import { getIconToneStyle, normalizeHexColor } from '../../utils/iconTone';
 import { flattenCategoryTree } from '../../utils/categoryTree';
@@ -176,8 +176,12 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
   const handleAIAssist = async () => {
     if (!url || !title) return;
-    if (!aiConfig.apiKey) {
-      notify("请先点击侧边栏左下角设置图标配置 AI API Key", 'warning');
+    if (!isAIConfigReady(aiConfig)) {
+      notify("请先点击侧边栏左下角设置图标配置 AI 接口与 API Key", 'warning');
+      return;
+    }
+    if (aiConfig.provider === 'openai' && !aiConfig.model.trim()) {
+      notify("请先在设置 → AI 助手中选择或填写模型名称", 'warning');
       return;
     }
 
