@@ -244,7 +244,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/30 dark:border-white/5 bg-white/40 dark:bg-slate-950/40 backdrop-blur-2xl">
+    <header className="sticky top-0 z-30 border-b border-slate-200/30 dark:border-white/5 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md">
       <div className="h-14 px-4 lg:px-8 flex items-center gap-4">
         <div className="flex items-center gap-2">
           <button onClick={onOpenSidebar} className="lg:hidden p-2 -ml-2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
