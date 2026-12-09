@@ -1,0 +1,206 @@
+import React from 'react';
+import { Cloud, RefreshCw } from 'lucide-react';
+import { SyncStatus } from '../../../../types';
+import { SYNC_API_VERSION, SYNC_DATA_SCHEMA_VERSION } from '../../../../utils/constants';
+import {
+    LocalSyncMeta,
+    RemoteAuthInfo,
+    RemoteSyncInfo,
+    formatDeviceLabel,
+    formatSyncTime,
+    getStatusLabel
+} from './types';
+
+interface SyncStatusCardProps {
+    isWebmaster: boolean;
+    isAdmin: boolean;
+    canWrite: boolean;
+    passwordRequired: boolean;
+    canViewHidden: boolean;
+    viewPasswordRequired: boolean;
+    webmasterUnlocked: boolean;
+    authError: string | null;
+    isCheckingAuth: boolean;
+    isLoadingRemote: boolean;
+    remoteInfo: RemoteSyncInfo | null;
+    remoteError: string | null;
+    localMeta: LocalSyncMeta | null;
+    syncStatus: SyncStatus;
+    lastSyncTime: number | null;
+    onRefreshRemote: () => void;
+    onRefreshAuth: () => Promise<RemoteAuthInfo | null>;
+    onWebmasterUnlockedChange?: (unlocked: boolean) => void;
+    onSiteModeChange: (mode: 'personal' | 'webmaster') => void;
+}
+
+const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
+    isWebmaster,
+    isAdmin,
+    canWrite,
+    passwordRequired,
+    canViewHidden,
+    viewPasswordRequired,
+    webmasterUnlocked,
+    authError,
+    isCheckingAuth,
+    isLoadingRemote,
+    remoteInfo,
+    remoteError,
+    localMeta,
+    syncStatus,
+    lastSyncTime,
+    onRefreshRemote,
+    onRefreshAuth,
+    onWebmasterUnlockedChange,
+    onSiteModeChange
+}) => {
+    const statusBadge = getStatusLabel(syncStatus);
+
+    return (
+        <div className="mb-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/40">
+            <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
+                    <Cloud size={14} className="text-slate-500" />
+                    同步状态
+                </div>
+                <button
+                    type="button"
+                    onClick={onRefreshRemote}
+                    disabled={isLoadingRemote}
+                    className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-accent transition-colors disabled:opacity-60"
+                >
+                    <RefreshCw size={12} className={isLoadingRemote ? 'animate-spin' : ''} />
+                    刷新
+                </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    站点模式：{isWebmaster ? '站长模式(只读)' : '个人模式'}
+                </span>
+                <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    写权限：{canWrite ? '有' : '无'}{passwordRequired ? '' : '（未设置密码）'}
+                </span>
+                {isWebmaster && (
+                    <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        隐藏内容：{canViewHidden ? '已解锁' : '未解锁'}{viewPasswordRequired ? '' : '（未设置 VIEW_PASSWORD）'}
+                    </span>
+                )}
+                {authError && (
+                    <span className="text-red-600 dark:text-red-400 break-all">{authError}</span>
+                )}
+            </div>
+
+            {isWebmaster && !isAdmin && (
+                <div className="mt-3 text-xs text-amber-700 dark:text-amber-300">
+                    当前为站长模式：访客只读。输入站长密码并验证后可编辑/同步。
+                </div>
+            )}
+
+            {isWebmaster && passwordRequired === false && (
+                <div className="mt-2 text-xs text-red-600 dark:text-red-400">
+                    警告：未配置 Cloudflare 环境变量 <code>SYNC_PASSWORD</code> 时，站长模式无法从服务端阻止写入（建议立即配置）。
+                </div>
+            )}
+
+            <div className="mt-3 flex items-center gap-2">
+                {isWebmaster && !webmasterUnlocked && (
+                    <button
+                        type="button"
+                        onClick={async () => {
+                            const result = await onRefreshAuth();
+                            if (result?.canWrite && onWebmasterUnlockedChange) onWebmasterUnlockedChange(true);
+                        }}
+                        disabled={isCheckingAuth}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent text-white hover:bg-accent/90 disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                        {isCheckingAuth ? '验证中...' : '验证站长密码'}
+                    </button>
+                )}
+                {isWebmaster && webmasterUnlocked && (
+                    <button
+                        type="button"
+                        onClick={() => onWebmasterUnlockedChange?.(false)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600"
+                    >
+                        退出站长权限
+                    </button>
+                )}
+                <button
+                    type="button"
+                    onClick={() => { void onRefreshAuth(); }}
+                    disabled={isCheckingAuth}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/40 hover:text-accent disabled:opacity-60"
+                >
+                    刷新鉴权
+                </button>
+                <div className="ml-auto text-[10px] text-slate-400">
+                    API：{SYNC_API_VERSION} / Schema：v{SYNC_DATA_SCHEMA_VERSION}
+                </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-3">
+                    <div className="flex items-center justify-between">
+                        <div className="text-slate-600 dark:text-slate-400">本地</div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBadge.cls}`}>{statusBadge.text}</span>
+                    </div>
+                    <div className="mt-2 space-y-1 text-slate-700 dark:text-slate-200">
+                        <div>最后同步：{formatSyncTime(lastSyncTime)}</div>
+                        <div>Revision：{typeof localMeta?.version === 'number' ? localMeta.version : '-'}</div>
+                        <div>更新时间：{formatSyncTime(localMeta?.updatedAt)}</div>
+                        <div>设备：{formatDeviceLabel(localMeta?.deviceId, localMeta?.browser, localMeta?.os)}</div>
+                        <div>Schema：v{SYNC_DATA_SCHEMA_VERSION}</div>
+                    </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-3">
+                    <div className="flex items-center justify-between">
+                        <div className="text-slate-600 dark:text-slate-400">云端</div>
+                        <span className="text-[10px] text-slate-400">
+                            {remoteInfo?.apiVersion ? `API ${remoteInfo.apiVersion}` : ''}
+                        </span>
+                    </div>
+                    <div className="mt-2 space-y-1 text-slate-700 dark:text-slate-200">
+                        {remoteError ? (
+                            <div className="text-red-600 dark:text-red-400 break-all">{remoteError}</div>
+                        ) : (
+                            <>
+                                <div>Revision：{typeof remoteInfo?.meta?.version === 'number' ? remoteInfo.meta.version : '-'}</div>
+                                <div>更新时间：{formatSyncTime(remoteInfo?.meta?.updatedAt)}</div>
+                                <div>设备：{formatDeviceLabel(remoteInfo?.meta?.deviceId, remoteInfo?.meta?.browser, remoteInfo?.meta?.os)}</div>
+                                <div>Schema：{typeof remoteInfo?.schemaVersion === 'number' ? `v${remoteInfo.schemaVersion}` : '-'}</div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700/60">
+                <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        站长模式（强只读）
+                    </div>
+                    <button
+                        type="button"
+                        disabled={!isAdmin}
+                        onClick={() => onSiteModeChange(isWebmaster ? 'personal' : 'webmaster')}
+                        className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors ${isWebmaster ? 'bg-accent' : 'bg-slate-200 dark:bg-slate-700'} ${!isAdmin ? 'opacity-60 cursor-not-allowed' : ''}`}
+                        aria-pressed={isWebmaster}
+                        title={!isAdmin ? '需验证站长密码后才可切换' : undefined}
+                    >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${isWebmaster ? 'translate-x-5' : 'translate-x-1'}`} />
+                    </button>
+                </div>
+                <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    开启后：访客只能浏览/搜索/打开链接，无法新增、编辑、删除、排序或同步写入。
+                </div>
+                <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                    注意：切换后需点击底部“保存设置”并同步到云端后，其他访客才会生效。
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default SyncStatusCard;

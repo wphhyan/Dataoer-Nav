@@ -1,6 +1,8 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Globe, Upload, RefreshCw } from 'lucide-react';
 import { SiteSettings } from '../../../types';
+import { DEFAULT_NAV_TITLE } from '../../../utils/constants';
+import { compressIconFile, formatByteSize } from '../../../utils/imageCompress';
 import { useDialog } from '../../ui/DialogProvider';
 
 interface SiteTabProps {
@@ -17,11 +19,11 @@ const getRandomColor = () => {
 
 const generateSvgIcon = (text: string, color1: string, color2: string) => {
     let char = '';
-    // Use first character of title, default to 'Y' if empty
+    // Use first character of title, default to 'D' if empty
     if (text && text.length > 0) {
         char = text.substring(0, 1).toUpperCase();
     } else {
-        char = 'Y';
+        char = 'D';
     }
 
     const gradientId = 'g_' + Math.random().toString(36).substr(2, 9);
@@ -67,26 +69,28 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
     // Initial generation
     useEffect(() => {
         if (generatedIcons.length === 0) {
-            updateGeneratedIcons(settings.title || 'Y-Nav');
+            updateGeneratedIcons(settings.title || DEFAULT_NAV_TITLE);
         }
     }, []);
 
-    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        // Validate size (2MB)
-        if (file.size > 2 * 1024 * 1024) {
-            notify('图标文件大小不能超过 2MB', 'warning');
-            return;
+        try {
+            const result = await compressIconFile(file, { maxDimension: 128 });
+            onChange('favicon', result.dataUrl);
+            if (result.compressed && result.outputBytes < result.originalBytes) {
+                notify(
+                    `站点图标已自动压缩（${formatByteSize(result.originalBytes)} → ${formatByteSize(result.outputBytes)}）`,
+                    'info'
+                );
+            }
+        } catch (error) {
+            notify(error instanceof Error ? error.message : '图标处理失败', 'warning');
+        } finally {
+            e.target.value = '';
         }
-
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            const base64String = event.target?.result as string;
-            onChange('favicon', base64String);
-        };
-        reader.readAsDataURL(file);
     };
 
     return (
@@ -105,15 +109,29 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                 </div>
 
                 <div>
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">导航名称</label>
+                    <input
+                        type="text"
+                        value={settings.navTitle}
+                        placeholder={DEFAULT_NAV_TITLE}
+                        onChange={(e) => {
+                            onChange('navTitle', e.target.value);
+                        }}
+                        className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm"
+                    />
+                </div>
+
+                <div>
                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">网站图标</label>
                     <div className="flex gap-3">
                         <div className="w-14 h-14 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 shadow-sm p-2 group relative">
                             {settings.favicon ? (
-                                <img src={settings.favicon} className="w-full h-full object-contain" alt="Favicon" />
+                                <img key={settings.favicon} src={settings.favicon} className="w-full h-full object-contain" alt="Favicon" />
                             ) : (
                                 <Globe size={24} className="text-slate-300" />
                             )}
                             <button
+                                type="button"
                                 onClick={() => fileInputRef.current?.click()}
                                 className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                             >
@@ -130,6 +148,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                                     className="flex-1 px-4 py-2 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono"
                                 />
                                 <button
+                                    type="button"
                                     onClick={() => fileInputRef.current?.click()}
                                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 text-xs font-medium transition-colors border border-slate-200 dark:border-slate-700"
                                 >
@@ -138,7 +157,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                                 <input
                                     ref={fileInputRef}
                                     type="file"
-                                    accept=".png,.jpg,.jpeg,.svg,.ico,image/*"
+                                    accept=".png,.jpg,.jpeg,.webp,.svg,.ico,.gif,image/*"
                                     onChange={handleFileUpload}
                                     className="hidden"
                                 />
@@ -149,7 +168,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                                     <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">随机生成图标</span>
                                     <button
                                         type="button"
-                                        onClick={() => updateGeneratedIcons(settings.title)}
+                                        onClick={() => updateGeneratedIcons(settings.title || DEFAULT_NAV_TITLE)}
                                         className="flex items-center gap-1 text-blue-600 hover:text-blue-700 text-[10px] font-medium bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/30 px-1.5 py-0.5 rounded transition-colors"
                                     >
                                         <RefreshCw size={10} /> 换一批
@@ -159,6 +178,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                                     {generatedIcons.map((icon, idx) => (
                                         <button
                                             key={idx}
+                                            type="button"
                                             onClick={() => onChange('favicon', icon)}
                                             className="shrink-0 w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden hover:ring-2 hover:ring-blue-500 hover:scale-105 transition-all bg-white dark:bg-slate-800"
                                         >

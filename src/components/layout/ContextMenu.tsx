@@ -66,11 +66,26 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
 
   if (!isOpen) return null;
 
-  // 确保菜单位置不会超出屏幕边界
+  // 确保菜单位置不会超出屏幕边界（兼容 < 400px 窄屏，防止出现负坐标）
+  const PADDING = 8;
+  const MENU_WIDTH = 196;
+  const MENU_HEIGHT = readOnly ? 60 : 300;
+  const SUBMENU_WIDTH = 196;
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
+
   const adjustedPosition = {
-    x: Math.min(position.x, window.innerWidth - 400),
-    y: Math.min(position.y, window.innerHeight - 300)
+    x: Math.max(PADDING, Math.min(position.x, viewportWidth - MENU_WIDTH - PADDING)),
+    y: Math.max(PADDING, Math.min(position.y, viewportHeight - MENU_HEIGHT - PADDING))
   };
+
+  const spaceOnRight = viewportWidth - (adjustedPosition.x + MENU_WIDTH);
+  const spaceOnLeft = adjustedPosition.x;
+  const submenuPositionClass = spaceOnRight >= SUBMENU_WIDTH + 8
+    ? 'left-full top-0 ml-1'
+    : spaceOnLeft >= SUBMENU_WIDTH + 8
+      ? 'right-full top-0 mr-1'
+      : 'right-0 top-full mt-1';
 
   const menuItems = readOnly
     ? [
@@ -122,7 +137,7 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
 
           {/* Submenu */}
           {item.hasSubmenu && (
-            <div className="absolute left-full top-0 ml-1 w-48 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl shadow-xl invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-all duration-200 max-h-64 overflow-y-auto scrollbar-hide">
+            <div className={`absolute z-10 w-48 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl shadow-xl invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-all duration-200 max-h-64 overflow-y-auto scrollbar-hide ${submenuPositionClass}`}>
               {flattenCategoryTree(categories).map(({ cat, depth }) => (
                 <button
                   key={cat.id}

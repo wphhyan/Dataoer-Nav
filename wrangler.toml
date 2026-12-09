@@ -1,7 +1,7 @@
 # ============================================
-# Y-Nav Cloudflare Workers 部署配置
+# Dataoer Nav Cloudflare Workers 部署配置
 # ============================================
-# 此配置用于将 Y-Nav 部署为 Cloudflare Worker
+# 此配置用于将 Dataoer Nav 部署为 Cloudflare Worker
 # 支持自定义域名 + 优选 IP 实现国内加速
 # ============================================
 
@@ -23,7 +23,7 @@ directory = "./dist"
 not_found_handling = "none"
 binding = "ASSETS"
 
-# KV 命名空间绑定 (Workers 专用，与 Pages 的 YNAV_KV 区分)
+# KV 命名空间绑定（保持绑定名 YNAV_WORKER_KV 与线上兼容）
 # 若需创建新的 KV: wrangler kv:namespace create YNAV_WORKER_KV
 [[kv_namespaces]]
 binding = "YNAV_WORKER_KV"

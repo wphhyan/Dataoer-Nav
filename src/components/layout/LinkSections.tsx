@@ -1,15 +1,15 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { DndContext, DragEndEvent, closestCorners, SensorDescriptor } from '@dnd-kit/core';
-import { SortableContext, rectSortingStrategy } from '@dnd-kit/sortable';
 import { Pin, Trash2, CheckSquare, Upload, Search, X, RefreshCw } from 'lucide-react';
 import { Category, LinkItem } from '../../types';
 import { PRIVATE_CATEGORY_ID } from '../../utils/constants';
 import { flattenCategoryTree, groupLinksBySubcategory } from '../../utils/categoryTree';
+import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
-import SortableLinkCard from '../ui/SortableLinkCard';
 import { useDialog } from '../ui/DialogProvider';
+
+const SortableLinkGrid = React.lazy(() => import('../ui/SortableLinkGrid'));
 
 interface HitokotoPayload {
   hitokoto: string;
@@ -37,9 +37,8 @@ interface LinkSectionsProps {
   isBatchEditMode: boolean;
   selectedLinksCount: number;
   selectedLinks: Set<string>;
-  sensors: SensorDescriptor<any>[];
-  onPinnedDragEnd: (event: DragEndEvent) => void;
-  onDragEnd: (event: DragEndEvent) => void;
+  onPinnedReorder: (activeId: string, overId: string) => void;
+  onCategoryReorder: (activeId: string, overId: string) => void;
   onToggleBatchEditMode: () => void;
   onBatchDelete: () => void;
   onBatchPin: () => void;
@@ -98,9 +97,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   isBatchEditMode,
   selectedLinksCount,
   selectedLinks,
-  sensors,
-  onPinnedDragEnd,
-  onDragEnd,
+  onPinnedReorder,
+  onCategoryReorder,
   onToggleBatchEditMode,
   onBatchDelete,
   onBatchPin,
@@ -190,22 +188,14 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   };
 
   const readHitokotoCache = () => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const raw = window.localStorage.getItem(HITOKOTO_CACHE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as { date?: string; data?: HitokotoPayload };
-      if (!parsed?.date || !parsed?.data?.hitokoto) return null;
-      return parsed;
-    } catch {
-      return null;
-    }
+    const parsed = safeGetJsonStorage<{ date?: string; data?: HitokotoPayload } | null>(HITOKOTO_CACHE_KEY, null);
+    if (!parsed?.date || !parsed?.data?.hitokoto) return null;
+    return parsed;
   };
 
   const writeHitokotoCache = (payload: HitokotoPayload) => {
-    if (typeof window === 'undefined') return;
     const cache = { date: getTodayKey(), data: payload };
-    window.localStorage.setItem(HITOKOTO_CACHE_KEY, JSON.stringify(cache));
+    safeSetJsonStorage(HITOKOTO_CACHE_KEY, cache);
   };
 
   const fetchHitokoto = React.useCallback(async (notifyOnError = false) => {
@@ -386,42 +376,19 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
             </div>
 
             {isSortingPinned ? (
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCorners}
-                onDragEnd={onPinnedDragEnd}
-              >
-                <SortableContext
-                  items={pinnedLinks.map((link) => link.id)}
-                  strategy={rectSortingStrategy}
-                >
-                  <div className={`grid gap-4 ${gridClassName}`}>
-                    {pinnedLinks.map((link) => (
-                      <SortableLinkCard
-                        key={link.id}
-                        link={link}
-                        siteCardStyle={siteCardStyle}
-                        isSortingMode={false}
-                        isSortingPinned={isSortingPinned}
-                      />
-                    ))}
-                  </div>
-                </SortableContext>
-              </DndContext>
+              <React.Suspense fallback={<div className={`grid gap-4 ${gridClassName}`}>{pinnedLinks.map(renderLinkCard)}</div>}>
+                <SortableLinkGrid
+                  links={pinnedLinks}
+                  gridClassName={gridClassName}
+                  siteCardStyle={siteCardStyle}
+                  isSortingMode={false}
+                  isSortingPinned={isSortingPinned}
+                  onReorder={onPinnedReorder}
+                />
+              </React.Suspense>
             ) : (
               <div className={`grid gap-4 ${gridClassName}`}>
-                {pinnedLinks.map((link) => (
-                  <LinkCard
-                    key={link.id}
-                    link={link}
-                    siteCardStyle={siteCardStyle}
-                    isBatchEditMode={isBatchEditMode}
-                    isSelected={selectedLinks.has(link.id)}
-                    onSelect={onLinkSelect}
-                    onContextMenu={onLinkContextMenu}
-                    onEdit={onLinkEdit}
-                  />
-                ))}
+                {pinnedLinks.map(renderLinkCard)}
               </div>
             )}
           </section>
@@ -570,28 +537,16 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 </div>
               ) : (
                 isSortingMode === selectedCategory ? (
-                  <DndContext
-                    sensors={sensors}
-                    collisionDetection={closestCorners}
-                    onDragEnd={onDragEnd}
-                  >
-                    <SortableContext
-                      items={displayedLinks.map((link) => link.id)}
-                      strategy={rectSortingStrategy}
-                    >
-                      <div className={`grid gap-4 ${gridClassName}`}>
-                        {displayedLinks.map((link) => (
-                          <SortableLinkCard
-                            key={link.id}
-                            link={link}
-                            siteCardStyle={siteCardStyle}
-                            isSortingMode={true}
-                            isSortingPinned={false}
-                          />
-                        ))}
-                      </div>
-                    </SortableContext>
-                  </DndContext>
+                  <React.Suspense fallback={<div className={`grid gap-4 ${gridClassName}`}>{displayedLinks.map(renderLinkCard)}</div>}>
+                    <SortableLinkGrid
+                      links={displayedLinks}
+                      gridClassName={gridClassName}
+                      siteCardStyle={siteCardStyle}
+                      isSortingMode={true}
+                      isSortingPinned={false}
+                      onReorder={onCategoryReorder}
+                    />
+                  </React.Suspense>
                 ) : categoryGroups ? (
                   <div className="space-y-8">
                     {categoryGroups.map((group) => (

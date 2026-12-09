@@ -12,9 +12,7 @@ interface MainHeaderProps {
   searchMode: SearchMode;
   searchQuery: string;
   externalSearchSources: ExternalSearchSource[];
-  hoveredSearchSource: ExternalSearchSource | null;
   selectedSearchSource: ExternalSearchSource | null;
-  showSearchSourcePopup: boolean;
   canSortPinned: boolean;
   canSortCategory: boolean;
   isSortingPinned: boolean;
@@ -28,11 +26,7 @@ interface MainHeaderProps {
   onSearchQueryChange: (value: string) => void;
   onExternalSearch: () => void;
   onSearchSourceSelect: (source: ExternalSearchSource) => void;
-  onHoverSearchSource: (source: ExternalSearchSource | null) => void;
-  onIconHoverChange: (value: boolean) => void;
-  onPopupHoverChange: (value: boolean) => void;
   onToggleMobileSearch: () => void;
-  onToggleSearchSourcePopup: () => void;
   onStartPinnedSorting: () => void;
   onStartCategorySorting: () => void;
   onSavePinnedSorting: () => void;
@@ -52,9 +46,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   searchMode,
   searchQuery,
   externalSearchSources,
-  hoveredSearchSource,
   selectedSearchSource,
-  showSearchSourcePopup,
   canSortPinned,
   canSortCategory,
   isSortingPinned,
@@ -68,11 +60,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onSearchQueryChange,
   onExternalSearch,
   onSearchSourceSelect,
-  onHoverSearchSource,
-  onIconHoverChange,
-  onPopupHoverChange,
   onToggleMobileSearch,
-  onToggleSearchSourcePopup,
   onStartPinnedSorting,
   onStartCategorySorting,
   onSavePinnedSorting,
@@ -86,10 +74,42 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   const sortLabel = canSortPinned ? '排序置顶' : '排序分类';
   const isSorting = isSortingPinned || isSortingCategory;
 
+  // Search source popup hover state (kept local so hover never re-renders App)
+  const [showSearchSourcePopup, setShowSearchSourcePopup] = useState(false);
+  const [hoveredSearchSource, setHoveredSearchSource] = useState<ExternalSearchSource | null>(null);
+  const [isIconHovered, setIsIconHovered] = useState(false);
+  const [isPopupHovered, setIsPopupHovered] = useState(false);
+  const hideTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // More menu dropdown state
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    if (isIconHovered || isPopupHovered) {
+      if (hideTimeoutRef.current) {
+        clearTimeout(hideTimeoutRef.current);
+        hideTimeoutRef.current = null;
+      }
+      setShowSearchSourcePopup(true);
+      return;
+    }
+
+    if (hideTimeoutRef.current) {
+      clearTimeout(hideTimeoutRef.current);
+    }
+    hideTimeoutRef.current = setTimeout(() => {
+      setShowSearchSourcePopup(false);
+      setHoveredSearchSource(null);
+    }, 100);
+
+    return () => {
+      if (hideTimeoutRef.current) {
+        clearTimeout(hideTimeoutRef.current);
+      }
+    };
+  }, [isIconHovered, isPopupHovered]);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -108,8 +128,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
       {searchMode === 'external' && showSearchSourcePopup && (
         <div
           className="absolute left-0 top-full mt-2 w-full bg-white/95 dark:bg-slate-900/95 rounded-xl shadow-xl border border-slate-200/50 dark:border-white/10 p-3 z-50 backdrop-blur-xl"
-          onMouseEnter={() => onPopupHoverChange(true)}
-          onMouseLeave={() => onPopupHoverChange(false)}
+          onMouseEnter={() => setIsPopupHovered(true)}
+          onMouseLeave={() => setIsPopupHovered(false)}
         >
           <div className="grid grid-cols-5 sm:grid-cols-5 gap-1.5">
             {externalSearchSources
@@ -117,9 +137,13 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               .map((source, index) => (
                 <button
                   key={index}
-                  onClick={() => onSearchSourceSelect(source)}
-                  onMouseEnter={() => onHoverSearchSource(source)}
-                  onMouseLeave={() => onHoverSearchSource(null)}
+                  onClick={() => {
+                    onSearchSourceSelect(source);
+                    setShowSearchSourcePopup(false);
+                    setHoveredSearchSource(null);
+                  }}
+                  onMouseEnter={() => setHoveredSearchSource(source)}
+                  onMouseLeave={() => setHoveredSearchSource(null)}
                   className={`px-2 py-2.5 text-sm rounded-lg transition-all flex flex-col items-center gap-1.5 ${selectedSearchSource?.id === source.id
                     ? 'bg-accent/15 text-accent'
                     : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -174,11 +198,11 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           <button
             type="button"
             className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-accent transition-colors"
-            onMouseEnter={() => searchMode === 'external' && onIconHoverChange(true)}
-            onMouseLeave={() => onIconHoverChange(false)}
+            onMouseEnter={() => searchMode === 'external' && setIsIconHovered(true)}
+            onMouseLeave={() => setIsIconHovered(false)}
             onClick={() => {
               if (searchMode === 'external') {
-                onToggleSearchSourcePopup();
+                setShowSearchSourcePopup(prev => !prev);
               }
             }}
             title={searchMode === 'external' ? '选择搜索源' : '站内搜索'}
@@ -416,4 +440,4 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   );
 };
 
-export default MainHeader;
+export default React.memo(MainHeader);

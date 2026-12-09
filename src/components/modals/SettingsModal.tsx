@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Bot, Globe, Palette, Database } from 'lucide-react';
 import { AIConfig, LinkItem, SiteSettings, SyncStatus } from '../../types';
+import { normalizeAIConfig, normalizeSiteSettings } from '../../hooks/useConfig';
 import SiteTab from './settings/SiteTab';
 import AITab from './settings/AITab';
 import AppearanceTab from './settings/AppearanceTab';
@@ -62,37 +63,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   closeOnBackdrop = true
 }) => {
   const [activeTab, setActiveTab] = useState<'site' | 'ai' | 'appearance' | 'data'>('site');
-  const [localConfig, setLocalConfig] = useState<AIConfig>(config);
-  const [localSiteSettings, setLocalSiteSettings] = useState<SiteSettings>(() => ({
-    title: siteSettings?.title || '元启 - AI 智能导航',
-    navTitle: siteSettings?.navTitle || '元启',
-    favicon: siteSettings?.favicon || '',
-    cardStyle: siteSettings?.cardStyle || 'detailed',
-    siteMode: siteSettings?.siteMode || 'personal',
-    accentColor: siteSettings?.accentColor || '99 102 241',
-    grayScale: siteSettings?.grayScale || 'slate',
-    closeOnBackdrop: siteSettings?.closeOnBackdrop ?? false,
-    backgroundImage: siteSettings?.backgroundImage || '',
-    backgroundImageEnabled: siteSettings?.backgroundImageEnabled ?? false,
-    backgroundMotion: siteSettings?.backgroundMotion ?? false
-  }));
+  const [localConfig, setLocalConfig] = useState<AIConfig>(() => normalizeAIConfig(config));
+  const [localSiteSettings, setLocalSiteSettings] = useState<SiteSettings>(() => normalizeSiteSettings(siteSettings));
 
   useEffect(() => {
     if (isOpen) {
-      setLocalConfig(config);
-      setLocalSiteSettings({
-        title: siteSettings?.title || '元启 - AI 智能导航',
-        navTitle: siteSettings?.navTitle || '元启',
-        favicon: siteSettings?.favicon || '',
-        cardStyle: siteSettings?.cardStyle || 'detailed',
-        siteMode: siteSettings?.siteMode || 'personal',
-        accentColor: siteSettings?.accentColor || '99 102 241',
-        grayScale: siteSettings?.grayScale || 'slate',
-        closeOnBackdrop: siteSettings?.closeOnBackdrop ?? false,
-        backgroundImage: siteSettings?.backgroundImage || '',
-        backgroundImageEnabled: siteSettings?.backgroundImageEnabled ?? false,
-        backgroundMotion: siteSettings?.backgroundMotion ?? false
-      });
+      setLocalConfig(normalizeAIConfig(config));
+      setLocalSiteSettings(normalizeSiteSettings(siteSettings));
       setActiveTab('site');
     }
   }, [isOpen, config, siteSettings]);

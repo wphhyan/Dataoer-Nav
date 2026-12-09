@@ -205,7 +205,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                 {/* Footer hint */}
                 <div className="px-5 pb-5">
                     <div className="p-3 rounded-lg bg-slate-100 dark:bg-slate-700/50 text-xs text-slate-500 dark:text-slate-400">
-                        <strong>提示：</strong>选择后，另一个版本将被覆盖。如需保留两者，请先导出本地数据后再选择云端版本。
+                        <strong>提示：</strong>选择后，另一个版本将被覆盖。如需保留当前版本，可先在「设置 → 数据」中创建云端备份。
                     </div>
                 </div>
             </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { LinkItem } from '../../types';
 import { EyeOff, Settings } from 'lucide-react';
 import { getIconToneClass, getIconToneStyle } from '../../utils/iconTone';
+import { getSafeHref } from '../../utils/urlSafety';
 import LazyIcon from './LazyIcon';
 
 interface LinkCardProps {
@@ -26,6 +27,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     onEdit
 }) => {
     const isDetailedView = siteCardStyle === 'detailed';
+    const safeHref = getSafeHref(link.url);
 
     const cardClasses = `
         group relative transition-[transform,box-shadow,border-color] duration-200 rounded-2xl
@@ -104,9 +106,9 @@ const LinkCard: React.FC<LinkCardProps> = ({
                 <div className={`flex ${isDetailedView ? 'flex-col' : 'items-center'} min-w-0`}>
                     {renderContent()}
                 </div>
-            ) : (
+            ) : safeHref ? (
                 <a
-                    href={link.url}
+                    href={safeHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`flex ${isDetailedView ? 'flex-col' : 'items-center'} min-w-0`}
@@ -114,6 +116,13 @@ const LinkCard: React.FC<LinkCardProps> = ({
                 >
                     {renderContent()}
                 </a>
+            ) : (
+                <div
+                    className={`flex ${isDetailedView ? 'flex-col' : 'items-center'} min-w-0 opacity-60 cursor-not-allowed`}
+                    title="不支持的链接协议（仅支持 http/https）"
+                >
+                    {renderContent()}
+                </div>
             )}
 
             {/* Simple view tooltip */}
@@ -132,7 +141,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                 `}>
                     <button
                         onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEdit(link); }}
-                        className="p-1.5 text-slate-400 hover:text-accent bg-white/90 dark:bg-slate-800/90 backdrop-blur rounded-lg shadow-sm border border-slate-200/50 dark:border-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/50"
+                        className="p-1.5 text-slate-400 hover:text-accent bg-white/95 dark:bg-slate-800/95 rounded-lg shadow-sm border border-slate-200/50 dark:border-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/50"
                         title="编辑"
                     >
                         <Settings size={14} />

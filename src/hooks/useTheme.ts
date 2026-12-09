@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { THEME_KEY } from '../utils/constants';
+import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -12,16 +13,21 @@ export function useTheme() {
         const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         const shouldUseDark = mode === 'dark' || (mode === 'system' && prefersDark);
         setDarkMode(shouldUseDark);
+        const root = document.documentElement;
         if (shouldUseDark) {
-            document.documentElement.classList.add('dark');
+            root.classList.add('dark');
+            root.style.backgroundColor = '#05070f';
+            root.style.colorScheme = 'dark';
         } else {
-            document.documentElement.classList.remove('dark');
+            root.classList.remove('dark');
+            root.style.backgroundColor = '#f8fafc';
+            root.style.colorScheme = 'light';
         }
     }, []);
 
     const setThemeAndApply = useCallback((mode: ThemeMode) => {
         setThemeMode(mode);
-        localStorage.setItem(THEME_KEY, mode);
+        safeSetStorage(THEME_KEY, mode);
         applyThemeMode(mode);
     }, [applyThemeMode]);
 
@@ -36,7 +42,7 @@ export function useTheme() {
 
     // Initialize theme on mount
     useEffect(() => {
-        const storedTheme = localStorage.getItem(THEME_KEY);
+        const storedTheme = safeGetStorage(THEME_KEY);
         const initialMode: ThemeMode = storedTheme === 'dark' || storedTheme === 'light' || storedTheme === 'system'
             ? storedTheme
             : 'system';

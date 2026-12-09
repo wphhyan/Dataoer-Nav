@@ -1,14 +1,6 @@
 import { LinkItem, Category } from '../types';
-
-// Simple ID generator using crypto.randomUUID() for modern browsers
-// Fallback to timestamp-based ID for older environments
-const generateId = () => {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID();
-  }
-  // Fallback for older browsers
-  return Date.now().toString(36) + Math.random().toString(36).substring(2);
-};
+import { isSafeBookmarkIconUrl, isSafeHttpUrl } from '../utils/urlSafety';
+import { generateId } from '../utils/id';
 
 export interface ParsedBookmarkLink extends LinkItem {
   folderPath: string[];
@@ -43,7 +35,7 @@ export const parseBookmarks = async (file: File): Promise<ImportResult> => {
     return path.join(' / ');
   };
 
-  // Helper to get or create category ID (categories in Y-Nav are flat, so we use full folder path to avoid collisions)
+  // Helper to get or create category ID (categories in Dataoer Nav are flat, so we use full folder path to avoid collisions)
   const getCategoryIdByFolderPath = (folderPath: string[]): string => {
     const normalizedPath = normalizeFolderPath(folderPath);
     const name = getCategoryNameFromPath(normalizedPath);
@@ -86,17 +78,18 @@ export const parseBookmarks = async (file: File): Promise<ImportResult> => {
         } else if (a) {
             // It's a link
             const title = a.textContent || a.getAttribute('href') || 'No Title';
-            const url = a.getAttribute('href');
-            
-            if (url && !url.startsWith('chrome://') && !url.startsWith('about:')) {
+            const trimmedUrl = (a.getAttribute('href') || '').trim();
+            const rawIcon = a.getAttribute('icon')?.trim();
+
+            if (trimmedUrl && isSafeHttpUrl(trimmedUrl)) {
                 const folderPath = currentPath.length ? [...currentPath] : [];
                 links.push({
                     id: generateId(),
                     title: title,
-                    url: url,
+                    url: trimmedUrl,
                     categoryId: getCategoryIdByFolderPath(folderPath),
                     createdAt: Date.now(),
-                    icon: a.getAttribute('icon') || undefined,
+                    icon: rawIcon && isSafeBookmarkIconUrl(rawIcon) ? rawIcon : undefined,
                     folderPath
                 });
             }

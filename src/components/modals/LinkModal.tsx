@@ -6,8 +6,11 @@ import { useDialog } from '../ui/DialogProvider';
 import { getIconToneStyle, normalizeHexColor } from '../../utils/iconTone';
 import { flattenCategoryTree } from '../../utils/categoryTree';
 import { buildFaviconProxyUrl, isFaviconServiceUrl } from '../../utils/iconUrl';
+import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
 
-const FAVICON_CACHE_KEY = 'ynav_favicon_cache';
+import { FAVICON_CACHE_KEY } from '../../utils/constants';
+import { compressIconFile, formatByteSize } from '../../utils/imageCompress';
+import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 
 interface LinkModalProps {
   isOpen: boolean;
@@ -112,18 +115,15 @@ const LinkModal: React.FC<LinkModalProps> = ({
     onClose();
   };
 
-  const cacheCustomIcon = (url: string, iconUrl: string) => {
+  const cacheCustomIcon = (targetUrl: string, iconUrl: string) => {
+    const safeUrl = normalizeSafeHttpUrl(targetUrl);
+    if (!safeUrl) return;
     try {
-      let domain = url;
-      if (domain.startsWith('http://') || domain.startsWith('https://')) {
-        const urlObj = new URL(domain);
-        domain = urlObj.hostname;
-      }
-      const stored = localStorage.getItem(FAVICON_CACHE_KEY);
-      const cache = stored ? JSON.parse(stored) : {};
+      const domain = new URL(safeUrl).hostname;
+      const cache = safeGetJsonStorage<Record<string, string>>(FAVICON_CACHE_KEY, {});
       cache[domain] = iconUrl;
-      localStorage.setItem(FAVICON_CACHE_KEY, JSON.stringify(cache));
-    } catch (error) {
+      safeSetJsonStorage(FAVICON_CACHE_KEY, cache);
+    } catch {
       // Failed to cache custom icon - silently ignore
     }
   };
@@ -133,10 +133,10 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
     if (!title || !url) return;
 
-    // 确保URL有协议前缀
-    let finalUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      finalUrl = 'https://' + url;
+    const finalUrl = normalizeSafeHttpUrl(url);
+    if (!finalUrl) {
+      notify('请输入有效的 http:// 或 https:// 网址', 'warning');
+      return;
     }
 
     // 保存链接数据
@@ -169,10 +169,6 @@ const LinkModal: React.FC<LinkModalProps> = ({
       setHidden(false);
       setIconTone('');
       setIconToneInput('');
-      // 如果开启自动获取图标，尝试获取新图标
-      if (autoFetchIcon && finalUrl) {
-        handleFetchIcon();
-      }
     } else {
       onClose();
     }
@@ -196,9 +192,13 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
       if (desc) setDescription(desc);
       if (cat) setCategoryId(cat);
+      if (!desc && !cat) {
+        notify('AI 生成失败，请检查 AI 配置或网络连接', 'warning');
+      }
 
     } catch (e) {
       console.error("AI Assist failed", e);
+      notify('AI 生成失败，请检查 AI 配置或网络连接', 'warning');
     } finally {
       setIsGenerating(false);
     }
@@ -207,31 +207,23 @@ const LinkModal: React.FC<LinkModalProps> = ({
   const handleFetchIcon = async () => {
     if (!url) return;
 
+    const safeUrl = normalizeSafeHttpUrl(url);
+    if (!safeUrl) {
+      notify('请输入有效的 http:// 或 https:// 网址', 'warning');
+      return;
+    }
+
     setIsFetchingIcon(true);
     try {
       // 提取域名
-      let domain = url;
-      // 如果URL没有协议前缀，添加https://作为默认协议
-      if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        domain = 'https://' + url;
-      }
-
-      if (domain.startsWith('http://') || domain.startsWith('https://')) {
-        const urlObj = new URL(domain);
-        domain = urlObj.hostname;
-      }
+      const domain = new URL(safeUrl).hostname;
 
       // 先尝试从本地缓存获取图标
-      try {
-        const stored = localStorage.getItem(FAVICON_CACHE_KEY);
-        const cache = stored ? JSON.parse(stored) : {};
-        if (cache[domain]) {
-          setIcon(cache[domain]);
-          setIsFetchingIcon(false);
-          return;
-        }
-      } catch (error) {
-        // Failed to fetch cached icon, will generate new one
+      const cache = safeGetJsonStorage<Record<string, string>>(FAVICON_CACHE_KEY, {});
+      if (cache[domain]) {
+        setIcon(cache[domain]);
+        setIsFetchingIcon(false);
+        return;
       }
 
       // 如果缓存中没有，则生成新图标
@@ -244,14 +236,8 @@ const LinkModal: React.FC<LinkModalProps> = ({
       }
       setIcon(iconUrl);
       // 将图标保存到本地缓存
-      try {
-        const stored = localStorage.getItem(FAVICON_CACHE_KEY);
-        const cache = stored ? JSON.parse(stored) : {};
-        cache[domain] = iconUrl;
-        localStorage.setItem(FAVICON_CACHE_KEY, JSON.stringify(cache));
-      } catch (error) {
-        // Failed to cache icon - silently ignore
-      }
+      cache[domain] = iconUrl;
+      safeSetJsonStorage(FAVICON_CACHE_KEY, cache);
     } catch (e) {
       console.error("Failed to fetch icon", e);
       notify("无法获取图标，请检查URL是否正确", 'error');
@@ -260,54 +246,32 @@ const LinkModal: React.FC<LinkModalProps> = ({
     }
   };
 
-  // 处理本地图标上传
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // 处理本地图标上传（自动缩放并压缩，防止大 Base64 撑爆本地缓存与 KV）
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // 验证文件类型
-    const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon'];
-    if (!validTypes.includes(file.type)) {
-      notify('请上传 PNG、JPG、SVG 或 ICO 格式的图标', 'warning');
-      return;
-    }
-
-    // 验证文件大小 (限制为 2MB)
-    if (file.size > 2 * 1024 * 1024) {
-      notify('图标文件大小不能超过 2MB', 'warning');
-      return;
-    }
-
     setIsFetchingIcon(true);
+    try {
+      const result = await compressIconFile(file, { maxDimension: 128 });
+      setIcon(result.dataUrl);
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64String = event.target?.result as string;
-      setIcon(base64String);
-      setIsFetchingIcon(false);
-
-      // 如果有URL，缓存到本地
       if (url) {
-        let domain = url;
-        if (!url.startsWith('http://') && !url.startsWith('https://')) {
-          domain = 'https://' + url;
-        }
-        try {
-          const urlObj = new URL(domain);
-          domain = urlObj.hostname;
-          cacheCustomIcon(domain, base64String);
-        } catch (error) {
-          // Failed to parse URL for caching - silently ignore
-        }
+        cacheCustomIcon(url, result.dataUrl);
       }
-    };
 
-    reader.onerror = () => {
-      notify('读取图标文件失败', 'error');
+      if (result.compressed && result.outputBytes < result.originalBytes) {
+        notify(
+          `图标已自动压缩（${formatByteSize(result.originalBytes)} → ${formatByteSize(result.outputBytes)}）`,
+          'info'
+        );
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : '图标处理失败', 'warning');
+    } finally {
+      e.target.value = '';
       setIsFetchingIcon(false);
-    };
-
-    reader.readAsDataURL(file);
+    }
   };
 
   // 触发文件选择
@@ -470,6 +434,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
               >
                 {icon ? (
                   <img
+                    key={icon}
                     src={icon}
                     alt="Icon"
                     className="w-full h-full object-contain"
@@ -525,7 +490,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       输入链接时自动获取
                     </label>
                   </div>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">支持 SVG, PNG, ICO</span>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500">支持 PNG/JPG/WebP/SVG/ICO，自动压缩</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] text-slate-500 dark:text-slate-400">图标颜色</span>
@@ -554,7 +519,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".png,.jpg,.jpeg,.svg,.ico,image/png,image/jpeg,image/svg+xml,image/x-icon,image/vnd.microsoft.icon"
+                  accept=".png,.jpg,.jpeg,.webp,.svg,.ico,.gif,image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/gif"
                   onChange={handleFileUpload}
                   className="hidden"
                 />

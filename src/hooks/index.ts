@@ -9,4 +9,7 @@ export { useSorting } from './useSorting';
 export { useConfig } from './useConfig';
 export { useSidebar } from './useSidebar';
 export { useSyncEngine, buildSyncData } from './useSyncEngine';
+export { useWebmasterAuth } from './useWebmasterAuth';
+export { usePrivateVault } from './usePrivateVault';
+export { useCloudSync } from './useCloudSync';
 

@@ -1,17 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AIConfig, SiteSettings } from '../types';
-import { AI_CONFIG_KEY, SITE_SETTINGS_KEY } from '../utils/constants';
+import { AI_CONFIG_KEY, DEFAULT_NAV_TITLE, DEFAULT_SITE_TITLE, SITE_SETTINGS_KEY } from '../utils/constants';
+import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
 
-const DEFAULT_AI_CONFIG: AIConfig = {
+export const DEFAULT_AI_CONFIG: AIConfig = {
     provider: 'gemini',
     apiKey: '',
     baseUrl: '',
     model: 'gemini-2.5-flash'
 };
 
-const DEFAULT_SITE_SETTINGS: SiteSettings = {
-    title: '元启 - AI 智能导航',
-    navTitle: '元启',
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+    title: DEFAULT_SITE_TITLE,
+    navTitle: DEFAULT_NAV_TITLE,
     favicon: '',
     cardStyle: 'detailed',
     siteMode: 'personal',
@@ -20,60 +21,80 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
     closeOnBackdrop: false,
     backgroundImage: '',
     backgroundImageEnabled: false,
-    backgroundMotion: true
+    backgroundMotion: false
+};
+
+export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => ({
+    ...DEFAULT_AI_CONFIG,
+    ...(raw && typeof raw === 'object' ? raw : {}),
+    provider: raw?.provider === 'openai' ? 'openai' : 'gemini',
+    apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : DEFAULT_AI_CONFIG.apiKey,
+    baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl : DEFAULT_AI_CONFIG.baseUrl,
+    model: typeof raw?.model === 'string' && raw.model.trim() ? raw.model : DEFAULT_AI_CONFIG.model
+});
+
+export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteSettings => {
+    const incoming = raw && typeof raw === 'object' ? raw : {};
+    return {
+        ...DEFAULT_SITE_SETTINGS,
+        ...incoming,
+        title: typeof incoming.title === 'string' && incoming.title.trim() ? incoming.title : DEFAULT_SITE_SETTINGS.title,
+        navTitle: typeof incoming.navTitle === 'string' && incoming.navTitle.trim() ? incoming.navTitle : DEFAULT_SITE_SETTINGS.navTitle,
+        favicon: typeof incoming.favicon === 'string' ? incoming.favicon : DEFAULT_SITE_SETTINGS.favicon,
+        cardStyle: incoming.cardStyle === 'simple' ? 'simple' : 'detailed',
+        siteMode: incoming.siteMode === 'webmaster' ? 'webmaster' : 'personal',
+        accentColor: typeof incoming.accentColor === 'string' && incoming.accentColor.trim() ? incoming.accentColor : DEFAULT_SITE_SETTINGS.accentColor,
+        grayScale: incoming.grayScale === 'zinc' || incoming.grayScale === 'neutral' ? incoming.grayScale : 'slate',
+        closeOnBackdrop: incoming.closeOnBackdrop ?? DEFAULT_SITE_SETTINGS.closeOnBackdrop,
+        backgroundImage: typeof incoming.backgroundImage === 'string' ? incoming.backgroundImage : DEFAULT_SITE_SETTINGS.backgroundImage,
+        backgroundImageEnabled: incoming.backgroundImageEnabled ?? DEFAULT_SITE_SETTINGS.backgroundImageEnabled,
+        backgroundMotion: incoming.backgroundMotion ?? DEFAULT_SITE_SETTINGS.backgroundMotion
+    };
 };
 
 export function useConfig() {
     // AI Config
-    const [aiConfig, setAiConfig] = useState<AIConfig>(() => {
-        const saved = localStorage.getItem(AI_CONFIG_KEY);
-        if (saved) {
-            try {
-                return JSON.parse(saved);
-            } catch (e) { }
-        }
-        return DEFAULT_AI_CONFIG;
-    });
+    const [aiConfig, setAiConfig] = useState<AIConfig>(() => (
+        normalizeAIConfig(safeGetJsonStorage<Partial<AIConfig> | null>(AI_CONFIG_KEY, null))
+    ));
 
     // Site Settings
-    const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => {
-        const saved = localStorage.getItem(SITE_SETTINGS_KEY);
-        if (saved) {
-            try {
-                return JSON.parse(saved);
-            } catch (e) { }
-        }
-        return DEFAULT_SITE_SETTINGS;
-    });
+    const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => (
+        normalizeSiteSettings(safeGetJsonStorage<Partial<SiteSettings> | null>(SITE_SETTINGS_KEY, null))
+    ));
 
     // Save AI config
     const saveAIConfig = useCallback((config: AIConfig, newSiteSettings?: SiteSettings) => {
-        setAiConfig(config);
-        localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(config));
+        const normalizedAI = normalizeAIConfig(config);
+        setAiConfig(normalizedAI);
+        safeSetJsonStorage(AI_CONFIG_KEY, normalizedAI);
 
         if (newSiteSettings) {
-            setSiteSettings(newSiteSettings);
-            localStorage.setItem(SITE_SETTINGS_KEY, JSON.stringify(newSiteSettings));
+            const normalizedSite = normalizeSiteSettings(newSiteSettings);
+            setSiteSettings(normalizedSite);
+            safeSetJsonStorage(SITE_SETTINGS_KEY, normalizedSite);
         }
     }, []);
 
     // Restore AI config (from backup)
     const restoreAIConfig = useCallback((config: AIConfig) => {
-        setAiConfig(config);
-        localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(config));
+        const normalizedAI = normalizeAIConfig(config);
+        setAiConfig(normalizedAI);
+        safeSetJsonStorage(AI_CONFIG_KEY, normalizedAI);
     }, []);
 
     // Restore site settings (from sync)
     const restoreSiteSettings = useCallback((settings: SiteSettings) => {
-        setSiteSettings(settings);
-        localStorage.setItem(SITE_SETTINGS_KEY, JSON.stringify(settings));
+        const normalizedSite = normalizeSiteSettings(settings);
+        setSiteSettings(normalizedSite);
+        safeSetJsonStorage(SITE_SETTINGS_KEY, normalizedSite);
     }, []);
 
     // Update site settings (e.g., card style)
     const updateSiteSettings = useCallback((updates: Partial<SiteSettings>) => {
         setSiteSettings(prev => {
-            const newSettings = { ...prev, ...updates };
-            localStorage.setItem(SITE_SETTINGS_KEY, JSON.stringify(newSettings));
+            const newSettings = normalizeSiteSettings({ ...prev, ...updates });
+            safeSetJsonStorage(SITE_SETTINGS_KEY, newSettings);
             return newSettings;
         });
     }, []);
@@ -101,8 +122,8 @@ export function useConfig() {
     }, [siteSettings.title, siteSettings.favicon]);
 
     // Derived values
-    const navTitleText = siteSettings.navTitle || '元启';
-    const navTitleShort = navTitleText.slice(0, 2);
+    const navTitleText = siteSettings.navTitle?.trim() || DEFAULT_NAV_TITLE;
+    const navTitleShort = Array.from<string>(navTitleText)[0]?.toUpperCase() || 'D';
 
     return {
         // AI Config

@@ -1,26 +1,96 @@
-import { GoogleGenAI, GenerateContentResponse } from "@google/genai";
 import { AIConfig } from "../types";
+
+const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
+
+const resolveGeminiBaseUrl = (baseUrl?: string): string => {
+    const trimmed = (baseUrl || '').trim().replace(/\/+$/, '');
+    if (!trimmed) return DEFAULT_GEMINI_BASE_URL;
+    // 防止从 OpenAI 切换回 Gemini 时误把 OpenAI 地址当成 Gemini 反代
+    if (/api\.openai\.com/i.test(trimmed) || /\/chat\/completions$/i.test(trimmed)) {
+        return DEFAULT_GEMINI_BASE_URL;
+    }
+    return trimmed.replace(/\/v1beta$/i, '');
+};
+
+const callGemini = async (config: AIConfig, prompt: string): Promise<string> => {
+    const modelName = (config.model || 'gemini-2.5-flash').trim().replace(/^models\//, '');
+    const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
+    const endpoint = `${baseUrl}/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
+
+    const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': config.apiKey
+        },
+        body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }]
+        })
+    });
+
+    if (!response.ok) {
+        const err = await response.text();
+        throw new Error(`Gemini API Error (${response.status}): ${err}`);
+    }
+
+    const data = await response.json();
+    const parts = data?.candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts)) return '';
+    return parts
+        .map((part: any) => (typeof part?.text === 'string' ? part.text : ''))
+        .join('')
+        .trim();
+};
+
+/**
+ * 解析 OpenAI 兼容接口的 Chat Completions 完整请求地址
+ */
+export const resolveOpenAIChatEndpoint = (rawBaseUrl?: string): string => {
+    const trimmed = (rawBaseUrl || '').trim().replace(/\/+$/, '') || 'https://api.openai.com/v1';
+    if (/\/chat\/completions$/i.test(trimmed)) {
+        return trimmed;
+    }
+    try {
+        const parsed = new URL(trimmed);
+        const path = parsed.pathname.replace(/\/+$/, '');
+        if (!path || path === '/') {
+            return `${parsed.origin}/v1/chat/completions`;
+        }
+        return `${trimmed}/chat/completions`;
+    } catch {
+        return `${trimmed}/chat/completions`;
+    }
+};
+
+/**
+ * 解析 OpenAI 兼容接口的 Models 完整请求地址
+ */
+export const resolveOpenAIModelsEndpoint = (rawBaseUrl?: string): string => {
+    let trimmed = (rawBaseUrl || '').trim().replace(/\/+$/, '') || 'https://api.openai.com/v1';
+    trimmed = trimmed.replace(/\/chat\/completions$/i, '');
+    if (/\/models$/i.test(trimmed)) {
+        return trimmed;
+    }
+    try {
+        const parsed = new URL(trimmed);
+        const path = parsed.pathname.replace(/\/+$/, '');
+        if (!path || path === '/') {
+            return `${parsed.origin}/v1/models`;
+        }
+        return `${trimmed}/models`;
+    } catch {
+        return `${trimmed}/models`;
+    }
+};
 
 /**
  * Helper to call OpenAI Compatible API
  */
 const callOpenAICompatible = async (config: AIConfig, systemPrompt: string, userPrompt: string): Promise<string> => {
     try {
-        let baseUrl = config.baseUrl.replace(/\/$/, '');
-        // If user didn't provide full path, assume /v1/chat/completions logic or just trust them
-        // Common convention: if URL ends with /v1, append /chat/completions
-        if (!baseUrl.includes('/chat/completions')) {
-            if (baseUrl.endsWith('/v1')) {
-                baseUrl += '/chat/completions';
-            } else {
-                // If it's just a domain like api.openai.com, usually implies /v1/chat/completions
-                // But let's assume user might input full path or standard base. 
-                // To be safe, let's append /chat/completions if not present
-                baseUrl += '/chat/completions';
-            }
-        }
+        const endpoint = resolveOpenAIChatEndpoint(config.baseUrl);
 
-        const response = await fetch(baseUrl, {
+        const response = await fetch(endpoint, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -51,11 +121,11 @@ const callOpenAICompatible = async (config: AIConfig, systemPrompt: string, user
 };
 
 /**
- * Uses configured AI to generate a description
+ * Uses configured AI to generate a description (returns null on failure instead of placeholder text)
  */
-export const generateLinkDescription = async (title: string, url: string, config: AIConfig): Promise<string> => {
+export const generateLinkDescription = async (title: string, url: string, config: AIConfig): Promise<string | null> => {
     if (!config.apiKey) {
-        return "请在设置中配置 API Key";
+        return null;
     }
 
     const prompt = `
@@ -66,27 +136,19 @@ export const generateLinkDescription = async (title: string, url: string, config
 
     try {
         if (config.provider === 'gemini') {
-            const ai = new GoogleGenAI({ apiKey: config.apiKey });
-            // Use user defined model or fallback
-            const modelName = config.model || 'gemini-2.5-flash';
-
-            const response: GenerateContentResponse = await ai.models.generateContent({
-                model: modelName,
-                contents: `I have a website bookmark. ${prompt}`,
-            });
-            return response.text ? response.text.trim() : "无法生成描述";
+            const text = await callGemini(config, `I have a website bookmark. ${prompt}`);
+            return text.trim() || null;
         } else {
-            // OpenAI Compatible
             const result = await callOpenAICompatible(
                 config,
                 "You are a helpful assistant that summarizes website bookmarks.",
                 prompt
             );
-            return result || "生成描述失败";
+            return result.trim() || null;
         }
     } catch (error) {
         console.error("AI generation error:", error);
-        return "生成描述失败";
+        return null;
     }
 };
 
@@ -118,14 +180,8 @@ export const suggestCategory = async (title: string, url: string, categories: { 
 
     try {
         if (config.provider === 'gemini') {
-            const ai = new GoogleGenAI({ apiKey: config.apiKey });
-            const modelName = config.model || 'gemini-2.5-flash';
-
-            const response: GenerateContentResponse = await ai.models.generateContent({
-                model: modelName,
-                contents: `Task: Categorize this website.\n${prompt}`,
-            });
-            return normalizeCategoryId(response.text);
+            const text = await callGemini(config, `Task: Categorize this website.\n${prompt}`);
+            return normalizeCategoryId(text);
         } else {
             // OpenAI Compatible
             const result = await callOpenAICompatible(
@@ -149,13 +205,7 @@ export const testAIConnection = async (config: AIConfig): Promise<boolean> => {
 
     try {
         if (config.provider === 'gemini') {
-            const ai = new GoogleGenAI({ apiKey: config.apiKey });
-            const modelName = config.model || 'gemini-2.5-flash';
-            // Try a simple generation
-            await ai.models.generateContent({
-                model: modelName,
-                contents: "Hello",
-            });
+            await callGemini(config, "Hello");
             return true;
         } else {
             // OpenAI Test
@@ -180,8 +230,10 @@ export const fetchAvailableModels = async (config: AIConfig): Promise<string[]> 
 
     try {
         if (config.provider === 'gemini') {
-            // Use REST API for listing models to keep it guaranteed
-            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${config.apiKey}`);
+            const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
+            const response = await fetch(`${baseUrl}/v1beta/models`, {
+                headers: { 'x-goog-api-key': config.apiKey }
+            });
             if (!response.ok) return [];
             const data = await response.json();
             // Data format: { models: [{ name: 'models/gemini-pro', ... }] }
@@ -192,15 +244,7 @@ export const fetchAvailableModels = async (config: AIConfig): Promise<string[]> 
             }
             return [];
         } else {
-            // OpenAI Compatible
-            // Need to extract base URL from the config which might be user entered
-            let baseUrl = config.baseUrl || 'https://api.openai.com/v1';
-            // Common Cleanup: remove /chat/completions if user added it
-            baseUrl = baseUrl.replace(/\/chat\/completions\/?$/, '');
-            baseUrl = baseUrl.replace(/\/v1\/?$/, ''); // We often need to add /v1 back for models, strictly speaking /v1/models is standard
-
-            // Re-construct standard path
-            const modelsUrl = `${baseUrl}/v1/models`;
+            const modelsUrl = resolveOpenAIModelsEndpoint(config.baseUrl);
 
             const response = await fetch(modelsUrl, {
                 method: 'GET',

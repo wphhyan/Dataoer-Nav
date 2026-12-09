@@ -1,10 +1,19 @@
 import { useState, useEffect, useCallback } from 'react';
 import { LinkItem, Category, DEFAULT_CATEGORIES, INITIAL_LINKS } from '../types';
-import { arrayMove } from '@dnd-kit/sortable';
 import { LOCAL_STORAGE_KEY, FAVICON_CACHE_KEY } from '../utils/constants';
 import { isFaviconServiceUrl } from '../utils/iconUrl';
 import { getCategoryCascadeIds, normalizeCategoryParents } from '../utils/categoryTree';
+import { normalizeSafeHttpUrl } from '../utils/urlSafety';
+import { generateId } from '../utils/id';
+import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage } from '../utils/storage';
 import { useDialog } from '../components/ui/DialogProvider';
+
+function moveArrayItem<T>(list: T[], fromIndex: number, toIndex: number): T[] {
+    const next = list.slice();
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    return next;
+}
 
 export const useDataStore = () => {
     const [links, setLinks] = useState<LinkItem[]>([]);
@@ -14,14 +23,7 @@ export const useDataStore = () => {
 
     // 加载本地图标缓存
     const loadLinkIcons = useCallback((linksToLoad: LinkItem[]) => {
-        let cache: Record<string, string> = {};
-        try {
-            const stored = localStorage.getItem(FAVICON_CACHE_KEY);
-            cache = stored ? JSON.parse(stored) : {};
-        } catch (e) {
-            cache = {};
-        }
-
+        const cache = safeGetJsonStorage<Record<string, string>>(FAVICON_CACHE_KEY, {});
         if (!cache || Object.keys(cache).length === 0) return;
 
         const updatedLinks = linksToLoad.map(link => {
@@ -47,7 +49,7 @@ export const useDataStore = () => {
     }, []);
 
     useEffect(() => {
-        const stored = localStorage.getItem(LOCAL_STORAGE_KEY);
+        const stored = safeGetStorage(LOCAL_STORAGE_KEY);
         if (stored) {
             try {
                 const parsed = JSON.parse(stored);
@@ -103,13 +105,17 @@ export const useDataStore = () => {
         setCategories(newCategories);
 
         // 2. Save to Local Cache
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({ links: newLinks, categories: newCategories }));
-    }, []);
+        const saved = safeSetJsonStorage(LOCAL_STORAGE_KEY, { links: newLinks, categories: newCategories });
+        if (!saved) {
+            notify('本地浏览器缓存已满，当前改动将继续尝试云端同步', 'warning');
+        }
+    }, [notify]);
 
     const addLink = useCallback((data: Omit<LinkItem, 'id' | 'createdAt'>) => {
-        let processedUrl = data.url;
-        if (processedUrl && !processedUrl.startsWith('http://') && !processedUrl.startsWith('https://')) {
-            processedUrl = 'https://' + processedUrl;
+        const processedUrl = normalizeSafeHttpUrl(data.url);
+        if (!processedUrl) {
+            notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
+            return;
         }
 
         const categoryLinks = links.filter(link =>
@@ -123,7 +129,7 @@ export const useDataStore = () => {
         const newLink: LinkItem = {
             ...data,
             url: processedUrl,
-            id: Date.now().toString(),
+            id: generateId(),
             createdAt: Date.now(),
             order: maxOrder + 1,
             pinnedOrder: data.pinned ? links.filter(l => l.pinned).length : undefined
@@ -151,13 +157,14 @@ export const useDataStore = () => {
     }, [links, categories, updateData, notify]);
 
     const updateLink = useCallback((data: Omit<LinkItem, 'createdAt'>) => {
-        let processedUrl = data.url;
-        if (processedUrl && !processedUrl.startsWith('http://') && !processedUrl.startsWith('https://')) {
-            processedUrl = 'https://' + processedUrl;
+        const processedUrl = normalizeSafeHttpUrl(data.url);
+        if (!processedUrl) {
+            notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
+            return;
         }
         const updated = links.map(l => l.id === data.id ? { ...l, ...data, url: processedUrl } : l);
         updateData(updated, categories);
-    }, [links, categories, updateData]);
+    }, [links, categories, updateData, notify]);
 
     const deleteLink = useCallback((id: string) => {
         updateData(links.filter(l => l.id !== id), categories);
@@ -197,7 +204,7 @@ export const useDataStore = () => {
         const overIndex = categoryLinks.findIndex(link => link.id === overId);
 
         if (activeIndex !== -1 && overIndex !== -1) {
-            const reorderedCategoryLinks = arrayMove(categoryLinks, activeIndex, overIndex) as LinkItem[];
+            const reorderedCategoryLinks = moveArrayItem<LinkItem>(categoryLinks, activeIndex, overIndex);
             const updatedLinks = links.map(link => {
                 const reorderedIndex = reorderedCategoryLinks.findIndex(l => l.id === link.id);
                 if (reorderedIndex !== -1) {
@@ -228,7 +235,7 @@ export const useDataStore = () => {
         const overIndex = pinnedLinksList.findIndex(link => link.id === overId);
 
         if (activeIndex !== -1 && overIndex !== -1) {
-            const reorderedPinnedLinks = arrayMove(pinnedLinksList, activeIndex, overIndex) as LinkItem[];
+            const reorderedPinnedLinks = moveArrayItem<LinkItem>(pinnedLinksList, activeIndex, overIndex);
             const pinnedOrderMap = new Map<string, number>();
             reorderedPinnedLinks.forEach((link, index) => {
                 pinnedOrderMap.set(link.id, index);
@@ -243,13 +250,13 @@ export const useDataStore = () => {
 
             updatedLinks.sort((a, b) => {
                 if (a.pinned && b.pinned) {
-                    return (a.pinnedOrder || 0) - (b.pinnedOrder || 0);
+                    return (a.pinnedOrder ?? 0) - (b.pinnedOrder ?? 0);
                 }
                 if (a.pinned) return -1;
                 if (b.pinned) return 1;
                 const aOrder = a.order !== undefined ? a.order : a.createdAt;
                 const bOrder = b.order !== undefined ? b.order : b.createdAt;
-                return bOrder - aOrder;
+                return aOrder - bOrder;
             });
             updateData(updatedLinks, categories);
         }
@@ -308,7 +315,14 @@ export const useDataStore = () => {
         // 兜底：导入的数据本身若含三级 / 自指 / 失效父级，一并修正，保证只存在两级
         const normalizedCategories = normalizeCategoryParents(mergedCategories);
 
-        const mergedLinks = [...links, ...newLinks];
+        const sanitizedLinks = newLinks.reduce<LinkItem[]>((acc, link) => {
+            const safeUrl = normalizeSafeHttpUrl(link.url);
+            if (!safeUrl) return acc;
+            acc.push({ ...link, url: safeUrl });
+            return acc;
+        }, []);
+
+        const mergedLinks = [...links, ...sanitizedLinks];
         updateData(mergedLinks, normalizedCategories);
     }, [links, categories, updateData]);
 

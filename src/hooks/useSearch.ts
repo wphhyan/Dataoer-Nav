@@ -1,6 +1,8 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { SearchMode, ExternalSearchSource, SearchConfig } from '../types';
 import { SEARCH_CONFIG_KEY } from '../utils/constants';
+import { isSafeHttpUrl } from '../utils/urlSafety';
+import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
 
 // Default search sources
 const buildDefaultSearchSources = (): ExternalSearchSource[] => {
@@ -43,13 +45,7 @@ export function useSearch() {
     const [searchMode, setSearchMode] = useState<SearchMode>('external');
     const [externalSearchSources, setExternalSearchSources] = useState<ExternalSearchSource[]>([]);
     const [selectedSearchSource, setSelectedSearchSource] = useState<ExternalSearchSource | null>(null);
-    const [showSearchSourcePopup, setShowSearchSourcePopup] = useState(false);
-    const [hoveredSearchSource, setHoveredSearchSource] = useState<ExternalSearchSource | null>(null);
-    const [isIconHovered, setIsIconHovered] = useState(false);
-    const [isPopupHovered, setIsPopupHovered] = useState(false);
     const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
-
-    const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     // Save search config to localStorage
     const saveSearchConfig = useCallback((sources: ExternalSearchSource[], mode: SearchMode, selected?: ExternalSearchSource | null) => {
@@ -64,7 +60,7 @@ export function useSearch() {
         setExternalSearchSources(sources);
         setSearchMode(mode);
         setSelectedSearchSource(resolvedSelected);
-        localStorage.setItem(SEARCH_CONFIG_KEY, JSON.stringify(searchConfig));
+        safeSetJsonStorage(SEARCH_CONFIG_KEY, searchConfig);
     }, [selectedSearchSource]);
 
     // Handle search mode change
@@ -84,10 +80,10 @@ export function useSearch() {
         saveSearchConfig(externalSearchSources, searchMode, source);
         if (searchQuery.trim()) {
             const searchUrl = source.url.replace('{query}', encodeURIComponent(searchQuery));
-            window.open(searchUrl, '_blank');
+            if (isSafeHttpUrl(searchUrl)) {
+                window.open(searchUrl, '_blank', 'noopener,noreferrer');
+            }
         }
-        setShowSearchSourcePopup(false);
-        setHoveredSearchSource(null);
     }, [externalSearchSources, searchMode, searchQuery, saveSearchConfig]);
 
     // Handle external search
@@ -97,7 +93,9 @@ export function useSearch() {
                 const defaultSources = buildDefaultSearchSources();
                 saveSearchConfig(defaultSources, 'external', defaultSources[0]);
                 const searchUrl = defaultSources[0].url.replace('{query}', encodeURIComponent(searchQuery));
-                window.open(searchUrl, '_blank');
+                if (isSafeHttpUrl(searchUrl)) {
+                    window.open(searchUrl, '_blank', 'noopener,noreferrer');
+                }
                 return;
             }
 
@@ -111,7 +109,9 @@ export function useSearch() {
 
             if (source) {
                 const searchUrl = source.url.replace('{query}', encodeURIComponent(searchQuery));
-                window.open(searchUrl, '_blank');
+                if (isSafeHttpUrl(searchUrl)) {
+                    window.open(searchUrl, '_blank', 'noopener,noreferrer');
+                }
             }
         }
     }, [searchQuery, searchMode, externalSearchSources, selectedSearchSource, saveSearchConfig]);
@@ -133,22 +133,17 @@ export function useSearch() {
 
     // Initialize from localStorage
     useEffect(() => {
-        const savedSearchConfig = localStorage.getItem(SEARCH_CONFIG_KEY);
-        if (savedSearchConfig) {
-            try {
-                const parsed = JSON.parse(savedSearchConfig) as SearchConfig;
-                if (parsed?.mode) {
-                    const sources = parsed.externalSources || [];
-                    const resolvedSelected = resolveSelectedSource(
-                        sources,
-                        parsed.selectedSourceId,
-                        parsed.selectedSource ?? null
-                    );
-                    setSearchMode(parsed.mode);
-                    setExternalSearchSources(sources);
-                    setSelectedSearchSource(resolvedSelected);
-                }
-            } catch (e) { }
+        const parsed = safeGetJsonStorage<SearchConfig | null>(SEARCH_CONFIG_KEY, null);
+        if (parsed?.mode) {
+            const sources = parsed.externalSources || [];
+            const resolvedSelected = resolveSelectedSource(
+                sources,
+                parsed.selectedSourceId,
+                parsed.selectedSource ?? null
+            );
+            setSearchMode(parsed.mode);
+            setExternalSearchSources(sources);
+            setSelectedSearchSource(resolvedSelected);
         } else {
             const defaultSources = buildDefaultSearchSources();
             setSearchMode('external');
@@ -157,45 +152,12 @@ export function useSearch() {
         }
     }, []);
 
-    // Handle popup visibility with delay
-    useEffect(() => {
-        if (isIconHovered || isPopupHovered) {
-            if (hideTimeoutRef.current) {
-                clearTimeout(hideTimeoutRef.current);
-                hideTimeoutRef.current = null;
-            }
-            setShowSearchSourcePopup(true);
-        } else {
-            if (hideTimeoutRef.current) {
-                clearTimeout(hideTimeoutRef.current);
-            }
-            hideTimeoutRef.current = setTimeout(() => {
-                setShowSearchSourcePopup(false);
-                setHoveredSearchSource(null);
-            }, 100);
-        }
-
-        return () => {
-            if (hideTimeoutRef.current) {
-                clearTimeout(hideTimeoutRef.current);
-            }
-        };
-    }, [isIconHovered, isPopupHovered]);
-
     return {
         searchQuery,
         setSearchQuery,
         searchMode,
         externalSearchSources,
         selectedSearchSource,
-        showSearchSourcePopup,
-        setShowSearchSourcePopup,
-        hoveredSearchSource,
-        setHoveredSearchSource,
-        isIconHovered,
-        setIsIconHovered,
-        isPopupHovered,
-        setIsPopupHovered,
         isMobileSearchOpen,
         setIsMobileSearchOpen,
         handleSearchModeChange,

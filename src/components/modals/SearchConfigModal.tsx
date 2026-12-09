@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Plus, Trash2, Globe, Search, GripVertical, Check, RotateCcw, AlertCircle } from 'lucide-react';
 import { ExternalSearchSource } from '../../types';
 import { buildFaviconProxyUrlFromLink } from '../../utils/iconUrl';
+import { generateId } from '../../utils/id';
 import { useDialog } from '../ui/DialogProvider';
 import {
   DndContext,
@@ -176,7 +177,7 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
     if (!newSource.name || !newSource.url) return;
 
     const source: ExternalSearchSource = {
-      id: Date.now().toString(),
+      id: generateId(),
       name: newSource.name.trim(),
       url: newSource.url.trim(),
       icon: 'Globe',

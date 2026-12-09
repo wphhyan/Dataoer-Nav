@@ -3,6 +3,7 @@ import { X, Upload, FileText, ArrowRight, Check, AlertCircle, FolderInput, ListT
 import { Category, LinkItem, SearchConfig, AIConfig } from '../../types';
 import { parseBookmarks } from '../../services/bookmarkParser';
 import { useDialog } from '../ui/DialogProvider';
+import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
 
 interface ImportModalProps {
     isOpen: boolean;
@@ -188,8 +189,18 @@ const ImportModal: React.FC<ImportModalProps> = ({
             throw new Error('Invalid backup file format');
         }
 
+        const sanitizedLinks = (data.links as ParsedImportLink[]).reduce<ParsedImportLink[]>((acc, item) => {
+            const safeUrl = normalizeSafeHttpUrl(item?.url);
+            if (!safeUrl) return acc;
+            acc.push({
+                ...item,
+                url: safeUrl
+            });
+            return acc;
+        }, []);
+
         return {
-            links: data.links,
+            links: sanitizedLinks,
             categories: data.categories,
             searchConfig: data.searchConfig,
             aiConfig: data.aiConfig
@@ -252,7 +263,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
         } catch (error) {
             const errorMessage = type === 'html'
                 ? "解析文件失败，请确保是标准的 Chrome HTML 书签文件。"
-                : "解析文件失败，请确保是有效的 Y-Nav 备份文件。";
+                : "解析文件失败，请确保是有效的 Dataoer Nav / Y-Nav 备份文件。";
             notify(errorMessage, 'error');
             console.error(error);
         } finally {
@@ -408,8 +419,8 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                             <Database size={32} />
                                         </div>
                                         <div className="text-center">
-                                            <p className="text-sm font-medium dark:text-white">导入 ynav_backup.json 文件</p>
-                                            <p className="text-xs text-slate-500 mt-1">Y-Nav 标准备份格式，便于数据迁移</p>
+                                            <p className="text-sm font-medium dark:text-white">导入 JSON 备份文件</p>
+                                            <p className="text-xs text-slate-500 mt-1">支持 Dataoer Nav / Y-Nav 标准备份格式，便于数据迁移</p>
                                         </div>
                                     </>
                                 )}
