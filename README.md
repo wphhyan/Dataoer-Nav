@@ -1,4 +1,6 @@
-# Y-Nav (元启) - 你的 AI 智能导航仪表盘
+# Dataoer Nav - 个人智能导航仪表盘
+
+> Originally forked from [yml2213/Y-Nav](https://github.com/yml2213/Y-Nav).
 
 <div align="center">
 
