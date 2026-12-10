@@ -11,7 +11,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy:workers": "npm run build && wrangler deploy",
+    "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run typecheck && npm test && npm run build",
+    "deploy:workers": "npm run check && wrangler deploy",
     "kv:create": "wrangler kv:namespace create YNAV_WORKER_KV",
     "dev:workers": "npm run build && wrangler dev"
   },
