@@ -1,5 +1,7 @@
 import React from 'react';
+import { RotateCcw } from 'lucide-react';
 import { SiteSettings } from '../../../types';
+import { isSafeBookmarkIconUrl } from '../../../utils/urlSafety';
 
 interface AppearanceTabProps {
     settings: SiteSettings;
@@ -38,6 +40,17 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
     const isBackgroundEnabled = !!settings.backgroundImageEnabled;
     const isBackgroundMotionEnabled = !!settings.backgroundMotion;
     const accentHex = rgbStringToHex(settings.accentColor || DEFAULT_ACCENT_COLOR);
+    const backgroundBlur = settings.backgroundBlur ?? 0;
+    const backgroundMaskLight = settings.backgroundMaskLight ?? 15;
+    const backgroundMaskDark = settings.backgroundMaskDark ?? 55;
+    const rawBg = settings.backgroundImage?.trim() || '';
+    const safePreviewBg = rawBg && isSafeBookmarkIconUrl(rawBg) ? rawBg.replace(/["\\\r\n]/g, '') : '';
+
+    const handleResetBackgroundTuning = () => {
+        onChange('backgroundBlur', 0);
+        onChange('backgroundMaskLight', 15);
+        onChange('backgroundMaskDark', 55);
+    };
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -179,6 +192,110 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
                     >
                         清空
                     </button>
+                </div>
+
+                {/* Background Blur & Light/Dark Mask Sliders */}
+                <div className={`p-4 rounded-xl border space-y-3 transition-opacity ${isBackgroundEnabled
+                    ? 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
+                    : 'bg-slate-50/50 dark:bg-slate-800/20 border-slate-200/60 dark:border-slate-800 opacity-60'
+                    }`}>
+                    <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">壁纸模糊与明暗遮罩</span>
+                        <button
+                            type="button"
+                            onClick={handleResetBackgroundTuning}
+                            disabled={!isBackgroundEnabled}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-accent disabled:cursor-not-allowed transition-colors"
+                        >
+                            <RotateCcw size={11} />
+                            恢复默认
+                        </button>
+                    </div>
+
+                    <div className="space-y-2.5">
+                        <div className="flex items-center gap-3">
+                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">模糊度</span>
+                            <input
+                                type="range"
+                                min={0}
+                                max={32}
+                                step={1}
+                                value={backgroundBlur}
+                                disabled={!isBackgroundEnabled}
+                                onChange={(e) => onChange('backgroundBlur', Number(e.target.value))}
+                                className="flex-1 accent-accent cursor-pointer disabled:cursor-not-allowed"
+                                aria-label="壁纸模糊度"
+                            />
+                            <span className="w-11 text-right font-mono text-xs text-slate-600 dark:text-slate-300">{backgroundBlur}px</span>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">浅色遮罩</span>
+                            <input
+                                type="range"
+                                min={0}
+                                max={90}
+                                step={1}
+                                value={backgroundMaskLight}
+                                disabled={!isBackgroundEnabled}
+                                onChange={(e) => onChange('backgroundMaskLight', Number(e.target.value))}
+                                className="flex-1 accent-accent cursor-pointer disabled:cursor-not-allowed"
+                                aria-label="浅色模式遮罩浓度"
+                            />
+                            <span className="w-11 text-right font-mono text-xs text-slate-600 dark:text-slate-300">{backgroundMaskLight}%</span>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">深色遮罩</span>
+                            <input
+                                type="range"
+                                min={0}
+                                max={90}
+                                step={1}
+                                value={backgroundMaskDark}
+                                disabled={!isBackgroundEnabled}
+                                onChange={(e) => onChange('backgroundMaskDark', Number(e.target.value))}
+                                className="flex-1 accent-accent cursor-pointer disabled:cursor-not-allowed"
+                                aria-label="深色模式遮罩浓度"
+                            />
+                            <span className="w-11 text-right font-mono text-xs text-slate-600 dark:text-slate-300">{backgroundMaskDark}%</span>
+                        </div>
+                    </div>
+
+                    {isBackgroundEnabled && safePreviewBg && (
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                            <div className="relative h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
+                                <div
+                                    className="absolute inset-0 bg-center bg-cover"
+                                    style={{
+                                        backgroundImage: `url("${safePreviewBg}")`,
+                                        filter: backgroundBlur > 0 ? `blur(${Math.min(12, backgroundBlur)}px)` : undefined
+                                    }}
+                                />
+                                <div
+                                    className="absolute inset-0 flex items-center justify-center"
+                                    style={{ backgroundColor: `rgba(248, 250, 252, ${backgroundMaskLight / 100})` }}
+                                >
+                                    <span className="text-[11px] font-semibold text-slate-800 px-2 py-0.5 rounded bg-white/70">浅色预览</span>
+                                </div>
+                            </div>
+                            <div className="relative h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
+                                <div
+                                    className="absolute inset-0 bg-center bg-cover"
+                                    style={{
+                                        backgroundImage: `url("${safePreviewBg}")`,
+                                        filter: backgroundBlur > 0 ? `blur(${Math.min(12, backgroundBlur)}px)` : undefined
+                                    }}
+                                />
+                                <div
+                                    className="absolute inset-0 flex items-center justify-center"
+                                    style={{ backgroundColor: `rgba(5, 7, 15, ${backgroundMaskDark / 100})` }}
+                                >
+                                    <span className="text-[11px] font-semibold text-slate-100 px-2 py-0.5 rounded bg-slate-900/70">深色预览</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
 

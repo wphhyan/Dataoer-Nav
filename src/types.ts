@@ -5,6 +5,7 @@ export interface LinkItem {
   icon?: string;
   iconTone?: string;
   description?: string;
+  note?: string;
   categoryId: string;
   createdAt: number;
   hidden?: boolean; // Hidden (requires password to reveal in webmaster mode)
@@ -33,6 +34,9 @@ export interface SiteSettings {
   backgroundImage?: string; // Background image URL or data URL
   backgroundImageEnabled?: boolean; // Enable custom background image
   backgroundMotion?: boolean; // Enable background highlight motion
+  backgroundBlur?: number; // Custom background blur in px (0-32)
+  backgroundMaskLight?: number; // Custom background overlay opacity in light mode (0-90%)
+  backgroundMaskDark?: number; // Custom background overlay opacity in dark mode (0-90%)
 }
 
 export interface AppState {

@@ -45,7 +45,7 @@ interface LinkSectionsProps {
   onSelectAll: () => void;
   onBatchMove: (targetCategoryId: string) => void;
   onAddLink: () => void;
-  onLinkSelect: (id: string) => void;
+  onLinkSelect: (id: string, event?: React.MouseEvent) => void;
   onLinkContextMenu: (e: React.MouseEvent, link: LinkItem) => void;
   onLinkEdit: (link: LinkItem) => void;
   readOnly?: boolean;
@@ -436,6 +436,9 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                       </span>
                       <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
                         已选 {selectedLinksCount}
+                      </span>
+                      <span className="hidden md:inline text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap ml-1">
+                        Shift+点连选 · Esc 退出
                       </span>
                       <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-1"></div>
                       <button

@@ -18,6 +18,11 @@ export interface FetchModelsResult {
     endpoint?: string;
 }
 
+export interface AIPageContext {
+    pageTitle?: string;
+    pageDescription?: string;
+}
+
 interface AIHttpResponse {
     ok: boolean;
     status: number;
@@ -408,10 +413,28 @@ const callOpenAICompatible = async (config: AIConfig, systemPrompt: string, user
     }
 };
 
+const buildPageContextLines = (pageContext?: AIPageContext): string => {
+    const lines: string[] = [];
+    const pageTitle = pageContext?.pageTitle?.trim();
+    const pageDescription = pageContext?.pageDescription?.trim();
+    if (pageTitle) {
+        lines.push(`Page Title: ${pageTitle}`);
+    }
+    if (pageDescription) {
+        lines.push(`Page Meta Description: ${pageDescription}`);
+    }
+    return lines.length > 0 ? `\n      ${lines.join('\n      ')}` : '';
+};
+
 /**
  * Uses configured AI to generate a description (returns null on failure instead of placeholder text)
  */
-export const generateLinkDescription = async (title: string, url: string, config: AIConfig): Promise<string | null> => {
+export const generateLinkDescription = async (
+    title: string,
+    url: string,
+    config: AIConfig,
+    pageContext?: AIPageContext
+): Promise<string | null> => {
     if (!isAIConfigReady(config)) {
         return null;
     }
@@ -419,9 +442,10 @@ export const generateLinkDescription = async (title: string, url: string, config
         return null;
     }
 
+    const contextBlock = buildPageContextLines(pageContext);
     const prompt = `
       Title: ${title}
-      URL: ${url}
+      URL: ${url}${contextBlock}
       Please write a very short description (max 15 words) in Chinese (Simplified) that explains what this website is for. Return ONLY the description text. No quotes.
   `;
 
@@ -446,7 +470,13 @@ export const generateLinkDescription = async (title: string, url: string, config
 /**
  * Suggests a category
  */
-export const suggestCategory = async (title: string, url: string, categories: { id: string, name: string }[], config: AIConfig): Promise<string | null> => {
+export const suggestCategory = async (
+    title: string,
+    url: string,
+    categories: { id: string, name: string }[],
+    config: AIConfig,
+    pageContext?: AIPageContext
+): Promise<string | null> => {
     if (!isAIConfigReady(config)) return null;
     if (config.provider === 'openai' && !config.model.trim()) return null;
     if (categories.length === 0) return null;
@@ -454,8 +484,9 @@ export const suggestCategory = async (title: string, url: string, categories: { 
     const fallbackId = categories.find(c => c.id === 'common')?.id || categories[0].id;
 
     const catList = categories.map(c => `${c.id}: ${c.name}`).join('\n');
+    const contextBlock = buildPageContextLines(pageContext);
     const prompt = `
-        Website: "${title}" (${url})
+        Website: "${title}" (${url})${contextBlock}
 
         Available Categories:
         ${catList}

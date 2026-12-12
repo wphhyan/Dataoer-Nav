@@ -120,6 +120,13 @@
     scrollbar-width: none;
 }
 
+@media (hover: hover) and (pointer: fine) {
+    html,
+    .scrollbar-stable {
+        scrollbar-gutter: stable;
+    }
+}
+
 /* Simple CSS-only tooltip transition */
 .tooltip-custom {
     transition: opacity 0.2s, visibility 0.2s;

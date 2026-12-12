@@ -21,7 +21,15 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     closeOnBackdrop: false,
     backgroundImage: '',
     backgroundImageEnabled: false,
-    backgroundMotion: false
+    backgroundMotion: false,
+    backgroundBlur: 0,
+    backgroundMaskLight: 15,
+    backgroundMaskDark: 55
+};
+
+const clampNumber = (value: unknown, min: number, max: number, fallback: number): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+    return Math.min(max, Math.max(min, Math.round(value)));
 };
 
 export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => {
@@ -52,7 +60,10 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         closeOnBackdrop: incoming.closeOnBackdrop ?? DEFAULT_SITE_SETTINGS.closeOnBackdrop,
         backgroundImage: typeof incoming.backgroundImage === 'string' ? incoming.backgroundImage : DEFAULT_SITE_SETTINGS.backgroundImage,
         backgroundImageEnabled: incoming.backgroundImageEnabled ?? DEFAULT_SITE_SETTINGS.backgroundImageEnabled,
-        backgroundMotion: incoming.backgroundMotion ?? DEFAULT_SITE_SETTINGS.backgroundMotion
+        backgroundMotion: incoming.backgroundMotion ?? DEFAULT_SITE_SETTINGS.backgroundMotion,
+        backgroundBlur: clampNumber(incoming.backgroundBlur, 0, 32, DEFAULT_SITE_SETTINGS.backgroundBlur ?? 0),
+        backgroundMaskLight: clampNumber(incoming.backgroundMaskLight, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskLight ?? 15),
+        backgroundMaskDark: clampNumber(incoming.backgroundMaskDark, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskDark ?? 55)
     };
 };
 
