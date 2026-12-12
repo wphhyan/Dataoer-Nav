@@ -105,3 +105,93 @@ export function detectImageDarkTreatment(img: HTMLImageElement, cacheKey: string
   detectionCache.set(cacheKey, result);
   return result;
 }
+
+export function getCachedDarkTreatment(cacheKey: string): DarkIconTreatment | undefined {
+  if (!cacheKey) return undefined;
+  return detectionCache.get(cacheKey);
+}
+
+interface IdleDeadlineLike {
+  timeRemaining: () => number;
+}
+
+interface QueuedDetection {
+  img: HTMLImageElement;
+  cacheKey: string;
+  onResult: (treatment: DarkIconTreatment) => void;
+  cancelled: boolean;
+}
+
+const MAX_IDLE_BATCH = 4;
+const NOOP = () => {};
+const detectionQueue: QueuedDetection[] = [];
+let flushScheduled = false;
+
+function scheduleFlush(): void {
+  if (flushScheduled || detectionQueue.length === 0) return;
+  flushScheduled = true;
+
+  const winRic = typeof window !== 'undefined'
+    ? (window as Window & { requestIdleCallback?: (cb: (deadline: IdleDeadlineLike) => void, opts?: { timeout: number }) => number }).requestIdleCallback
+    : undefined;
+  const globalRic = (globalThis as { requestIdleCallback?: (cb: (deadline: IdleDeadlineLike) => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+
+  if (typeof winRic === 'function') {
+    winRic.call(window, flushDetectionQueue, { timeout: 1500 });
+  } else if (typeof globalRic === 'function') {
+    globalRic.call(globalThis, flushDetectionQueue, { timeout: 1500 });
+  } else {
+    setTimeout(() => flushDetectionQueue(), 80);
+  }
+}
+
+function flushDetectionQueue(deadline?: IdleDeadlineLike): void {
+  flushScheduled = false;
+  let processed = 0;
+
+  while (detectionQueue.length > 0 && processed < MAX_IDLE_BATCH) {
+    if (deadline && processed > 0 && deadline.timeRemaining() < 4) {
+      break;
+    }
+    const item = detectionQueue.shift();
+    if (!item || item.cancelled) continue;
+    processed += 1;
+    const result = detectImageDarkTreatment(item.img, item.cacheKey);
+    if (!item.cancelled) {
+      item.onResult(result);
+    }
+  }
+
+  if (detectionQueue.length > 0) {
+    scheduleFlush();
+  }
+}
+
+/**
+ * 将暗色像素采样检测推迟到浏览器空闲时段分批执行，避免阻塞滚动帧。
+ */
+export function scheduleDarkIconDetection(
+  img: HTMLImageElement,
+  cacheKey: string,
+  onResult: (treatment: DarkIconTreatment) => void
+): () => void {
+  if (!cacheKey) return NOOP;
+  const cached = detectionCache.get(cacheKey);
+  if (cached !== undefined) {
+    onResult(cached);
+    return NOOP;
+  }
+
+  const entry: QueuedDetection = {
+    img,
+    cacheKey,
+    onResult,
+    cancelled: false,
+  };
+  detectionQueue.push(entry);
+  scheduleFlush();
+
+  return () => {
+    entry.cancelled = true;
+  };
+}

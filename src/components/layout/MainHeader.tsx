@@ -179,7 +179,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
     <div className="relative w-full group">
       {searchMode === 'external' && showSearchSourcePopup && (
         <div
-          className="absolute left-0 top-full mt-2 w-full bg-white/95 dark:bg-slate-900/95 rounded-xl shadow-xl border border-slate-200/50 dark:border-white/10 p-3 z-50 backdrop-blur-xl"
+          className="absolute left-0 top-full mt-2 w-full bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200/80 dark:border-slate-700 p-3 z-50"
           onMouseEnter={() => setIsPopupHovered(true)}
           onMouseLeave={() => setIsPopupHovered(false)}
         >
@@ -219,7 +219,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
         </div>
       )}
 
-      <div className="flex items-center h-11 rounded-2xl border border-slate-200/80 dark:border-slate-700/50 bg-white/80 dark:bg-slate-900/50 shadow-sm hover:shadow-md transition-all duration-300 backdrop-blur-md group-focus-within:ring-2 group-focus-within:ring-accent/20 group-focus-within:border-accent/50 group-focus-within:bg-white dark:group-focus-within:bg-slate-900 group-focus-within:shadow-xl group-focus-within:-translate-y-0.5">
+      <div className="flex items-center h-11 rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-slate-900 shadow-sm transition-colors duration-150 group-focus-within:ring-2 group-focus-within:ring-accent/20 group-focus-within:border-accent/50 group-focus-within:bg-white dark:group-focus-within:bg-slate-900">
         <div className="flex items-center gap-1 pl-1.5 py-1">
           <button
             onClick={() => onSearchModeChange('internal')}
@@ -336,7 +336,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/30 dark:border-white/5 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-950">
       <div className="h-14 px-4 lg:px-8 flex items-center gap-4">
         <div className="flex items-center gap-2">
           <button onClick={onOpenSidebar} className="lg:hidden p-2 -ml-2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
@@ -361,7 +361,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           </button>
 
           {/* View Mode Toggles (Desktop) */}
-          <div className="hidden md:flex items-center p-1 rounded-xl bg-white/50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50 mr-1 backdrop-blur-sm">
+          <div className="hidden md:flex items-center p-1 rounded-xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 mr-1">
             <button
               onClick={() => onViewModeChange('detailed')}
               className={`p-1.5 rounded-lg transition-all ${siteCardStyle === 'detailed'
@@ -400,10 +400,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setShowRouteMenu((prev) => !prev)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all backdrop-blur-sm ${
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-colors duration-150 ${
                   effectiveRouteName
                     ? 'bg-accent/10 border-accent/30 text-accent'
-                    : 'bg-white/50 dark:bg-slate-800/50 border-slate-200/60 dark:border-slate-700/50 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/40'
+                    : 'bg-slate-100/80 dark:bg-slate-800 border-slate-200/70 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/40'
                 }`}
                 title={matchedRulePattern ? `自动匹配规则：${matchedRulePattern}` : '切换访问线路（内外网/Tailscale）'}
               >
@@ -532,7 +532,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
 
           {/* Theme Toggle */}
           {/* Settings Group */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-white/50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50 mr-2 backdrop-blur-sm">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 mr-2">
             {/* Theme Dropdown */}
             <div className="relative">
               <button
@@ -599,11 +599,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           {!readOnly && (
             <button
               onClick={onAddLink}
-              className="relative overflow-hidden group flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-accent to-accent/80 hover:from-accent hover:to-accent/90 text-white shadow-lg shadow-accent/20 hover:shadow-accent/30 active:scale-95 transition-all duration-200"
+              className="group flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-accent to-accent/80 hover:from-accent hover:to-accent/90 text-white shadow-md shadow-accent/20 active:scale-95 transition-colors duration-150"
               title="添加链接"
             >
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent w-full h-full animate-shimmer-slow pointer-events-none" />
-              <span className="relative z-10 flex items-center gap-0.5">
+              <span className="flex items-center gap-0.5">
                 <span className="text-lg leading-none">+</span> <span className="hidden sm:inline">添加</span>
               </span>
             </button>

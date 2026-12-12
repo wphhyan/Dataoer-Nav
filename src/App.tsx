@@ -50,6 +50,7 @@ import {
 import { getCategoryScopeIds, getChildCategories, groupLinksBySubcategory, isTopLevelCategory } from './utils/categoryTree';
 import { collectAvailableRouteNames, resolveEffectiveRouteName } from './utils/linkRoutes';
 import { buildStreamSections, collectStreamVisualLinkIds } from './utils/streamLayout';
+import { createStreamAnchorStore } from './utils/streamAnchorStore';
 import { safeGetStorage, safeSetStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 
@@ -100,7 +101,7 @@ function App() {
 
   const navigationLayout = siteSettings.navigationLayout ?? 'stream';
   const isStreamMode = navigationLayout === 'stream';
-  const [activeStreamAnchor, setActiveStreamAnchor] = useState<string>('all');
+  const [streamAnchorStore] = useState(() => createStreamAnchorStore('all'));
   const [scrollRequest, setScrollRequest] = useState<{ targetId: string; nonce: number } | null>(null);
   const scrollNonceRef = useRef(0);
   const [collapsedStreamKeys, setCollapsedStreamKeys] = useState<Set<string>>(() => new Set());
@@ -609,46 +610,76 @@ function App() {
     if (selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID) {
       const targetId = selectedCategory;
       setSelectedCategory('all');
-      setActiveStreamAnchor(targetId);
+      streamAnchorStore.setAnchor(targetId);
       requestStreamScroll(targetId);
     }
-  }, [isStreamMode, selectedCategory, setSelectedCategory, requestStreamScroll]);
+  }, [isStreamMode, selectedCategory, setSelectedCategory, streamAnchorStore, requestStreamScroll]);
 
   const handleSidebarSelectAll = useCallback(() => {
     if (isStreamMode) {
       if (selectedCategory !== 'all') setSelectedCategory('all');
       if (searchQuery) setSearchQuery('');
       setSidebarOpen(false);
-      setActiveStreamAnchor('all');
+      streamAnchorStore.setAnchor('all');
       requestStreamScroll('all');
       return;
     }
     selectAll();
-  }, [isStreamMode, selectedCategory, searchQuery, setSelectedCategory, setSearchQuery, setSidebarOpen, requestStreamScroll, selectAll]);
+  }, [isStreamMode, selectedCategory, searchQuery, setSelectedCategory, setSearchQuery, setSidebarOpen, streamAnchorStore, requestStreamScroll, selectAll]);
 
   const handleSidebarSelectCategory = useCallback((cat: Category) => {
     if (isStreamMode) {
       if (selectedCategory === PRIVATE_CATEGORY_ID) setSelectedCategory('all');
       if (searchQuery) setSearchQuery('');
       setSidebarOpen(false);
-      setActiveStreamAnchor(cat.id);
+      streamAnchorStore.setAnchor(cat.id);
       requestStreamScroll(cat.id);
       return;
     }
     handleCategoryClick(cat);
-  }, [isStreamMode, selectedCategory, searchQuery, setSelectedCategory, setSearchQuery, setSidebarOpen, requestStreamScroll, handleCategoryClick]);
+  }, [isStreamMode, selectedCategory, searchQuery, setSelectedCategory, setSearchQuery, setSidebarOpen, streamAnchorStore, requestStreamScroll, handleCategoryClick]);
 
   const handleExitPrivateView = useCallback(() => {
     setSelectedCategory('all');
     if (isStreamMode) {
-      setActiveStreamAnchor('all');
+      streamAnchorStore.setAnchor('all');
       requestStreamScroll('all');
     }
-  }, [isStreamMode, setSelectedCategory, requestStreamScroll]);
+  }, [isStreamMode, setSelectedCategory, streamAnchorStore, requestStreamScroll]);
 
   const handleClearSearch = useCallback(() => {
     setSearchQuery('');
   }, [setSearchQuery]);
+
+  const handleOpenCategoryManager = useCallback(() => {
+    if (!ensureEditable('管理分类')) return;
+    setIsCatManagerOpen(true);
+  }, [ensureEditable, setIsCatManagerOpen]);
+
+  const handleOpenSettings = useCallback(() => {
+    setIsSettingsModalOpen(true);
+  }, [setIsSettingsModalOpen]);
+
+  const handleOpenSearchConfig = useCallback(() => {
+    setIsSearchConfigModalOpen(true);
+  }, [setIsSearchConfigModalOpen]);
+
+  const handleStartPinnedSorting = useCallback(() => {
+    if (!ensureEditable('排序')) return;
+    startPinnedSorting();
+  }, [ensureEditable, startPinnedSorting]);
+
+  const handleStartSelectedCategorySorting = useCallback(() => {
+    if (!isPrivateView) {
+      if (!ensureEditable('排序')) return;
+      startSorting(selectedCategory);
+    }
+  }, [isPrivateView, ensureEditable, startSorting, selectedCategory]);
+
+  const handleStartStreamCategorySorting = useCallback((categoryId: string) => {
+    if (!ensureEditable('排序')) return;
+    startSorting(categoryId);
+  }, [ensureEditable, startSorting]);
 
   const handleLinkEdit = useCallback((link: LinkItem) => {
     if (!ensureEditable('编辑')) return;
@@ -886,7 +917,7 @@ function App() {
         navTitleShort={navTitleShort}
         selectedCategory={selectedCategory}
         isStreamMode={isStreamMode}
-        activeAnchorId={activeStreamAnchor}
+        streamAnchorStore={streamAnchorStore}
         categories={visibleCategories}
         linkCounts={linkCounts}
         privacyGroupEnabled={privacyGroupEnabled}
@@ -898,16 +929,16 @@ function App() {
         onSelectCategory={handleSidebarSelectCategory}
         onSelectPrivate={handleSelectPrivate}
         onToggleCollapsed={toggleSidebarCollapsed}
-        onOpenCategoryManager={() => {
-          if (!ensureEditable('管理分类')) return;
-          setIsCatManagerOpen(true);
-        }}
-        onOpenSettings={() => setIsSettingsModalOpen(true)}
+        onOpenCategoryManager={handleOpenCategoryManager}
+        onOpenSettings={handleOpenSettings}
       />
 
       {/* Main Content */}
       <main className={`flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}>
-        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        <div
+          className="absolute inset-0 pointer-events-none overflow-hidden"
+          style={{ contain: 'strict' }}
+        >
           {useCustomBackground && (
             <>
               <div
@@ -915,7 +946,8 @@ function App() {
                 style={{
                   inset: backgroundBlur > 0 ? `-${Math.min(48, backgroundBlur * 2)}px` : '0px',
                   backgroundImage: `url("${safeBackgroundImage}")`,
-                  filter: backgroundBlur > 0 ? `blur(${backgroundBlur}px)` : undefined
+                  filter: backgroundBlur > 0 ? `blur(${backgroundBlur}px)` : undefined,
+                  transform: 'translateZ(0)'
                 }}
               />
               <div
@@ -931,51 +963,35 @@ function App() {
 
           {/* Light Mode Background */}
           <div className={`absolute inset-0 dark:hidden ${useCustomBackground ? 'bg-transparent' : 'bg-[#f8fafc]'}`}>
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:24px_24px]"></div>
-            <div
-              className={`absolute left-[4%] top-[6%] w-[520px] h-[520px] rounded-full ${backgroundMotion ? 'animate-glow-drift' : ''}`}
-              style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.16) 0%, rgb(var(--accent-color) / 0.05) 45%, transparent 72%)' }}
-            ></div>
-            <div
-              className={`absolute right-[6%] top-[16%] w-[440px] h-[440px] rounded-full ${backgroundMotion ? 'animate-glow-drift-alt' : ''}`}
-              style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.10) 0%, rgb(var(--accent-color) / 0.03) 45%, transparent 72%)' }}
-            ></div>
-            <div
-              className={`absolute left-[28%] bottom-[6%] w-[560px] h-[560px] rounded-full opacity-70 ${backgroundMotion ? 'animate-glow-drift-slow' : ''}`}
-              style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.14) 0%, rgb(var(--accent-color) / 0.04) 45%, transparent 72%)' }}
-            ></div>
-            {!useCustomBackground && (
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-slate-50/80"></div>
+            {backgroundMotion && (
+              <>
+                <div
+                  className="absolute left-[4%] top-[6%] w-[520px] h-[520px] rounded-full animate-glow-drift"
+                  style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.16) 0%, rgb(var(--accent-color) / 0.05) 45%, transparent 72%)' }}
+                ></div>
+                <div
+                  className="absolute right-[6%] top-[16%] w-[440px] h-[440px] rounded-full animate-glow-drift-alt"
+                  style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.10) 0%, rgb(var(--accent-color) / 0.03) 45%, transparent 72%)' }}
+                ></div>
+                <div
+                  className="absolute left-[28%] bottom-[6%] w-[560px] h-[560px] rounded-full opacity-70 animate-glow-drift-slow"
+                  style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.14) 0%, rgb(var(--accent-color) / 0.04) 45%, transparent 72%)' }}
+                ></div>
+              </>
             )}
           </div>
 
           {/* Dark Mode Atmosphere */}
-          <div className={`absolute inset-0 hidden dark:block ${useCustomBackground ? 'bg-transparent' : 'bg-[#05070f]'}`}></div>
-          <div
-            className={`absolute -inset-[8%] hidden dark:block ${backgroundMotion ? 'animate-aurora-shift' : ''}`}
-            style={{
-              backgroundImage:
-                'radial-gradient(680px 420px at 14% 22%, rgb(var(--accent-color) / 0.15), transparent 62%), radial-gradient(560px 360px at 82% 18%, rgba(56,189,248,0.18), transparent 60%), radial-gradient(520px 320px at 54% 58%, rgb(var(--accent-color) / 0.08), transparent 70%), radial-gradient(820px 520px at 50% 88%, rgb(var(--accent-color) / 0.10), transparent 70%)'
-            }}
-          ></div>
-          {!useCustomBackground && (
+          <div className={`absolute inset-0 hidden dark:block ${useCustomBackground ? 'bg-transparent' : 'bg-[#0b1120]'}`}></div>
+          {backgroundMotion && (
             <div
-              className="absolute inset-0 hidden dark:block opacity-40"
+              className="absolute -inset-[8%] hidden dark:block animate-aurora-shift"
               style={{
                 backgroundImage:
-                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E\")",
-                backgroundSize: '160px 160px',
-                mixBlendMode: 'soft-light'
+                  'radial-gradient(680px 420px at 14% 22%, rgb(var(--accent-color) / 0.15), transparent 62%), radial-gradient(560px 360px at 82% 18%, rgba(56,189,248,0.18), transparent 60%), radial-gradient(520px 320px at 54% 58%, rgb(var(--accent-color) / 0.08), transparent 70%), radial-gradient(820px 520px at 50% 88%, rgb(var(--accent-color) / 0.10), transparent 70%)'
               }}
             ></div>
           )}
-          <div
-            className="absolute inset-0 hidden dark:block opacity-70"
-            style={{
-              backgroundImage:
-                'radial-gradient(120% 60% at 50% 0%, rgba(255,255,255,0.06), transparent 55%)'
-            }}
-          ></div>
         </div>
 
         <div className="relative z-10 flex flex-col h-full">
@@ -1004,27 +1020,19 @@ function App() {
             onViewModeChange={handleViewModeChange}
             onRouteModeChange={handleRouteModeChange}
             onSearchModeChange={handleSearchModeChange}
-            onOpenSearchConfig={() => setIsSearchConfigModalOpen(true)}
+            onOpenSearchConfig={handleOpenSearchConfig}
             onSearchQueryChange={setSearchQuery}
             onExternalSearch={handleExternalSearch}
             onSearchSourceSelect={handleSearchSourceSelect}
             onToggleMobileSearch={toggleMobileSearch}
-            onStartPinnedSorting={() => {
-              if (!ensureEditable('排序')) return;
-              startPinnedSorting();
-            }}
-            onStartCategorySorting={() => {
-              if (!isPrivateView) {
-                if (!ensureEditable('排序')) return;
-                startSorting(selectedCategory);
-              }
-            }}
+            onStartPinnedSorting={handleStartPinnedSorting}
+            onStartCategorySorting={handleStartSelectedCategorySorting}
             onSavePinnedSorting={savePinnedSorting}
             onCancelPinnedSorting={cancelPinnedSorting}
             onSaveCategorySorting={saveSorting}
             onCancelCategorySorting={cancelSorting}
             onAddLink={handleAddLinkRequest}
-            onOpenSettings={() => setIsSettingsModalOpen(true)}
+            onOpenSettings={handleOpenSettings}
           />
 
           <LinkSections
@@ -1040,7 +1048,7 @@ function App() {
             siteCardStyle={siteSettings.cardStyle}
             navigationLayout={navigationLayout}
             activeRouteName={resolvedRoute.routeName}
-            activeStreamAnchor={activeStreamAnchor}
+            streamAnchorStore={streamAnchorStore}
             scrollRequest={scrollRequest}
             showGreeting={siteSettings.showGreeting ?? true}
             showClock={siteSettings.showClock ?? true}
@@ -1062,16 +1070,9 @@ function App() {
             onLinkSelect={handleLinkSelect}
             onLinkContextMenu={handleLinkContextMenu}
             onLinkEdit={handleLinkEdit}
-            onActiveStreamAnchorChange={setActiveStreamAnchor}
             onCollapsedSubgroupsChange={setCollapsedStreamKeys}
-            onStartPinnedSorting={() => {
-              if (!ensureEditable('排序')) return;
-              startPinnedSorting();
-            }}
-            onStartCategorySorting={(categoryId) => {
-              if (!ensureEditable('排序')) return;
-              startSorting(categoryId);
-            }}
+            onStartPinnedSorting={handleStartPinnedSorting}
+            onStartCategorySorting={handleStartStreamCategorySorting}
             onSavePinnedSorting={savePinnedSorting}
             onCancelPinnedSorting={cancelPinnedSorting}
             onSaveCategorySorting={saveSorting}
@@ -1101,7 +1102,10 @@ function App() {
             aiConfig={aiConfig}
             defaultCategoryId={
               isStreamMode
-                ? (visibleCategories.some(c => c.id === activeStreamAnchor) ? activeStreamAnchor : undefined)
+                ? (() => {
+                    const anchor = streamAnchorStore.getSnapshot();
+                    return visibleCategories.some(c => c.id === anchor) ? anchor : undefined;
+                  })()
                 : (selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID ? selectedCategory : undefined)
             }
             closeOnBackdrop={closeOnBackdrop}

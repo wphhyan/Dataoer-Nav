@@ -27,12 +27,15 @@ import {
 } from '../../utils/subgroupCollapse';
 import {
   buildStreamSections,
+  estimateStreamSectionHeight,
   getStreamCollapseKey,
   getStreamSectionDomId,
   resolveActiveStreamAnchor,
   STREAM_COLLAPSE_SCOPE,
+  StreamAnchorPosition,
   StreamCategorySection
 } from '../../utils/streamLayout';
+import { StreamAnchorStore } from '../../utils/streamAnchorStore';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
@@ -65,6 +68,7 @@ interface LinkSectionsProps {
   siteCardStyle: CardStyle;
   navigationLayout?: NavigationLayout;
   activeRouteName?: string | null;
+  streamAnchorStore?: StreamAnchorStore;
   activeStreamAnchor?: string;
   scrollRequest?: { targetId: string; nonce: number } | null;
   showGreeting?: boolean;
@@ -104,12 +108,22 @@ interface LinkSectionsProps {
   privateUnlockSubHint?: string;
 }
 
-const ClockWidget: React.FC = () => {
-  const [time, setTime] = React.useState(new Date());
+const ClockWidget: React.FC = React.memo(() => {
+  const [time, setTime] = React.useState(() => new Date());
 
   React.useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(timer);
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    const now = new Date();
+    const msUntilNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 20;
+    const timeoutId = setTimeout(() => {
+      setTime(new Date());
+      intervalId = setInterval(() => setTime(new Date()), 60_000);
+    }, Math.max(50, msUntilNextMinute));
+
+    return () => {
+      clearTimeout(timeoutId);
+      if (intervalId !== null) clearInterval(intervalId);
+    };
   }, []);
 
   const formatTime = (date: Date) => {
@@ -130,7 +144,35 @@ const ClockWidget: React.FC = () => {
       </div>
     </div>
   );
-};
+});
+
+const StreamBackToTopButton: React.FC<{
+  visibleRef: React.MutableRefObject<((visible: boolean) => void) | null>;
+  onBackToTop: () => void;
+}> = React.memo(({ visibleRef, onBackToTop }) => {
+  const [visible, setVisible] = React.useState(false);
+
+  React.useEffect(() => {
+    visibleRef.current = setVisible;
+    return () => {
+      visibleRef.current = null;
+    };
+  }, [visibleRef]);
+
+  if (!visible) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={onBackToTop}
+      className="fixed bottom-16 right-4 z-30 h-9 w-9 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 flex items-center justify-center transition-colors duration-150"
+      title="回到顶部"
+      aria-label="回到顶部"
+    >
+      <ArrowUp size={16} />
+    </button>
+  );
+});
 
 const LinkSections: React.FC<LinkSectionsProps> = ({
   linksCount,
@@ -145,6 +187,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   siteCardStyle,
   navigationLayout = 'stream',
   activeRouteName = null,
+  streamAnchorStore,
   activeStreamAnchor = 'all',
   scrollRequest,
   showGreeting = true,
@@ -197,9 +240,15 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const [isHitokotoLoading, setIsHitokotoLoading] = React.useState(false);
   const hitokotoFetchingRef = React.useRef(false);
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const contentWrapperRef = React.useRef<HTMLDivElement | null>(null);
   const clickLockRef = React.useRef<{ targetId: string; until: number } | null>(null);
-  const lastActiveAnchorRef = React.useRef<string>(activeStreamAnchor);
-  const [showBackToTop, setShowBackToTop] = React.useState(false);
+  const lastActiveAnchorRef = React.useRef<string>(
+    streamAnchorStore ? streamAnchorStore.getSnapshot() : activeStreamAnchor
+  );
+  const anchorsCacheRef = React.useRef<StreamAnchorPosition[]>([]);
+  const metricsCacheRef = React.useRef({ clientHeight: 0, scrollHeight: 0 });
+  const setBackToTopVisibleRef = React.useRef<((visible: boolean) => void) | null>(null);
+  const lastShowBackToTopRef = React.useRef(false);
   const moveMenuButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const moveMenuCloseTimeoutRef = React.useRef<number | null>(null);
   const [moveMenuOpen, setMoveMenuOpen] = React.useState(false);
@@ -222,14 +271,58 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   }, [collapsedSubgroups, onCollapsedSubgroupsChange]);
 
   React.useEffect(() => {
-    lastActiveAnchorRef.current = activeStreamAnchor;
-  }, [activeStreamAnchor]);
+    if (!streamAnchorStore) {
+      lastActiveAnchorRef.current = activeStreamAnchor;
+    }
+  }, [streamAnchorStore, activeStreamAnchor]);
+
+  const publishActiveAnchor = React.useCallback((nextAnchor: string) => {
+    lastActiveAnchorRef.current = nextAnchor;
+    if (streamAnchorStore) {
+      streamAnchorStore.setAnchor(nextAnchor);
+    } else {
+      onActiveStreamAnchorChange?.(nextAnchor);
+    }
+  }, [streamAnchorStore, onActiveStreamAnchorChange]);
+
+  const updateBackToTop = React.useCallback((nextShow: boolean) => {
+    if (nextShow === lastShowBackToTopRef.current) return;
+    lastShowBackToTopRef.current = nextShow;
+    setBackToTopVisibleRef.current?.(nextShow);
+  }, []);
 
   const computedStreamSections = React.useMemo(() => {
     if (!isStreamView) return [];
     if (propStreamSections) return propStreamSections;
     return buildStreamSections(categories, allVisibleLinks || displayedLinks);
   }, [isStreamView, propStreamSections, categories, allVisibleLinks, displayedLinks]);
+
+  const measureAnchors = React.useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) {
+      anchorsCacheRef.current = [];
+      metricsCacheRef.current = { clientHeight: 0, scrollHeight: 0 };
+      return;
+    }
+    const containerRect = container.getBoundingClientRect();
+    const scrollTop = container.scrollTop;
+    const anchorEls = container.querySelectorAll('[data-stream-anchor]');
+    const nextAnchors: StreamAnchorPosition[] = [];
+    anchorEls.forEach((node) => {
+      const el = node as HTMLElement;
+      const id = el.dataset.streamAnchor || '';
+      if (!id) return;
+      nextAnchors.push({
+        id,
+        top: scrollTop + (el.getBoundingClientRect().top - containerRect.top),
+      });
+    });
+    anchorsCacheRef.current = nextAnchors;
+    metricsCacheRef.current = {
+      clientHeight: container.clientHeight,
+      scrollHeight: container.scrollHeight,
+    };
+  }, []);
 
   React.useEffect(() => {
     if (!isPrivateCategory) {
@@ -367,17 +460,60 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       }
     }
 
-    lastActiveAnchorRef.current = targetId;
-    onActiveStreamAnchorChange?.(targetId);
+    publishActiveAnchor(targetId);
     clickLockRef.current = { targetId, until: Date.now() + 800 };
     scrollToStreamTarget(targetId, expandedAny);
-  }, [isStreamView, scrollRequest, onActiveStreamAnchorChange, scrollToStreamTarget]);
+  }, [isStreamView, scrollRequest, publishActiveAnchor, scrollToStreamTarget]);
 
-  // 瀑布流滚动监听（ScrollSpy + 回到顶部按钮控制）
+  // 结构或可视高度变动时重建锚点缓存（含 content-visibility 展开引起的变化）
+  React.useEffect(() => {
+    if (!isStreamView) {
+      anchorsCacheRef.current = [];
+      metricsCacheRef.current = { clientHeight: 0, scrollHeight: 0 };
+      return;
+    }
+
+    let rafId: number | null = requestAnimationFrame(() => {
+      rafId = null;
+      measureAnchors();
+    });
+
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        measureAnchors();
+      });
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(scheduleMeasure);
+      if (scrollContainerRef.current) resizeObserver.observe(scrollContainerRef.current);
+      if (contentWrapperRef.current) resizeObserver.observe(contentWrapperRef.current);
+    }
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+    };
+  }, [
+    isStreamView,
+    computedStreamSections,
+    pinnedLinks.length,
+    siteCardStyle,
+    collapsedSubgroups,
+    showGreeting,
+    showClock,
+    isBatchEditMode,
+    measureAnchors
+  ]);
+
+  // 瀑布流滚动监听（仅读 cached 几何坐标与 scrollTop，零布局重排）
   React.useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container || !isStreamView) {
-      setShowBackToTop(false);
+      updateBackToTop(false);
       return;
     }
 
@@ -388,7 +524,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       const activeContainer = scrollContainerRef.current;
       if (!activeContainer) return;
 
-      setShowBackToTop(activeContainer.scrollTop > 360);
+      const scrollTop = activeContainer.scrollTop;
+      updateBackToTop(scrollTop > 360);
 
       if (clickLockRef.current && Date.now() < clickLockRef.current.until) {
         return;
@@ -399,25 +536,19 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         return;
       }
 
-      const containerRect = activeContainer.getBoundingClientRect();
-      const anchorEls = Array.from(activeContainer.querySelectorAll('[data-stream-anchor]')) as HTMLElement[];
-      const anchors = anchorEls
-        .map((el) => ({
-          id: el.dataset.streamAnchor || '',
-          top: activeContainer.scrollTop + (el.getBoundingClientRect().top - containerRect.top),
-        }))
-        .filter((item) => Boolean(item.id));
+      if (anchorsCacheRef.current.length === 0) {
+        measureAnchors();
+      }
 
       const nextActive = resolveActiveStreamAnchor({
-        anchors,
-        scrollTop: activeContainer.scrollTop,
-        clientHeight: activeContainer.clientHeight,
-        scrollHeight: activeContainer.scrollHeight,
+        anchors: anchorsCacheRef.current,
+        scrollTop,
+        clientHeight: metricsCacheRef.current.clientHeight || activeContainer.clientHeight,
+        scrollHeight: metricsCacheRef.current.scrollHeight || activeContainer.scrollHeight,
       });
 
       if (nextActive && nextActive !== lastActiveAnchorRef.current) {
-        lastActiveAnchorRef.current = nextActive;
-        onActiveStreamAnchorChange?.(nextActive);
+        publishActiveAnchor(nextActive);
       }
     };
 
@@ -430,7 +561,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       clickLockRef.current = null;
     };
 
-    setShowBackToTop(container.scrollTop > 360);
+    updateBackToTop(container.scrollTop > 360);
     container.addEventListener('scroll', handleScroll, { passive: true });
     container.addEventListener('wheel', handleUserScrollIntent, { passive: true });
     container.addEventListener('touchstart', handleUserScrollIntent, { passive: true });
@@ -443,14 +574,13 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       container.removeEventListener('touchstart', handleUserScrollIntent);
       container.removeEventListener('keydown', handleUserScrollIntent);
     };
-  }, [isStreamView, isSortingPinned, isSortingMode, onActiveStreamAnchorChange]);
+  }, [isStreamView, isSortingPinned, isSortingMode, measureAnchors, publishActiveAnchor, updateBackToTop]);
 
-  const handleBackToTop = () => {
-    lastActiveAnchorRef.current = 'all';
-    onActiveStreamAnchorChange?.('all');
+  const handleBackToTop = React.useCallback(() => {
+    publishActiveAnchor('all');
     clickLockRef.current = { targetId: 'all', until: Date.now() + 800 };
     scrollToStreamTarget('all');
-  };
+  }, [publishActiveAnchor, scrollToStreamTarget]);
 
   const handlePrivateUnlock = React.useCallback(async () => {
     setIsPrivateUnlocking(true);
@@ -634,7 +764,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const isAnySorting = isSortingPinned || isSortingMode !== null;
 
   const renderBatchToolbar = (compact = false) => (
-    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/85 dark:bg-slate-800/85 border border-slate-200/70 dark:border-slate-700/60 shadow-lg backdrop-blur-md">
+    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg">
       <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
         批量编辑
       </span>
@@ -698,7 +828,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   return (
     <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 lg:px-8 pb-0 scrollbar-hide">
       {/* Content wrapper with max-width - Added min-h and flex to push footer to bottom */}
-      <div className="max-w-[1600px] mx-auto min-h-full flex flex-col">
+      <div ref={contentWrapperRef} className="max-w-[1600px] mx-auto min-h-full flex flex-col">
 
 
         {/* Dashboard Header / Greeting */}
@@ -726,12 +856,22 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         {/* Stream Mode: Continuous Waterfall Layout */}
         {isStreamView && (
           <div className="pb-6">
-            {pinnedLinks.length > 0 && (
-              <section
-                id={getStreamSectionDomId('all')}
-                data-stream-anchor="all"
-                className="pt-6 scroll-mt-4"
-              >
+            {pinnedLinks.length > 0 && (() => {
+              const pinnedEstimatedHeight = estimateStreamSectionHeight({
+                ownCount: pinnedLinks.length,
+                cardStyle: siteCardStyle,
+              });
+              return (
+                <section
+                  id={getStreamSectionDomId('all')}
+                  data-stream-anchor="all"
+                  className="pt-6 scroll-mt-4"
+                  style={isSortingPinned ? undefined : {
+                    contentVisibility: 'auto',
+                    containIntrinsicSize: `auto ${pinnedEstimatedHeight}px`,
+                    contain: 'layout style',
+                  }}
+                >
                 <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-200/50 dark:border-white/5">
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-lg bg-accent/10">
@@ -802,7 +942,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   </div>
                 )}
               </section>
-            )}
+              );
+            })()}
 
             {computedStreamSections.map((section) => {
               const parentKey = getStreamCollapseKey(section.category.id);
@@ -811,6 +952,16 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               const childIds = section.children.map((c) => c.category.id);
               const allChildrenCollapsed = hasChildren && areAllSubgroupsCollapsed(STREAM_COLLAPSE_SCOPE, childIds, collapsedSubgroups);
               const isSortingThisParent = isSortingMode === section.category.id;
+              const isSectionSorting = isSortingThisParent || section.children.some((c) => isSortingMode === c.category.id);
+              const estimatedHeight = estimateStreamSectionHeight({
+                ownCount: section.ownLinks.length,
+                children: section.children.map((c) => ({
+                  count: c.links.length,
+                  collapsed: collapsedSubgroups.has(getStreamCollapseKey(c.category.id)),
+                })),
+                cardStyle: siteCardStyle,
+                isParentCollapsed,
+              });
 
               return (
                 <section
@@ -818,6 +969,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   id={getStreamSectionDomId(section.category.id)}
                   data-stream-anchor={section.category.id}
                   className="pt-8 scroll-mt-4"
+                  style={isSectionSorting ? undefined : {
+                    contentVisibility: 'auto',
+                    containIntrinsicSize: `auto ${estimatedHeight}px`,
+                    contain: 'layout style',
+                  }}
                 >
                   {/* Top-Level Category Header */}
                   <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/50 dark:border-white/5">
@@ -1205,7 +1361,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   <button
                     type="button"
                     onClick={onExitPrivateView}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-all border border-slate-200/60 dark:border-slate-700/60 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 bg-white dark:bg-slate-800"
                   >
                     <ArrowLeft size={13} />
                     <span>返回全部导航</span>
@@ -1215,7 +1371,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   <button
                     type="button"
                     onClick={onClearSearch}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-all border border-slate-200/60 dark:border-slate-700/60 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 bg-white dark:bg-slate-800"
                   >
                     <X size={13} />
                     <span>清空搜索</span>
@@ -1225,7 +1381,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   <button
                     type="button"
                     onClick={handleToggleAllSubgroups}
-                    className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-full transition-all border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
+                    className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-full transition-colors border border-slate-200/70 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white dark:bg-slate-800"
                     title={allSubgroupsCollapsed ? '展开所有子分组' : '折叠所有子分组'}
                   >
                     {allSubgroupsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -1238,7 +1394,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     {!isBatchEditMode ? (
                       <button
                         onClick={onToggleBatchEditMode}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-all focus:outline-none focus:ring-2 focus:ring-offset-1 border border-slate-200/60 dark:border-slate-700/60 text-slate-600 dark:text-slate-400 hover:text-accent hover:border-accent/50 focus:ring-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-accent hover:border-accent/50 focus:ring-accent/50 bg-white dark:bg-slate-800"
                         title="批量编辑"
                       >
                         批量编辑
@@ -1365,7 +1521,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
         {/* Footer - Pushed to bottom */}
         {showHitokoto && (
-          <footer className="mt-auto pt-6 pb-3 flex justify-center animate-in fade-in duration-700 delay-300">
+          <footer className="mt-auto pt-6 pb-3 flex justify-center">
             <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
               <button
                 type="button"
@@ -1398,16 +1554,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         )}
       </div>
       {/* Stream Mode: Back to Top Button */}
-      {isStreamView && showBackToTop && (
-        <button
-          type="button"
-          onClick={handleBackToTop}
-          className="fixed bottom-16 right-4 z-30 h-9 w-9 rounded-full bg-white/85 dark:bg-slate-800/85 border border-slate-200/70 dark:border-slate-700/60 shadow-lg backdrop-blur-md text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 flex items-center justify-center transition-all hover:scale-105"
-          title="回到顶部"
-          aria-label="回到顶部"
-        >
-          <ArrowUp size={16} />
-        </button>
+      {isStreamView && (
+        <StreamBackToTopButton visibleRef={setBackToTopVisibleRef} onBackToTop={handleBackToTop} />
       )}
       {moveMenuOpen && typeof document !== 'undefined' && createPortal(
         <div
@@ -1437,4 +1585,4 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   );
 };
 
-export default LinkSections;
+export default React.memo(LinkSections);

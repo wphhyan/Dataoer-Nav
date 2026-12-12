@@ -174,10 +174,8 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
             onClick={handleClick}
             className={`
         flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium
-        ${config.bgColor} ${config.borderColor} border
-        backdrop-blur-sm shadow-lg
-        transition-all duration-300 ease-out
-        hover:scale-105 active:scale-95
+        bg-white dark:bg-slate-900 ${config.borderColor} border
+        shadow-lg transition-opacity duration-200
         ${isExiting ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'}
         ${className}
       `}

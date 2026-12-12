@@ -5,7 +5,10 @@ import Icon from '../ui/Icon';
 import { DEFAULT_NAV_TITLE, FOOTER_BRAND_NAME, PRIVATE_CATEGORY_ID, SIDEBAR_COLLAPSED_CATEGORIES_KEY } from '../../utils/constants';
 import { flattenCategoryTree } from '../../utils/categoryTree';
 import { resolveSidebarHighlightId } from '../../utils/streamLayout';
+import { StreamAnchorStore } from '../../utils/streamAnchorStore';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
+
+const NOOP_SUBSCRIBE = () => () => {};
 
 interface SidebarProps {
   sidebarOpen: boolean;
@@ -15,6 +18,7 @@ interface SidebarProps {
   navTitleShort: string;
   selectedCategory: string;
   isStreamMode?: boolean;
+  streamAnchorStore?: StreamAnchorStore;
   activeAnchorId?: string;
   categories: Category[];
   linkCounts: Record<string, number>;
@@ -31,133 +35,16 @@ interface SidebarProps {
   onOpenSettings: () => void;
 }
 
-const getVisualWidth = (text: string): number => (
-  Array.from(text).reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0)
-);
-
-const SidebarBrandTicker = React.memo<{ navTitleText: string }>(({ navTitleText }) => {
-  const prefersReducedMotion = typeof window !== 'undefined'
-    && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const SidebarBrand = React.memo<{ navTitleText: string }>(({ navTitleText }) => {
   const brandLabel = React.useMemo(() => navTitleText.trim() || DEFAULT_NAV_TITLE, [navTitleText]);
-  const ghostLabel = getVisualWidth(brandLabel) >= 5 ? brandLabel : '00:00';
-  // 状态机：'typing' | 'pausing' | 'deleting'
-  const [phase, setPhase] = React.useState<'typing' | 'pausing' | 'deleting'>(
-    () => (prefersReducedMotion ? 'pausing' : 'typing')
-  );
-  const [targetText, setTargetText] = React.useState(brandLabel); // 当前要显示的目标文本
-  const [displayText, setDisplayText] = React.useState(() => (prefersReducedMotion ? brandLabel : '')); // 实际显示的文本
-  const [isPageHidden, setIsPageHidden] = React.useState(() => (
-    typeof document !== 'undefined' ? document.hidden : false
-  ));
-
-  React.useEffect(() => {
-    setTargetText(brandLabel);
-    setPhase(prefersReducedMotion ? 'pausing' : 'typing');
-    setDisplayText(prefersReducedMotion ? brandLabel : '');
-  }, [brandLabel, prefersReducedMotion]);
-
-  React.useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const handleVisibilityChange = () => {
-      setIsPageHidden(document.hidden);
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, []);
-
-  // 核心打字机逻辑（抽离到独立 memo 子组件，避免连带整个侧边栏重渲染；后台页签时自动暂停）
-  React.useEffect(() => {
-    if (prefersReducedMotion) {
-      setDisplayText(brandLabel);
-      return;
-    }
-    if (isPageHidden) return;
-
-    let timeout: ReturnType<typeof setTimeout>;
-
-    const typeSpeed = 150;
-    const deleteSpeed = 100;
-    const navPause = 5000; // 品牌名称停留较久
-    const timePauseMin = 3000;
-    const timePauseMax = 6000; // 时间停留 3-6秒
-
-    const getCurrentTime = () => {
-      const now = new Date();
-      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    };
-
-    const getCurrentDate = () => {
-      const now = new Date();
-      return `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    };
-
-    if (phase === 'typing') {
-      if (displayText !== targetText) {
-        // 继续打字
-        timeout = setTimeout(() => {
-          setDisplayText(targetText.slice(0, displayText.length + 1));
-        }, typeSpeed);
-      } else {
-        // 打字完成，进入停留
-        setPhase('pausing');
-      }
-    } else if (phase === 'pausing') {
-      // 决定停留多久
-      let delay = navPause;
-      if (targetText !== brandLabel) {
-        // 如果是时间，停留 3-6 秒
-        delay = Math.floor(Math.random() * (timePauseMax - timePauseMin + 1)) + timePauseMin;
-      }
-
-      timeout = setTimeout(() => {
-        setPhase('deleting');
-      }, delay);
-    } else if (phase === 'deleting') {
-      if (displayText.length > 0) {
-        // 继续删除
-        timeout = setTimeout(() => {
-          setDisplayText(prev => prev.slice(0, -1));
-        }, deleteSpeed);
-      } else {
-        // 删除完毕，决定下一个文本
-        let nextText = brandLabel;
-
-        if (targetText === brandLabel) {
-          // 当前是品牌名称，准备切换到其他信息
-          // 20% 概率显示日期，80% 显示时间
-          const showDate = Math.random() < 0.2;
-          nextText = showDate ? getCurrentDate() : getCurrentTime();
-        } else {
-          // 当前是时间或日期，切回品牌名称
-          nextText = brandLabel;
-        }
-
-        setTargetText(nextText);
-        setPhase('typing');
-      }
-    }
-
-    return () => clearTimeout(timeout);
-  }, [displayText, phase, targetText, isPageHidden, prefersReducedMotion, brandLabel]);
 
   return (
     <div
-      className="relative flex items-center justify-center font-mono font-bold text-base max-w-[148px] overflow-hidden cursor-pointer select-none group"
+      className="flex items-center font-mono font-bold text-base max-w-[148px] overflow-hidden select-none"
       title={brandLabel}
     >
-      {/* Ghost element for layout sizing (holds the widest possible width) */}
-      <div className="flex items-center opacity-0 pointer-events-none whitespace-nowrap" aria-hidden="true">
-        <span className="mr-1.5">~/</span>
-        <span className="tracking-tight">{ghostLabel}</span>
-        <span className="w-2.5 ml-1"></span>
-      </div>
-
-      {/* Visible animated content */}
-      <div className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center whitespace-nowrap">
-        <span className="text-accent mr-1.5">~/</span>
-        <span className="text-slate-700 dark:text-slate-200 tracking-tight">{displayText}</span>
-        <span className="w-2.5 h-5 bg-accent ml-1 animate-pulse rounded-[2px] opacity-80 shadow-[0_0_8px_rgb(var(--accent-color)/0.6)]"></span>
-      </div>
+      <span className="text-accent mr-1.5 shrink-0">~/</span>
+      <span className="text-slate-700 dark:text-slate-200 tracking-tight truncate">{brandLabel}</span>
     </div>
   );
 });
@@ -170,6 +57,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   navTitleShort,
   selectedCategory,
   isStreamMode = false,
+  streamAnchorStore,
   activeAnchorId = 'all',
   categories,
   linkCounts,
@@ -218,8 +106,22 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   }, []);
 
+  const subscribeAnchor = React.useCallback(
+    (listener: () => void) => (streamAnchorStore ? streamAnchorStore.subscribe(listener) : NOOP_SUBSCRIBE()),
+    [streamAnchorStore]
+  );
+  const getAnchorSnapshot = React.useCallback(
+    () => (streamAnchorStore ? streamAnchorStore.getSnapshot() : activeAnchorId),
+    [streamAnchorStore, activeAnchorId]
+  );
+  const subscribedAnchorId = React.useSyncExternalStore(
+    subscribeAnchor,
+    getAnchorSnapshot,
+    getAnchorSnapshot
+  );
+
   const rawHighlightId = isStreamMode && selectedCategory !== PRIVATE_CATEGORY_ID
-    ? (activeAnchorId || 'all')
+    ? (subscribedAnchorId || 'all')
     : selectedCategory;
   const highlightedId = React.useMemo(
     () => resolveSidebarHighlightId(rawHighlightId, categories, collapsedCategoryIds, isSidebarCollapsed),
@@ -235,7 +137,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     const containerRect = container.getBoundingClientRect();
     const elRect = el.getBoundingClientRect();
     if (elRect.top < containerRect.top + 8 || elRect.bottom > containerRect.bottom - 8) {
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
     }
   }, [isStreamMode, selectedCategory, highlightedId]);
 
@@ -246,24 +148,24 @@ const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={`
-        fixed lg:static inset-y-0 left-0 z-30 ${sidebarWidthClass} transform transition-all duration-300 ease-in-out
-        bg-white/40 dark:bg-slate-950/40 border-r border-slate-200/30 dark:border-white/5 backdrop-blur-md flex flex-col
+        fixed lg:static inset-y-0 left-0 z-30 ${sidebarWidthClass} transform transition-[transform,width] duration-200 ease-out
+        bg-white dark:bg-slate-950 border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
       `}
     >
       {/* Header */}
-      <div className={`h-14 flex items-center justify-center border-b border-slate-100/60 dark:border-white/5 shrink-0 relative ${isSidebarCollapsed ? 'px-2' : 'px-4'}`}>
+      <div className={`h-14 flex items-center justify-center border-b border-slate-100/80 dark:border-slate-800/80 shrink-0 relative ${isSidebarCollapsed ? 'px-2' : 'px-4'}`}>
         <div className={`flex items-center ${isSidebarCollapsed ? 'w-full justify-center' : 'gap-2'}`}>
           {isSidebarCollapsed ? (
             <button
               onClick={onToggleCollapsed}
-              className="h-9 w-9 rounded-xl bg-white/50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-white/10 flex items-center justify-center transition-all cursor-pointer shadow-sm hover:shadow-lg hover:shadow-accent/20 hover:border-accent/30 hover:bg-white dark:hover:bg-slate-800 hover:scale-105 active:scale-95 group"
+              className="h-9 w-9 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center transition-colors cursor-pointer shadow-sm hover:border-accent/40 hover:bg-white dark:hover:bg-slate-800 group"
               title="展开侧边栏"
             >
-              <span className="font-mono font-black text-xl text-slate-700 dark:text-slate-200 group-hover:text-accent transition-colors duration-300">{navTitleShort || '大'}</span>
+              <span className="font-mono font-black text-xl text-slate-700 dark:text-slate-200 group-hover:text-accent transition-colors">{navTitleShort || '大'}</span>
             </button>
           ) : (
-            <SidebarBrandTicker navTitleText={navTitleText} />
+            <SidebarBrand navTitleText={navTitleText} />
           )}
         </div>
 
@@ -289,13 +191,13 @@ const Sidebar: React.FC<SidebarProps> = ({
           ref={setAnchorButtonRef('all')}
           onClick={onSelectAll}
           title={topButtonLabel}
-          className={`relative w-full rounded-xl transition-all duration-200 mb-1 group ${isSidebarCollapsed ? 'flex items-center justify-center p-2.5' : 'flex items-center gap-3 px-3 py-2.5'} ${isTopHighlighted
+          className={`relative w-full rounded-xl transition-colors duration-150 mb-1 group ${isSidebarCollapsed ? 'flex items-center justify-center p-2.5' : 'flex items-center gap-3 px-3 py-2.5'} ${isTopHighlighted
             ? 'bg-gradient-to-r from-accent/20 via-accent/5 to-transparent text-accent shadow-sm border border-accent/10'
             : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
             }`}
         >
           {!isSidebarCollapsed && isTopHighlighted && (
-            <span className="absolute left-0.5 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-accent shadow-[0_0_8px_rgb(var(--accent-color)/0.4)]"></span>
+            <span className="absolute left-0.5 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-accent"></span>
           )}
           <div className={`flex items-center justify-center transition-colors ${isSidebarCollapsed ? 'p-2 rounded-lg' : 'p-1'} ${isTopHighlighted ? 'text-accent' : 'text-slate-500 dark:text-slate-400'}`}>
             <Icon name="Pin" size={18} />
@@ -378,7 +280,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   ref={setAnchorButtonRef(cat.id)}
                   onClick={() => onSelectCategory(cat)}
                   title={isSidebarCollapsed ? cat.name : undefined}
-                  className={`relative w-full rounded-xl transition-all duration-200 group ${isSidebarCollapsed
+                  className={`relative w-full rounded-xl transition-colors duration-150 group ${isSidebarCollapsed
                     ? 'flex items-center justify-center p-2.5'
                     : `flex items-center gap-3 ${rowPadding}`
                     } ${isSelected
@@ -387,7 +289,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     }`}
                 >
                   {!isSidebarCollapsed && isSelected && (
-                    <span className="absolute left-0.5 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-accent shadow-[0_0_8px_rgb(var(--accent-color)/0.4)]"></span>
+                    <span className="absolute left-0.5 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-accent"></span>
                   )}
                   <div className={`flex items-center justify-center transition-colors ${isSidebarCollapsed ? 'p-2 rounded-lg' : depth > 0 ? 'p-1 rounded-md' : 'p-1.5 rounded-md'
                     } ${isSelected
@@ -419,13 +321,13 @@ const Sidebar: React.FC<SidebarProps> = ({
             <button
               onClick={onSelectPrivate}
               title="隐私分组"
-              className={`relative w-full rounded-xl transition-all duration-200 group ${isSidebarCollapsed ? 'flex items-center justify-center p-2.5' : 'flex items-center gap-3 px-3 py-2.5'} ${selectedCategory === PRIVATE_CATEGORY_ID
+              className={`relative w-full rounded-xl transition-colors duration-150 group ${isSidebarCollapsed ? 'flex items-center justify-center p-2.5' : 'flex items-center gap-3 px-3 py-2.5'} ${selectedCategory === PRIVATE_CATEGORY_ID
                 ? 'bg-gradient-to-r from-accent/20 via-accent/5 to-transparent text-accent shadow-sm border border-accent/10'
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
                 }`}
             >
               {!isSidebarCollapsed && selectedCategory === PRIVATE_CATEGORY_ID && (
-                <span className="absolute left-0.5 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-accent shadow-[0_0_8px_rgb(var(--accent-color)/0.4)]"></span>
+                <span className="absolute left-0.5 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-accent"></span>
               )}
               <div className={`flex items-center justify-center transition-colors ${isSidebarCollapsed ? 'p-2 rounded-lg' : 'p-1'} ${selectedCategory === PRIVATE_CATEGORY_ID ? 'text-accent' : 'text-slate-500 dark:text-slate-400'}`}>
                 <Icon name="Lock" size={18} />

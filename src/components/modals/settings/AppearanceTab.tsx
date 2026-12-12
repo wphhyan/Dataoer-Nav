@@ -441,7 +441,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
             <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
                 <div>
                     <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">高光动态</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">轻微流动，提升层次感</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">关闭时保持纯净底色与最高滚动流畅度；开启后显示柔和流动背景光晕</div>
                 </div>
                 <button
                     type="button"
