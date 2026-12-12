@@ -2,6 +2,20 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.2.2] - 2026-12-12
+
+### 滚动流畅度与界面轻量化专项优化
+- 精简重绘与动画开销：顶栏、侧栏、搜索框、批量工具条与同步状态指示器取消多层实时毛玻璃特效（`backdrop-blur`）改为实底；移除「添加」按钮常驻扫光动画、侧栏品牌光标跳动、卡片缩放悬浮等装饰动画，首页时钟改为按整分钟刷新。
+- 简化并隔离背景合成层：移除暗色模式整屏 SVG 噪点滤镜与混合模式；关闭「高光动态」时改为纯净底色（取消网格与光晕渲染），并通过 `contain: strict` 隔离背景图层，自定义模糊壁纸固定独立合成层。
+- 瀑布流滚动定位去重排与状态解耦：拆出外置轻量锚点状态仓库（`createStreamAnchorStore`）让侧栏独立订阅变化而不触发主列表区重渲染；滚动监听改为读取预缓存区块偏移量（结构或高度变化时由 `ResizeObserver` 刷新），每帧零布局重排；「回到顶部」按钮显隐改由局部 Ref 控制，侧栏跟随滚动改用即时定位。
+- 瀑布流补回屏外跳过绘制：为置顶区块与各分类区块加上 `content-visibility: auto`、`contain: layout style` 及 `estimateStreamSectionHeight` 估算高度占位（拖拽排序中自动豁免），浏览器仅绘制视口附近卡片。
+- 推迟暗色黑图标像素检测：通过 `getCachedDarkTreatment` 与 `scheduleDarkIconDetection` 将 Canvas 采样移出滚动关键帧，改在浏览器空闲时段（`requestIdleCallback`）每批最多 4 个异步处理，支持组件卸载时取消。
+
+### 工程测试
+- 新增外置锚点去重订阅、瀑布流区块高度预估与空闲分批图标采样单元测试，全量自动化测试增至 41 项。
+
+完整提交记录：[v0.2.1...v0.2.2 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.2.1...v0.2.2)
+
 ## [v0.2.1] - 2026-12-12
 
 ### 连贯瀑布流与左侧锚点定位
