@@ -1,0 +1,294 @@
+import React, { useMemo, useState, useEffect } from 'react';
+import { X, Download, Copy, CheckSquare, EyeOff, StickyNote } from 'lucide-react';
+import { Category, LinkItem } from '../../types';
+import { flattenCategoryTree, getChildCategories } from '../../utils/categoryTree';
+import { buildSelectiveExportPayload, formatExportFilename } from '../../utils/exportData';
+import { useDialog } from '../ui/DialogProvider';
+
+interface ExportModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    links: LinkItem[];
+    categories: Category[];
+    canRevealHidden?: boolean;
+    closeOnBackdrop?: boolean;
+}
+
+const ExportModal: React.FC<ExportModalProps> = ({
+    isOpen,
+    onClose,
+    links,
+    categories,
+    canRevealHidden = false,
+    closeOnBackdrop = true
+}) => {
+    const { notify } = useDialog();
+    const [selectedCategoryIds, setSelectedCategoryIds] = useState<Set<string>>(new Set());
+    const [includeNotes, setIncludeNotes] = useState(false);
+    const [includeHidden, setIncludeHidden] = useState(false);
+
+    const hiddenCategoryIds = useMemo(() => {
+        const ids = new Set<string>();
+        categories.forEach((cat) => {
+            if (!cat.hidden) return;
+            ids.add(cat.id);
+            getChildCategories(categories, cat.id).forEach((child) => ids.add(child.id));
+        });
+        return ids;
+    }, [categories]);
+
+    const hasHiddenContent = useMemo(() => (
+        hiddenCategoryIds.size > 0 || links.some((l) => Boolean(l.hidden))
+    ), [hiddenCategoryIds, links]);
+
+    const exportableCategories = useMemo(() => {
+        if (canRevealHidden && includeHidden) return categories;
+        return categories.filter((c) => !hiddenCategoryIds.has(c.id));
+    }, [categories, canRevealHidden, includeHidden, hiddenCategoryIds]);
+
+    const categoryTree = useMemo(
+        () => flattenCategoryTree(exportableCategories),
+        [exportableCategories]
+    );
+
+    const categoryLinkCounts = useMemo(() => {
+        const counts = new Map<string, number>();
+        links.forEach((link) => {
+            if (!canRevealHidden || !includeHidden) {
+                if (link.hidden || hiddenCategoryIds.has(link.categoryId)) return;
+            }
+            counts.set(link.categoryId, (counts.get(link.categoryId) || 0) + 1);
+        });
+        return counts;
+    }, [links, canRevealHidden, includeHidden, hiddenCategoryIds]);
+
+    useEffect(() => {
+        if (isOpen) {
+            setIncludeNotes(false);
+            setIncludeHidden(false);
+            setSelectedCategoryIds(
+                new Set(categories.filter((c) => !hiddenCategoryIds.has(c.id)).map((c) => c.id))
+            );
+        }
+    }, [isOpen, categories, hiddenCategoryIds]);
+
+    useEffect(() => {
+        const allowed = new Set(exportableCategories.map((c) => c.id));
+        setSelectedCategoryIds((prev) => {
+            const next = new Set(Array.from(prev).filter((id) => allowed.has(id)));
+            return next;
+        });
+    }, [exportableCategories]);
+
+    const effectiveSelectedIds = useMemo(() => {
+        const allowed = new Set(exportableCategories.map((c) => c.id));
+        return Array.from(selectedCategoryIds).filter((id) => allowed.has(id));
+    }, [exportableCategories, selectedCategoryIds]);
+
+    const payload = useMemo(() => buildSelectiveExportPayload({
+        links,
+        categories,
+        selectedCategoryIds: effectiveSelectedIds,
+        includeHidden: canRevealHidden && includeHidden,
+        includeNotes,
+        appVersion: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : undefined
+    }), [links, categories, effectiveSelectedIds, canRevealHidden, includeHidden, includeNotes]);
+
+    if (!isOpen) return null;
+
+    const allSelected = exportableCategories.length > 0
+        && effectiveSelectedIds.length === exportableCategories.length;
+
+    const handleToggleCategory = (catId: string) => {
+        const children = getChildCategories(exportableCategories, catId);
+        setSelectedCategoryIds((prev) => {
+            const next = new Set(prev);
+            const willSelect = !next.has(catId);
+            if (willSelect) {
+                next.add(catId);
+                children.forEach((child) => next.add(child.id));
+            } else {
+                next.delete(catId);
+                children.forEach((child) => next.delete(child.id));
+            }
+            return next;
+        });
+    };
+
+    const handleToggleAll = () => {
+        if (allSelected) {
+            setSelectedCategoryIds(new Set());
+        } else {
+            setSelectedCategoryIds(new Set(exportableCategories.map((c) => c.id)));
+        }
+    };
+
+    const handleCopyJson = async () => {
+        if (effectiveSelectedIds.length === 0) return;
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+            notify(`已复制 ${payload.links.length} 条链接到剪贴板`, 'success');
+        } catch {
+            notify('复制失败，请改用下载 JSON 文件', 'warning');
+        }
+    };
+
+    const handleDownloadJson = () => {
+        if (effectiveSelectedIds.length === 0) return;
+        const json = JSON.stringify(payload, null, 2);
+        const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = formatExportFilename();
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+        notify(`已导出 ${payload.categories.length} 个分类、${payload.links.length} 条链接`, 'success');
+    };
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+            onClick={closeOnBackdrop ? onClose : undefined}
+        >
+            <div
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[88vh]"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 shrink-0">
+                    <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                        <Download size={18} className="text-accent" />
+                        按分类导出分享
+                    </h3>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors text-slate-500 dark:text-slate-400"
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto scrollbar-stable p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                            仅导出所选分类与链接，不含 AI 密钥、隐私分组及同步密码。
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleToggleAll}
+                            className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                        >
+                            <CheckSquare size={13} />
+                            <span>{allSelected ? '清空' : '全选'}</span>
+                        </button>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 max-h-64 overflow-y-auto">
+                        {categoryTree.map(({ cat, depth }) => {
+                            const count = categoryLinkCounts.get(cat.id) || 0;
+                            const isChecked = selectedCategoryIds.has(cat.id);
+                            return (
+                                <label
+                                    key={cat.id}
+                                    className={`flex items-center justify-between py-2.5 pr-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors ${
+                                        depth > 0 ? 'pl-8' : 'pl-3'
+                                    }`}
+                                >
+                                    <span className="flex items-center gap-2.5 min-w-0">
+                                        <input
+                                            type="checkbox"
+                                            checked={isChecked}
+                                            onChange={() => handleToggleCategory(cat.id)}
+                                            className="rounded border-slate-300 text-accent focus:ring-accent/40"
+                                        />
+                                        {depth > 0 && <span className="text-slate-300 dark:text-slate-600 text-xs">└</span>}
+                                        <span className="text-sm text-slate-700 dark:text-slate-200 truncate">
+                                            {cat.name}
+                                        </span>
+                                        {cat.hidden && (
+                                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                                <EyeOff size={10} /> 隐藏
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span className="text-xs font-mono text-slate-400 dark:text-slate-500 shrink-0">
+                                        {count}
+                                    </span>
+                                </label>
+                            );
+                        })}
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                        <label className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={includeNotes}
+                                onChange={(e) => setIncludeNotes(e.target.checked)}
+                                className="mt-0.5 rounded border-slate-300 text-accent focus:ring-accent/40"
+                            />
+                            <span>
+                                <span className="font-medium inline-flex items-center gap-1">
+                                    <StickyNote size={12} /> 包含卡片多行备注
+                                </span>
+                                <span className="block text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                    分享给他人时建议保持关闭，以免带出个人使用笔记
+                                </span>
+                            </span>
+                        </label>
+
+                        {canRevealHidden && hasHiddenContent && (
+                            <label className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={includeHidden}
+                                    onChange={(e) => setIncludeHidden(e.target.checked)}
+                                    className="mt-0.5 rounded border-slate-300 text-accent focus:ring-accent/40"
+                                />
+                                <span>
+                                    <span className="font-medium inline-flex items-center gap-1">
+                                        <EyeOff size={12} /> 包含隐藏分类与隐藏链接
+                                    </span>
+                                    <span className="block text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                        默认排除所有已隐藏内容
+                                    </span>
+                                </span>
+                            </label>
+                        )}
+                    </div>
+                </div>
+
+                <div className="px-5 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 shrink-0">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                        已选 <span className="font-semibold text-slate-700 dark:text-slate-200">{payload.categories.length}</span> 个分类 · 共 <span className="font-semibold text-accent">{payload.links.length}</span> 条链接
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleCopyJson}
+                            disabled={effectiveSelectedIds.length === 0}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <Copy size={14} />
+                            复制 JSON
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleDownloadJson}
+                            disabled={effectiveSelectedIds.length === 0}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-accent text-white hover:bg-slate-800 dark:hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                        >
+                            <Download size={14} />
+                            下载 JSON
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default ExportModal;

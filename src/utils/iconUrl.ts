@@ -60,6 +60,16 @@ export const isFaviconServiceUrl = (icon?: string): boolean => {
 };
 
 /**
+ * 判断图标是否允许跨域 Canvas 采样（用于暗色模式下自动检测纯黑图标）。
+ * 仅对同源代理、data URI 以及明确允许 CORS 的 Iconify SVG 启用。
+ */
+export const isCorsSafeIconUrl = (icon?: string): boolean => {
+    if (!icon) return false;
+    if (icon.startsWith(FAVICON_PROXY_PREFIX) || /^data:image\//i.test(icon)) return true;
+    return icon.startsWith('https://api.iconify.design/');
+};
+
+/**
  * 把图标地址规范化为可直接渲染的地址：
  * - 第三方 favicon 服务 → 同源 /favicon/<host>（走边缘缓存）
  * - data: / blob: / 本地路径 / 用户自定义地址 → 原样返回

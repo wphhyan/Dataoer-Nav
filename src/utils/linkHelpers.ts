@@ -84,11 +84,31 @@ export function findDuplicateLinks(
 
   for (const link of existingLinks) {
     if (excludeId && link.id === excludeId) continue;
-    if (!link?.url) continue;
 
-    if (normalizeUrlForCompare(link.url) === targetNormalized) {
+    const candidateUrls: string[] = [];
+    if (link?.url) candidateUrls.push(link.url);
+    if (Array.isArray(link?.routes)) {
+      for (const route of link.routes) {
+        if (route?.url) candidateUrls.push(route.url);
+      }
+    }
+    if (candidateUrls.length === 0) continue;
+
+    let isExact = false;
+    let isDomain = false;
+    for (const candidate of candidateUrls) {
+      if (normalizeUrlForCompare(candidate) === targetNormalized) {
+        isExact = true;
+        break;
+      }
+      if (targetHostKey && extractHostKey(candidate) === targetHostKey) {
+        isDomain = true;
+      }
+    }
+
+    if (isExact) {
       exactMatches.push(link);
-    } else if (targetHostKey && extractHostKey(link.url) === targetHostKey) {
+    } else if (isDomain) {
       domainMatches.push(link);
     }
   }

@@ -12,6 +12,7 @@ import {
   SYNC_PASSWORD_KEY
 } from '../utils/constants';
 import { decryptPrivateVault, encryptPrivateVault } from '../utils/privateVault';
+import { sanitizeLinkRoutes } from '../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
 import {
@@ -84,7 +85,8 @@ export function usePrivateVault({
         l.title.toLowerCase().includes(q) ||
         l.url.toLowerCase().includes(q) ||
         (l.description && l.description.toLowerCase().includes(q)) ||
-        (l.note && l.note.toLowerCase().includes(q))
+        (l.note && l.note.toLowerCase().includes(q)) ||
+        (l.routes && l.routes.some(r => r.name.toLowerCase().includes(q) || r.url.toLowerCase().includes(q)))
       );
     }
 
@@ -310,9 +312,11 @@ export function usePrivateVault({
       const order = link.order !== undefined ? link.order : link.createdAt;
       return Math.max(max, order);
     }, -1);
+    const sanitizedRoutes = sanitizeLinkRoutes(data.routes);
     const newLink: LinkItem = {
       ...data,
       url: safeUrl,
+      ...(sanitizedRoutes ? { routes: sanitizedRoutes } : { routes: undefined }),
       id: generateId(),
       createdAt: Date.now(),
       categoryId: PRIVATE_CATEGORY_ID,
@@ -336,11 +340,13 @@ export function usePrivateVault({
       notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
       return;
     }
+    const sanitizedRoutes = sanitizeLinkRoutes(data.routes);
     const updatedLinks = privateLinks.map(link => link.id === targetId ? {
       ...link,
       ...data,
       id: targetId,
       url: safeUrl,
+      ...(sanitizedRoutes ? { routes: sanitizedRoutes } : { routes: undefined }),
       categoryId: PRIVATE_CATEGORY_ID,
       pinned: false,
       pinnedOrder: undefined

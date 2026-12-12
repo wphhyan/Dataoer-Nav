@@ -1,16 +1,33 @@
 import React, { useEffect, useRef } from 'react';
-import { Copy, Edit2, Trash2, Pin, CopyPlus, FolderInput, ChevronRight, Eye, EyeOff } from 'lucide-react';
-import { Category } from '../../types';
+import {
+  Copy,
+  Edit2,
+  Trash2,
+  Pin,
+  CopyPlus,
+  FolderInput,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Network,
+  ExternalLink
+} from 'lucide-react';
+import { Category, LinkItem } from '../../types';
 import { flattenCategoryTree } from '../../utils/categoryTree';
+import { resolveLinkActiveUrl } from '../../utils/linkRoutes';
 
 interface ContextMenuProps {
   isOpen: boolean;
   position: { x: number; y: number };
   categories: Category[];
+  link?: LinkItem | null;
+  activeRouteName?: string | null;
   readOnly?: boolean;
   linkHidden?: boolean;
   onClose: () => void;
   onCopyLink: () => void;
+  onOpenRoute?: (url: string) => void;
+  onCopyRouteUrl?: (url: string) => void;
   onEditLink: () => void;
   onDuplicateLink: () => void;
   onMoveLink: (categoryId: string) => void;
@@ -19,14 +36,26 @@ interface ContextMenuProps {
   onToggleHidden: () => void;
 }
 
+interface MenuItemDef {
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  label: string;
+  onClick: () => void;
+  className?: string;
+  submenuType?: 'move' | 'routes';
+}
+
 const ContextMenu: React.FC<ContextMenuProps> = ({
   isOpen,
   position,
   categories,
+  link,
+  activeRouteName,
   readOnly = false,
   linkHidden = false,
   onClose,
   onCopyLink,
+  onOpenRoute,
+  onCopyRouteUrl,
   onEditLink,
   onDuplicateLink,
   onMoveLink,
@@ -66,11 +95,15 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
 
   if (!isOpen) return null;
 
+  const extraRoutes = link?.routes || [];
+  const hasRoutes = extraRoutes.length > 0;
+  const activeRouteInfo = link ? resolveLinkActiveUrl(link, activeRouteName) : null;
+
   // 确保菜单位置不会超出屏幕边界（兼容 < 400px 窄屏，防止出现负坐标）
   const PADDING = 8;
   const MENU_WIDTH = 196;
-  const MENU_HEIGHT = readOnly ? 60 : 300;
-  const SUBMENU_WIDTH = 196;
+  const MENU_HEIGHT = readOnly ? (hasRoutes ? 110 : 60) : (hasRoutes ? 344 : 300);
+  const SUBMENU_WIDTH = 224;
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
 
@@ -87,18 +120,50 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
       ? 'right-full top-0 mr-1'
       : 'right-0 top-full mt-1';
 
-  const menuItems = readOnly
+  const routeEntries = link
     ? [
+        { id: '__default__', name: '默认（主地址）', url: link.url, isActive: !activeRouteInfo?.routeName },
+        ...extraRoutes.map((r) => ({
+          id: r.id,
+          name: r.name,
+          url: r.url,
+          isActive: Boolean(
+            activeRouteInfo?.routeName
+            && r.name.trim().toLowerCase() === activeRouteInfo.routeName.trim().toLowerCase()
+            && r.url === activeRouteInfo.url
+          )
+        }))
+      ]
+    : [];
+
+  const menuItems: MenuItemDef[] = readOnly
+    ? [
+      ...(hasRoutes
+        ? [{
+            icon: Network,
+            label: '全部线路',
+            onClick: () => {},
+            submenuType: 'routes' as const
+          }]
+        : []),
       { icon: Copy, label: '复制链接', onClick: onCopyLink }
     ]
     : [
+      ...(hasRoutes
+        ? [{
+            icon: Network,
+            label: '全部线路',
+            onClick: () => {},
+            submenuType: 'routes' as const
+          }]
+        : []),
       { icon: Copy, label: '复制链接', onClick: onCopyLink },
       { icon: CopyPlus, label: '复制一份', onClick: onDuplicateLink },
       {
         icon: FolderInput,
         label: '转移分组',
-        onClick: () => { },
-        hasSubmenu: true
+        onClick: () => {},
+        submenuType: 'move' as const
       },
       { icon: linkHidden ? Eye : EyeOff, label: linkHidden ? '取消隐藏' : '隐藏链接', onClick: onToggleHidden },
       { icon: Edit2, label: '编辑链接', onClick: onEditLink },
@@ -119,7 +184,7 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
         <div key={index} className="relative group">
           <button
             onClick={(e) => {
-              if (item.hasSubmenu) return; // Prevent closing for submenu trigger
+              if (item.submenuType) return; // Prevent closing for submenu trigger
               e.preventDefault();
               e.stopPropagation();
               item.onClick();
@@ -132,11 +197,11 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
               <item.icon size={15} className={item.className || 'text-slate-500 dark:text-slate-400'} />
               <span>{item.label}</span>
             </div>
-            {item.hasSubmenu && <ChevronRight size={14} className="text-slate-400" />}
+            {item.submenuType && <ChevronRight size={14} className="text-slate-400" />}
           </button>
 
-          {/* Submenu */}
-          {item.hasSubmenu && (
+          {/* Move Category Submenu */}
+          {item.submenuType === 'move' && (
             <div className={`absolute z-10 w-48 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl shadow-xl invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-all duration-200 max-h-64 overflow-y-auto scrollbar-hide ${submenuPositionClass}`}>
               {flattenCategoryTree(categories).map(({ cat, depth }) => (
                 <button
@@ -152,6 +217,57 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
                   {depth > 0 && <span className="text-slate-300 dark:text-slate-600">└</span>}
                   <span className="truncate">{cat.name}</span>
                 </button>
+              ))}
+            </div>
+          )}
+
+          {/* All Routes Submenu */}
+          {item.submenuType === 'routes' && (
+            <div className={`absolute z-10 w-56 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl shadow-xl invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-all duration-200 max-h-64 overflow-y-auto scrollbar-hide ${submenuPositionClass}`}>
+              {routeEntries.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={`flex items-center gap-1 px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
+                    entry.isActive ? 'bg-accent/10' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenRoute?.(entry.url);
+                      onClose();
+                    }}
+                    title={`打开：${entry.url}`}
+                    className="flex-1 min-w-0 flex items-center gap-2 px-1.5 py-1 text-left"
+                  >
+                    <ExternalLink size={12} className={entry.isActive ? 'text-accent shrink-0' : 'text-slate-400 shrink-0'} />
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-xs truncate ${entry.isActive ? 'text-accent font-semibold' : 'text-slate-700 dark:text-slate-200'}`}>
+                        {entry.name}
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate font-mono">
+                        {entry.url}
+                      </div>
+                    </div>
+                  </button>
+                  {onCopyRouteUrl && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onCopyRouteUrl(entry.url);
+                        onClose();
+                      }}
+                      title="复制此线路地址"
+                      className="p-1.5 rounded-md text-slate-400 hover:text-accent hover:bg-white dark:hover:bg-slate-700 transition-colors shrink-0"
+                    >
+                      <Copy size={12} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )}

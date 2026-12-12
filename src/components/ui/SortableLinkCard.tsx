@@ -1,13 +1,13 @@
 import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { LinkItem } from '../../types';
+import { CardStyle, LinkItem } from '../../types';
 import { getIconToneClass, getIconToneStyle } from '../../utils/iconTone';
 import LazyIcon from './LazyIcon';
 
 interface SortableLinkCardProps {
     link: LinkItem;
-    siteCardStyle: 'detailed' | 'simple';
+    siteCardStyle: CardStyle;
     isSortingMode: boolean;
     isSortingPinned: boolean;
 }
@@ -28,6 +28,7 @@ const SortableLinkCard: React.FC<SortableLinkCardProps> = ({
     } = useSortable({ id: link.id });
 
     const isDetailedView = siteCardStyle === 'detailed';
+    const isCompactView = siteCardStyle === 'compact';
     const customToneStyle = getIconToneStyle(link.iconTone);
     const iconToneClass = customToneStyle ? '' : getIconToneClass(link.icon, link.url, link.title);
 
@@ -48,40 +49,54 @@ const SortableLinkCard: React.FC<SortableLinkCardProps> = ({
                     : 'bg-white/90 dark:bg-slate-900/85 border border-slate-200/60 dark:border-white/5'
                 }
                 ${isDragging ? 'shadow-2xl scale-105 z-50 ring-2 ring-accent' : 'hover:shadow-xl hover:shadow-accent/10'}
-                ${isDetailedView ? 'flex flex-col p-5 min-h-[120px]' : 'flex items-center p-3.5'}
+                ${isDetailedView ? 'flex flex-col p-5 min-h-[120px]' : isCompactView ? 'flex flex-col items-center p-2.5 sm:p-3' : 'flex items-center p-3.5'}
             `}
             {...attributes}
             {...listeners}
         >
             {/* 链接内容 - 移除a标签，改为div防止点击跳转 */}
-            <div className={`flex flex-1 min-w-0 overflow-hidden ${isDetailedView ? 'flex-col' : 'items-center gap-3'
-                }`}>
-                {/* 第一行：图标和标题水平排列 */}
-                <div className={`flex items-center gap-3 mb-2 ${isDetailedView ? '' : 'w-full'
-                    }`}>
-                    {/* Icon */}
+            {isCompactView ? (
+                <div className="flex flex-col items-center justify-center w-full min-w-0">
                     <div
-                        className={`flex items-center justify-center text-sm font-bold uppercase shrink-0 border border-black/5 dark:border-white/5 ${iconToneClass} ${isDetailedView ? 'w-8 h-8 rounded-xl' : 'w-8 h-8 rounded-lg'
-                            }`}
+                        className={`flex items-center justify-center shrink-0 border border-black/5 dark:border-white/5 w-10 h-10 rounded-xl ${iconToneClass}`}
                         style={customToneStyle}
                     >
                         <LazyIcon src={link.icon} fallback={link.title.charAt(0)} sizeClassName="w-5 h-5" />
                     </div>
-
-                    {/* 标题 */}
-                    <h3 className={`text-slate-900 dark:text-slate-100 truncate overflow-hidden text-ellipsis ${isDetailedView ? 'text-base' : 'text-sm font-medium text-slate-800 dark:text-slate-200'
-                        }`} title={link.title}>
+                    <h3 className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate w-full text-center mt-2" title={link.title}>
                         {link.title}
                     </h3>
                 </div>
+            ) : (
+                <div className={`flex flex-1 min-w-0 overflow-hidden ${isDetailedView ? 'flex-col' : 'items-center gap-3'
+                    }`}>
+                    {/* 第一行：图标和标题水平排列 */}
+                    <div className={`flex items-center gap-3 ${isDetailedView ? 'mb-2' : 'w-full'
+                        }`}>
+                        {/* Icon */}
+                        <div
+                            className={`flex items-center justify-center text-sm font-bold uppercase shrink-0 border border-black/5 dark:border-white/5 ${iconToneClass} ${isDetailedView ? 'w-8 h-8 rounded-xl' : 'w-8 h-8 rounded-lg'
+                                }`}
+                            style={customToneStyle}
+                        >
+                            <LazyIcon src={link.icon} fallback={link.title.charAt(0)} sizeClassName="w-5 h-5" />
+                        </div>
 
-                {/* 第二行：描述文字 */}
-                {isDetailedView && link.description && (
-                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-                        {link.description}
-                    </p>
-                )}
-            </div>
+                        {/* 标题 */}
+                        <h3 className={`text-slate-900 dark:text-slate-100 truncate overflow-hidden text-ellipsis ${isDetailedView ? 'text-base' : 'text-sm font-medium text-slate-800 dark:text-slate-200'
+                            }`} title={link.title}>
+                            {link.title}
+                        </h3>
+                    </div>
+
+                    {/* 第二行：描述文字 */}
+                    {isDetailedView && link.description && (
+                        <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                            {link.description}
+                        </p>
+                    )}
+                </div>
+            )}
         </div>
     );
 };

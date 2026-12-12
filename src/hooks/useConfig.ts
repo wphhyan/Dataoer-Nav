@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AIConfig, SiteSettings } from '../types';
+import { AIConfig, CardStyle, SiteSettings } from '../types';
 import { AI_CONFIG_KEY, DEFAULT_NAV_TITLE, DEFAULT_SITE_TITLE, SITE_SETTINGS_KEY } from '../utils/constants';
+import { sanitizeNetworkRouteRules } from '../utils/linkRoutes';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
 
 export const DEFAULT_AI_CONFIG: AIConfig = {
@@ -24,7 +25,11 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     backgroundMotion: false,
     backgroundBlur: 0,
     backgroundMaskLight: 15,
-    backgroundMaskDark: 55
+    backgroundMaskDark: 55,
+    showGreeting: true,
+    showClock: true,
+    showHitokoto: true,
+    routeRules: []
 };
 
 const clampNumber = (value: unknown, min: number, max: number, fallback: number): number => {
@@ -47,13 +52,19 @@ export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => {
 
 export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteSettings => {
     const incoming = raw && typeof raw === 'object' ? raw : {};
+    const cardStyle: CardStyle = incoming.cardStyle === 'simple'
+        ? 'simple'
+        : incoming.cardStyle === 'compact'
+            ? 'compact'
+            : 'detailed';
+
     return {
         ...DEFAULT_SITE_SETTINGS,
         ...incoming,
         title: typeof incoming.title === 'string' && incoming.title.trim() ? incoming.title : DEFAULT_SITE_SETTINGS.title,
         navTitle: typeof incoming.navTitle === 'string' && incoming.navTitle.trim() ? incoming.navTitle : DEFAULT_SITE_SETTINGS.navTitle,
         favicon: typeof incoming.favicon === 'string' ? incoming.favicon : DEFAULT_SITE_SETTINGS.favicon,
-        cardStyle: incoming.cardStyle === 'simple' ? 'simple' : 'detailed',
+        cardStyle,
         siteMode: incoming.siteMode === 'webmaster' ? 'webmaster' : 'personal',
         accentColor: typeof incoming.accentColor === 'string' && incoming.accentColor.trim() ? incoming.accentColor : DEFAULT_SITE_SETTINGS.accentColor,
         grayScale: incoming.grayScale === 'zinc' || incoming.grayScale === 'neutral' ? incoming.grayScale : 'slate',
@@ -63,7 +74,11 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         backgroundMotion: incoming.backgroundMotion ?? DEFAULT_SITE_SETTINGS.backgroundMotion,
         backgroundBlur: clampNumber(incoming.backgroundBlur, 0, 32, DEFAULT_SITE_SETTINGS.backgroundBlur ?? 0),
         backgroundMaskLight: clampNumber(incoming.backgroundMaskLight, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskLight ?? 15),
-        backgroundMaskDark: clampNumber(incoming.backgroundMaskDark, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskDark ?? 55)
+        backgroundMaskDark: clampNumber(incoming.backgroundMaskDark, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskDark ?? 55),
+        showGreeting: incoming.showGreeting ?? DEFAULT_SITE_SETTINGS.showGreeting,
+        showClock: incoming.showClock ?? DEFAULT_SITE_SETTINGS.showClock,
+        showHitokoto: incoming.showHitokoto ?? DEFAULT_SITE_SETTINGS.showHitokoto,
+        routeRules: sanitizeNetworkRouteRules(incoming.routeRules)
     };
 };
 
@@ -115,7 +130,7 @@ export function useConfig() {
     }, []);
 
     // Handle view mode change
-    const handleViewModeChange = useCallback((cardStyle: 'detailed' | 'simple') => {
+    const handleViewModeChange = useCallback((cardStyle: CardStyle) => {
         updateSiteSettings({ cardStyle });
     }, [updateSiteSettings]);
 

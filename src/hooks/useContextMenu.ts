@@ -1,6 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import { LinkItem, Category } from '../types';
 import { generateId } from '../utils/id';
+import { resolveLinkActiveUrl } from '../utils/linkRoutes';
+import { getSafeHref } from '../utils/urlSafety';
 import { useDialog } from '../components/ui/DialogProvider';
 
 interface ContextMenuState {
@@ -15,6 +17,7 @@ interface UseContextMenuProps {
     updateData: (links: LinkItem[], categories: Category[]) => void;
     onEditLink: (link: LinkItem) => void;
     isBatchEditMode: boolean;
+    activeRouteName?: string | null;
 }
 
 export function useContextMenu({
@@ -22,14 +25,15 @@ export function useContextMenu({
     categories,
     updateData,
     onEditLink,
-    isBatchEditMode
+    isBatchEditMode,
+    activeRouteName = null
 }: UseContextMenuProps) {
     const [contextMenu, setContextMenu] = useState<ContextMenuState>({
         isOpen: false,
         position: { x: 0, y: 0 },
         link: null
     });
-    const { confirm } = useDialog();
+    const { confirm, notify } = useDialog();
 
     const handleContextMenu = useCallback((event: React.MouseEvent, link: LinkItem) => {
         event.preventDefault();
@@ -55,14 +59,36 @@ export function useContextMenu({
 
     const copyLinkToClipboard = useCallback(() => {
         if (!contextMenu.link) return;
+        const activeUrl = resolveLinkActiveUrl(contextMenu.link, activeRouteName).url;
 
-        navigator.clipboard.writeText(contextMenu.link.url)
+        navigator.clipboard.writeText(activeUrl)
+            .then(() => notify('已复制链接', 'success'))
             .catch(err => {
                 console.error('复制链接失败:', err);
             });
 
         closeContextMenu();
-    }, [contextMenu.link, closeContextMenu]);
+    }, [contextMenu.link, activeRouteName, notify, closeContextMenu]);
+
+    const openRouteFromContextMenu = useCallback((url: string) => {
+        const safeHref = getSafeHref(url);
+        if (safeHref) {
+            window.open(safeHref, '_blank', 'noopener,noreferrer');
+        }
+        closeContextMenu();
+    }, [closeContextMenu]);
+
+    const copyRouteUrlFromContextMenu = useCallback((url: string) => {
+        const safeHref = getSafeHref(url);
+        if (safeHref) {
+            navigator.clipboard.writeText(safeHref)
+                .then(() => notify('已复制线路地址', 'success'))
+                .catch(err => {
+                    console.error('复制线路地址失败:', err);
+                });
+        }
+        closeContextMenu();
+    }, [notify, closeContextMenu]);
 
     const editLinkFromContextMenu = useCallback(() => {
         if (!contextMenu.link) return;
@@ -154,6 +180,8 @@ export function useContextMenu({
         handleContextMenu,
         closeContextMenu,
         copyLinkToClipboard,
+        openRouteFromContextMenu,
+        copyRouteUrlFromContextMenu,
         editLinkFromContextMenu,
         deleteLinkFromContextMenu,
         togglePinFromContextMenu,
