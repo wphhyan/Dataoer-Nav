@@ -1,7 +1,7 @@
 import React from 'react';
 import { isCorsSafeIconUrl, resolveIconUrl } from '../../utils/iconUrl';
 import { useInViewOnce } from '../../hooks/useInViewOnce';
-import { DarkIconTreatment, detectImageDarkTreatment } from '../../utils/darkIconDetect';
+import { DarkIconTreatment, getCachedDarkTreatment, scheduleDarkIconDetection } from '../../utils/darkIconDetect';
 
 interface LazyIconProps {
     /** 图标地址；第三方 favicon 服务地址会被自动改写为同源代理地址 */
@@ -32,6 +32,7 @@ const LazyIcon: React.FC<LazyIconProps> = ({
     const [loaded, setLoaded] = React.useState(false);
     const [failed, setFailed] = React.useState(false);
     const [treatment, setTreatment] = React.useState<DarkIconTreatment>('normal');
+    const cancelDetectRef = React.useRef<(() => void) | null>(null);
 
     const url = React.useMemo(() => resolveIconUrl(src), [src]);
     const enableAnonymousCors = url.startsWith('https://') && isCorsSafeIconUrl(url);
@@ -42,6 +43,12 @@ const LazyIcon: React.FC<LazyIconProps> = ({
         setFailed(false);
         setTreatment('normal');
     }
+    React.useEffect(() => {
+        return () => {
+            cancelDetectRef.current?.();
+            cancelDetectRef.current = null;
+        };
+    }, [url]);
     const showImage = Boolean(url) && inView && !failed;
 
     return (
@@ -70,7 +77,19 @@ const LazyIcon: React.FC<LazyIconProps> = ({
                     }`}
                     onLoad={(e) => {
                         setLoaded(true);
-                        setTreatment(detectImageDarkTreatment(e.currentTarget, url));
+                        const cached = getCachedDarkTreatment(url);
+                        if (cached !== undefined) {
+                            if (cached !== 'normal') {
+                                setTreatment(cached);
+                            }
+                            return;
+                        }
+                        cancelDetectRef.current?.();
+                        cancelDetectRef.current = scheduleDarkIconDetection(e.currentTarget, url, (result) => {
+                            if (result !== 'normal') {
+                                setTreatment(result);
+                            }
+                        });
                     }}
                     onError={() => setFailed(true)}
                 />

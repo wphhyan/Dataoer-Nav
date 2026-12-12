@@ -1,4 +1,4 @@
-import { Category, LinkItem } from '../types';
+import { CardStyle, Category, LinkItem } from '../types';
 import { getChildCategories, getTopLevelCategories } from './categoryTree';
 import { PRIVATE_CATEGORY_ID } from './constants';
 import { buildSubgroupCollapseKey } from './subgroupCollapse';
@@ -197,4 +197,51 @@ export function resolveSidebarHighlightId(
   }
 
   return activeId;
+}
+
+export interface EstimateStreamSectionHeightParams {
+  ownCount: number;
+  children?: Array<{ count: number; collapsed?: boolean }>;
+  cardStyle: CardStyle;
+  isParentCollapsed?: boolean;
+}
+
+const STREAM_SECTION_MIN_HEIGHT = 64;
+const STREAM_SECTION_MAX_HEIGHT = 6000;
+
+/**
+ * 为瀑布流区块的 content-visibility: auto 提供接近真实高度的预估占位值，
+ * 减少滚动进出视口时的滚动条总高度跳变。
+ */
+export function estimateStreamSectionHeight({
+  ownCount,
+  children = [],
+  cardStyle,
+  isParentCollapsed = false,
+}: EstimateStreamSectionHeightParams): number {
+  if (isParentCollapsed) {
+    return STREAM_SECTION_MIN_HEIGHT;
+  }
+
+  const cols = cardStyle === 'compact' ? 7 : 4;
+  const rowHeight = cardStyle === 'detailed' ? 136 : cardStyle === 'compact' ? 108 : 76;
+
+  let estimated = 72;
+  if (ownCount > 0) {
+    estimated += Math.ceil(ownCount / cols) * rowHeight;
+  } else if (children.length === 0) {
+    estimated += 52;
+  }
+
+  for (const child of children) {
+    estimated += 56;
+    if (child.collapsed) continue;
+    if (child.count > 0) {
+      estimated += Math.ceil(child.count / cols) * rowHeight;
+    } else {
+      estimated += 48;
+    }
+  }
+
+  return Math.max(STREAM_SECTION_MIN_HEIGHT, Math.min(STREAM_SECTION_MAX_HEIGHT, estimated));
 }

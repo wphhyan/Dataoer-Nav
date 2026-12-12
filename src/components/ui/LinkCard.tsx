@@ -181,7 +181,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
 
             {/* Compact / Simple view tooltip */}
             {tooltipText && !isBatchEditMode && (
-                <div className="absolute left-1/2 -translate-x-1/2 -top-10 w-max max-w-[220px] truncate bg-slate-900 text-white text-xs px-3 py-1.5 rounded-lg opacity-0 invisible group-hover:visible group-hover:opacity-100 transition-all z-20 pointer-events-none shadow-lg">
+                <div className="absolute left-1/2 -translate-x-1/2 -top-10 w-max max-w-[220px] truncate bg-slate-900 text-white text-xs px-3 py-1.5 rounded-lg opacity-0 invisible group-hover:visible group-hover:opacity-100 transition-opacity duration-150 z-20 pointer-events-none shadow-lg">
                     {tooltipText}
                     <div className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-900"></div>
                 </div>
@@ -208,7 +208,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             {/* Hover Actions */}
             {!isBatchEditMode && !readOnly && (
                 <div className={`
-                    absolute opacity-0 group-hover:opacity-100 transition-all duration-200
+                    absolute opacity-0 group-hover:opacity-100 transition-opacity duration-150
                     ${isDetailedView
                         ? 'top-3 right-3'
                         : isCompactView
@@ -244,7 +244,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
 
             {/* Selection indicator for batch mode */}
             {isBatchEditMode && (
-                <div className={`absolute ${isCompactView ? 'top-1.5 right-1.5 w-4 h-4' : 'top-2 right-2 w-5 h-5'} rounded-md border-2 flex items-center justify-center transition-all ${isSelected
+                <div className={`absolute ${isCompactView ? 'top-1.5 right-1.5 w-4 h-4' : 'top-2 right-2 w-5 h-5'} rounded-md border-2 flex items-center justify-center transition-colors duration-150 ${isSelected
                     ? 'bg-rose-500 border-rose-500 text-white'
                     : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
                     }`}>
