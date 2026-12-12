@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Save, Bot, Globe, Palette, Database } from 'lucide-react';
 import { AIConfig, LinkItem, SiteSettings, SyncStatus } from '../../types';
 import { normalizeAIConfig, normalizeSiteSettings } from '../../hooks/useConfig';
@@ -7,12 +7,28 @@ import AITab from './settings/AITab';
 import AppearanceTab from './settings/AppearanceTab';
 import DataTab from './settings/DataTab';
 
+const VISUAL_PREVIEW_KEYS = new Set<keyof SiteSettings>([
+  'cardStyle',
+  'accentColor',
+  'grayScale',
+  'backgroundImage',
+  'backgroundImageEnabled',
+  'backgroundMotion',
+  'backgroundBlur',
+  'backgroundMaskLight',
+  'backgroundMaskDark',
+  'showGreeting',
+  'showClock',
+  'showHitokoto'
+]);
+
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   config: AIConfig;
   siteSettings: SiteSettings;
   onSave: (config: AIConfig, siteSettings: SiteSettings) => void;
+  onPreviewSiteSettings?: (preview: Partial<SiteSettings> | null) => void;
   links: LinkItem[];
   onUpdateLinks: (links: LinkItem[]) => void;
   onOpenImport: () => void;
@@ -42,6 +58,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   config,
   siteSettings,
   onSave,
+  onPreviewSiteSettings,
   links,
   onUpdateLinks,
   onOpenImport,
@@ -67,21 +84,60 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<'site' | 'ai' | 'appearance' | 'data'>('site');
   const [localConfig, setLocalConfig] = useState<AIConfig>(() => normalizeAIConfig(config));
   const [localSiteSettings, setLocalSiteSettings] = useState<SiteSettings>(() => normalizeSiteSettings(siteSettings));
+  const localSiteSettingsRef = useRef<SiteSettings>(localSiteSettings);
+  localSiteSettingsRef.current = localSiteSettings;
+  const [isPeekingPreview, setIsPeekingPreview] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
+      const normalizedSite = normalizeSiteSettings(siteSettings);
       setLocalConfig(normalizeAIConfig(config));
-      setLocalSiteSettings(normalizeSiteSettings(siteSettings));
+      setLocalSiteSettings(normalizedSite);
+      localSiteSettingsRef.current = normalizedSite;
       setActiveTab('site');
+      setIsPeekingPreview(false);
+    } else {
+      setIsPeekingPreview(false);
     }
   }, [isOpen, config, siteSettings]);
+
+  useEffect(() => {
+    if (!isPeekingPreview) return;
+    const stopPeek = () => setIsPeekingPreview(false);
+    window.addEventListener('pointerup', stopPeek);
+    window.addEventListener('pointercancel', stopPeek);
+    window.addEventListener('blur', stopPeek);
+    return () => {
+      window.removeEventListener('pointerup', stopPeek);
+      window.removeEventListener('pointercancel', stopPeek);
+      window.removeEventListener('blur', stopPeek);
+    };
+  }, [isPeekingPreview]);
 
   const handleChange = (key: keyof AIConfig, value: string) => {
     setLocalConfig(prev => ({ ...prev, [key]: value }));
   };
 
   const handleSiteChange = (key: keyof SiteSettings, value: any) => {
-    setLocalSiteSettings(prev => ({ ...prev, [key]: value }));
+    const next = { ...localSiteSettingsRef.current, [key]: value };
+    localSiteSettingsRef.current = next;
+    setLocalSiteSettings(next);
+    if (VISUAL_PREVIEW_KEYS.has(key) && onPreviewSiteSettings) {
+      onPreviewSiteSettings({
+        cardStyle: next.cardStyle,
+        accentColor: next.accentColor,
+        grayScale: next.grayScale,
+        backgroundImage: next.backgroundImage,
+        backgroundImageEnabled: next.backgroundImageEnabled,
+        backgroundMotion: next.backgroundMotion,
+        backgroundBlur: next.backgroundBlur,
+        backgroundMaskLight: next.backgroundMaskLight,
+        backgroundMaskDark: next.backgroundMaskDark,
+        showGreeting: next.showGreeting,
+        showClock: next.showClock,
+        showHitokoto: next.showHitokoto
+      });
+    }
   };
 
   const handleSave = () => {
@@ -94,11 +150,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm transition-opacity duration-300"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 transition-all duration-200 ${
+        isPeekingPreview ? 'bg-transparent' : 'bg-black/40 backdrop-blur-sm'
+      }`}
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-100 dark:border-slate-800 transition-transform duration-300 flex flex-col max-h-[90vh]"
+        className={`bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-100 dark:border-slate-800 transition-opacity duration-200 flex flex-col max-h-[90vh] ${
+          isPeekingPreview ? 'opacity-20' : 'opacity-100'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -176,7 +236,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {activeTab === 'appearance' && (
-            <AppearanceTab settings={localSiteSettings} onChange={handleSiteChange} />
+            <AppearanceTab
+              settings={localSiteSettings}
+              onChange={handleSiteChange}
+              onLivePeekChange={setIsPeekingPreview}
+            />
           )}
 
           {activeTab === 'data' && (

@@ -1,6 +1,7 @@
 import { CardStyle, Category, LinkItem } from '../types';
 import { getChildCategories, getTopLevelCategories } from './categoryTree';
 import { PRIVATE_CATEGORY_ID } from './constants';
+import { estimateGridColumns, normalizeContentMaxWidth } from './pageWidth';
 import { buildSubgroupCollapseKey } from './subgroupCollapse';
 
 export const STREAM_SECTION_ID_PREFIX = 'stream-section-';
@@ -204,6 +205,7 @@ export interface EstimateStreamSectionHeightParams {
   children?: Array<{ count: number; collapsed?: boolean }>;
   cardStyle: CardStyle;
   isParentCollapsed?: boolean;
+  contentMaxWidth?: number;
 }
 
 const STREAM_SECTION_MIN_HEIGHT = 64;
@@ -218,12 +220,19 @@ export function estimateStreamSectionHeight({
   children = [],
   cardStyle,
   isParentCollapsed = false,
+  contentMaxWidth,
 }: EstimateStreamSectionHeightParams): number {
   if (isParentCollapsed) {
     return STREAM_SECTION_MIN_HEIGHT;
   }
 
-  const cols = cardStyle === 'compact' ? 7 : 4;
+  let cols: number;
+  if (contentMaxWidth === undefined) {
+    cols = cardStyle === 'compact' ? 7 : 4;
+  } else {
+    const normalized = normalizeContentMaxWidth(contentMaxWidth);
+    cols = estimateGridColumns(normalized === 0 ? 1920 : normalized, cardStyle);
+  }
   const rowHeight = cardStyle === 'detailed' ? 136 : cardStyle === 'compact' ? 108 : 76;
 
   let estimated = 72;

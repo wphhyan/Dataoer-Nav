@@ -1,11 +1,27 @@
 import React from 'react';
-import { RotateCcw, LayoutGrid, List, Grid3X3, Layers, FolderOpen } from 'lucide-react';
+import { RotateCcw, LayoutGrid, List, Grid3X3, Layers, FolderOpen, Eye } from 'lucide-react';
 import { CardStyle, NavigationLayout, SiteSettings } from '../../../types';
+import {
+    CONTENT_WIDTH_DEFAULT,
+    CONTENT_WIDTH_MIN,
+    CONTENT_WIDTH_PRESETS,
+    CONTENT_WIDTH_SLIDER_MAX,
+    CONTENT_WIDTH_STEP,
+    applyContentMaxWidthCssVar,
+    contentWidthToSliderValue,
+    estimateGridColumns,
+    formatContentWidthLabel,
+    getEffectiveRenderedWidth,
+    measureAvailableContentWidth,
+    normalizeContentMaxWidth,
+    sliderValueToContentWidth
+} from '../../../utils/pageWidth';
 import { isSafeBookmarkIconUrl } from '../../../utils/urlSafety';
 
 interface AppearanceTabProps {
     settings: SiteSettings;
     onChange: (key: keyof SiteSettings, value: any) => void;
+    onLivePeekChange?: (peeking: boolean) => void;
 }
 
 const DEFAULT_ACCENT_COLOR = '99 102 241';
@@ -36,7 +52,7 @@ const hexToRgbString = (hex: string) => {
     return `${r} ${g} ${b}`;
 };
 
-const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => {
+const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLivePeekChange }) => {
     const isBackgroundEnabled = !!settings.backgroundImageEnabled;
     const isBackgroundMotionEnabled = !!settings.backgroundMotion;
     const accentHex = rgbStringToHex(settings.accentColor || DEFAULT_ACCENT_COLOR);
@@ -47,6 +63,18 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
     const showClock = settings.showClock ?? true;
     const showHitokoto = settings.showHitokoto ?? true;
     const navigationLayout = settings.navigationLayout ?? 'stream';
+    const contentMaxWidth = normalizeContentMaxWidth(settings.contentMaxWidth);
+    const [availableWidth, setAvailableWidth] = React.useState<number | null>(() => measureAvailableContentWidth());
+
+    React.useEffect(() => {
+        const syncAvailable = () => setAvailableWidth(measureAvailableContentWidth());
+        syncAvailable();
+        window.addEventListener('resize', syncAvailable);
+        return () => window.removeEventListener('resize', syncAvailable);
+    }, []);
+
+    const effectiveWidth = getEffectiveRenderedWidth(contentMaxWidth, availableWidth);
+    const estimatedCols = effectiveWidth !== null ? estimateGridColumns(effectiveWidth, settings.cardStyle) : null;
     const rawBg = settings.backgroundImage?.trim() || '';
     const safePreviewBg = rawBg && isSafeBookmarkIconUrl(rawBg) ? rawBg.replace(/["\\\r\n]/g, '') : '';
 
@@ -74,7 +102,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
     }> = [
         { value: 'detailed', title: '详情大图标', desc: '默认：大图标+标题+简介', icon: LayoutGrid },
         { value: 'simple', title: '简约条状', desc: '中图标单行横向排版', icon: List },
-        { value: 'compact', title: '小图标宫格', desc: '高密度 8–10 列小图标', icon: Grid3X3 }
+        { value: 'compact', title: '小图标宫格', desc: '高密度小图标，随宽度自动多列', icon: Grid3X3 }
     ];
 
     const widgetToggles: Array<{
@@ -151,6 +179,106 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
                             </button>
                         );
                     })}
+                </div>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-800" />
+
+            {/* Page Width Live Tuning */}
+            <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200">主页面宽度 (Page Width)</label>
+                    <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-md bg-accent/10 text-accent font-mono text-xs font-semibold">
+                            {formatContentWidthLabel(contentMaxWidth)}
+                        </span>
+                        {onLivePeekChange && (
+                            <button
+                                type="button"
+                                onPointerDown={() => onLivePeekChange(true)}
+                                onTouchStart={() => onLivePeekChange(true)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 transition-colors"
+                                title="按住临时淡化弹窗查看后面页面排版"
+                            >
+                                <Eye size={12} />
+                                <span>按住看页面</span>
+                            </button>
+                        )}
+                        {contentMaxWidth !== CONTENT_WIDTH_DEFAULT && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    applyContentMaxWidthCssVar(CONTENT_WIDTH_DEFAULT);
+                                    onChange('contentMaxWidth', CONTENT_WIDTH_DEFAULT);
+                                }}
+                                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-accent transition-colors"
+                            >
+                                <RotateCcw size={12} />
+                                <span>恢复默认</span>
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                        {estimatedCols !== null && availableWidth !== null ? (
+                            contentMaxWidth !== 0 && contentMaxWidth > availableWidth
+                                ? `已达当前屏宽 ${availableWidth}px · 每行约 ${estimatedCols} 列（收起侧栏可更宽）`
+                                : `拖动滑块可实时透视页面：当前每行约 ${estimatedCols} 列（可用宽 ${availableWidth}px）`
+                        ) : estimatedCols !== null ? (
+                            `拖动滑块可实时透视页面：当前每行约 ${estimatedCols} 列`
+                        ) : (
+                            '卡片列数将随页面宽度实时自适应'
+                        )}
+                    </div>
+
+                    <div>
+                        <input
+                            type="range"
+                            min={CONTENT_WIDTH_MIN}
+                            max={CONTENT_WIDTH_SLIDER_MAX}
+                            step={CONTENT_WIDTH_STEP}
+                            value={contentWidthToSliderValue(contentMaxWidth)}
+                            onPointerDown={() => onLivePeekChange?.(true)}
+                            onTouchStart={() => onLivePeekChange?.(true)}
+                            onChange={(e) => {
+                                const next = sliderValueToContentWidth(Number(e.target.value));
+                                applyContentMaxWidthCssVar(next);
+                                onChange('contentMaxWidth', next);
+                            }}
+                            className="w-full accent-accent cursor-pointer"
+                            aria-label="主页面宽度"
+                        />
+                        <div className="flex justify-between text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                            <span>960px</span>
+                            <span>1600px</span>
+                            <span>铺满</span>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-2">
+                        {CONTENT_WIDTH_PRESETS.map((preset) => {
+                            const isActive = contentMaxWidth === preset.value;
+                            return (
+                                <button
+                                    key={preset.value}
+                                    type="button"
+                                    onClick={() => {
+                                        applyContentMaxWidthCssVar(preset.value);
+                                        onChange('contentMaxWidth', preset.value);
+                                    }}
+                                    className={`py-1.5 px-2 rounded-lg text-xs font-medium border transition-colors ${
+                                        isActive
+                                            ? 'bg-accent text-white border-accent'
+                                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent'
+                                    }`}
+                                >
+                                    {preset.label} · {preset.shortLabel}
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
             </div>
 

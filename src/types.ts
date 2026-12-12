@@ -44,6 +44,7 @@ export interface SiteSettings {
   favicon: string;
   cardStyle: CardStyle;
   navigationLayout?: NavigationLayout;
+  contentMaxWidth?: number; // 主内容区最大宽度 (px)，0 代表铺满 (100%)
   siteMode?: 'personal' | 'webmaster'; // 'webmaster' = public read-only site
   accentColor?: string; // RGB values e.g. "99 102 241"
   grayScale?: 'slate' | 'zinc' | 'neutral'; // Background tone
