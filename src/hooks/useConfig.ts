@@ -1,5 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AIConfig, CardStyle, NavigationLayout, SiteSettings } from '../types';
+import {
+    sanitizeCustomIconLibraries,
+    sanitizeCustomIcons,
+    sanitizeDisabledBuiltinIconLibraries
+} from '../services/iconLibraryService';
 import { AI_CONFIG_KEY, DEFAULT_NAV_TITLE, DEFAULT_SITE_TITLE, SITE_SETTINGS_KEY } from '../utils/constants';
 import { sanitizeNetworkRouteRules } from '../utils/linkRoutes';
 import { CONTENT_WIDTH_DEFAULT, normalizeContentMaxWidth } from '../utils/pageWidth';
@@ -32,7 +37,10 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     showGreeting: true,
     showClock: true,
     showHitokoto: true,
-    routeRules: []
+    routeRules: [],
+    customIcons: [],
+    customIconLibraries: [],
+    disabledBuiltinIconLibraries: []
 };
 
 const clampNumber = (value: unknown, min: number, max: number, fallback: number): number => {
@@ -86,7 +94,10 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         showGreeting: incoming.showGreeting ?? DEFAULT_SITE_SETTINGS.showGreeting,
         showClock: incoming.showClock ?? DEFAULT_SITE_SETTINGS.showClock,
         showHitokoto: incoming.showHitokoto ?? DEFAULT_SITE_SETTINGS.showHitokoto,
-        routeRules: sanitizeNetworkRouteRules(incoming.routeRules)
+        routeRules: sanitizeNetworkRouteRules(incoming.routeRules),
+        customIcons: sanitizeCustomIcons(incoming.customIcons),
+        customIconLibraries: sanitizeCustomIconLibraries(incoming.customIconLibraries),
+        disabledBuiltinIconLibraries: sanitizeDisabledBuiltinIconLibraries(incoming.disabledBuiltinIconLibraries)
     };
 };
 

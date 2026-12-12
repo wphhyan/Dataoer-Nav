@@ -17,17 +17,13 @@ import {
   FileText,
   Network,
   Plus,
-  Search,
-  Shapes
+  Shapes,
+  Star
 } from 'lucide-react';
-import { LinkItem, LinkRoute, Category, AIConfig } from '../../types';
+import { LinkItem, LinkRoute, Category, AIConfig, CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { generateLinkDescription, suggestCategory, isAIConfigReady } from '../../services/geminiService';
-import {
-  buildIconifySvgUrl,
-  ICONIFY_QUICK_TAGS,
-  IconifySearchItem,
-  searchIconifyIcons
-} from '../../services/iconifyService';
+import { canAddCustomIcon, resolveCustomIconInputUrl } from '../../services/iconLibraryService';
+import IconLibraryBrowser from '../ui/IconLibraryBrowser';
 import { fetchSiteMetadata, SiteIconCandidate } from '../../services/siteMetaService';
 import { useDialog } from '../ui/DialogProvider';
 import { generateId } from '../../utils/id';
@@ -62,7 +58,17 @@ interface LinkModalProps {
   aiConfig: AIConfig;
   defaultCategoryId?: string;
   closeOnBackdrop?: boolean;
+  customIcons?: CustomIconItem[];
+  customIconLibraries?: CustomIconLibrarySource[];
+  disabledBuiltinIconLibraries?: string[];
+  onUpdateCustomIcons?: (next: CustomIconItem[]) => void;
+  onUpdateCustomIconLibraries?: (next: CustomIconLibrarySource[]) => void;
+  readOnly?: boolean;
 }
+
+const EMPTY_CUSTOM_ICONS: CustomIconItem[] = [];
+const EMPTY_CUSTOM_LIBRARIES: CustomIconLibrarySource[] = [];
+const EMPTY_DISABLED_LIBRARIES: string[] = [];
 
 const isLocalOrPrivateHostForAutoMeta = (safeUrl: string): boolean => {
   try {
@@ -88,7 +94,13 @@ const LinkModal: React.FC<LinkModalProps> = ({
   initialData,
   aiConfig,
   defaultCategoryId,
-  closeOnBackdrop = true
+  closeOnBackdrop = true,
+  customIcons = EMPTY_CUSTOM_ICONS,
+  customIconLibraries = EMPTY_CUSTOM_LIBRARIES,
+  disabledBuiltinIconLibraries = EMPTY_DISABLED_LIBRARIES,
+  onUpdateCustomIcons,
+  onUpdateCustomIconLibraries,
+  readOnly = false
 }) => {
   const isEditRecord = Boolean(initialData?.id);
 
@@ -114,13 +126,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
 
-  const [showIconifyPanel, setShowIconifyPanel] = useState(false);
-  const [iconifyQuery, setIconifyQuery] = useState('');
-  const [iconifyFilter, setIconifyFilter] = useState<'all' | 'selfhst' | 'color'>('all');
-  const [iconifyColor, setIconifyColor] = useState('');
-  const [iconifyItems, setIconifyItems] = useState<IconifySearchItem[]>([]);
-  const [iconifyLoading, setIconifyLoading] = useState(false);
-  const [iconifyError, setIconifyError] = useState<string | null>(null);
+  const [showIconLibraryPanel, setShowIconLibraryPanel] = useState(false);
 
   const [iconCandidates, setIconCandidates] = useState<SiteIconCandidate[]>([]);
   const [failedCandidateUrls, setFailedCandidateUrls] = useState<Set<string>>(() => new Set());
@@ -174,11 +180,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
       setFetchedMeta(null);
       setSuggestedTitle('');
       setMetaNotice(null);
-      setShowIconifyPanel(false);
-      setIconifyQuery('');
-      setIconifyItems([]);
-      setIconifyError(null);
-      setIconifyLoading(false);
+      setShowIconLibraryPanel(false);
     }
   }, [isOpen]);
 
@@ -349,80 +351,53 @@ const LinkModal: React.FC<LinkModalProps> = ({
     }
   };
 
-  // Iconify 搜索（面板打开时防抖拉取）
-  useEffect(() => {
-    if (!isOpen || !showIconifyPanel) return;
-    const q = iconifyQuery.trim();
-    if (!q) {
-      setIconifyItems([]);
-      setIconifyError(null);
-      setIconifyLoading(false);
+  const suggestedIconQuery = useMemo(() => {
+    const titleWord = title.trim().split(/[\s\-_|/:]+/)[0] || '';
+    if (titleWord) return titleWord;
+    const safe = normalizeSafeHttpUrl(url);
+    if (!safe) return '';
+    try {
+      const parts = new URL(safe).hostname.split('.').filter(Boolean);
+      const hostWord = parts.length >= 2 && parts[0] === 'www' ? parts[1] : (parts[0] || '');
+      return hostWord && !/^\d+$/.test(hostWord) ? hostWord : '';
+    } catch {
+      return '';
+    }
+  }, [title, url]);
+
+  const favoriteCandidateUrl = useMemo(
+    () => resolveCustomIconInputUrl(icon) || resolveCustomIconInputUrl(resolvedPreviewIcon),
+    [icon, resolvedPreviewIcon]
+  );
+
+  const isCurrentIconFavorited = useMemo(
+    () => Boolean(favoriteCandidateUrl && customIcons.some((item) => item.url === favoriteCandidateUrl)),
+    [favoriteCandidateUrl, customIcons]
+  );
+
+  const handleToggleFavoriteCurrentIcon = () => {
+    if (readOnly || !onUpdateCustomIcons || !favoriteCandidateUrl) return;
+    if (isCurrentIconFavorited) {
+      onUpdateCustomIcons(customIcons.filter((item) => item.url !== favoriteCandidateUrl));
+      notify('已从「我的图标」移除', 'info');
       return;
     }
-
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setIconifyLoading(true);
-      setIconifyError(null);
-      const res = await searchIconifyIcons(q, {
-        prefix: iconifyFilter === 'selfhst' ? 'selfhst' : undefined,
-        limit: 48,
-        signal: controller.signal
-      });
-      if (controller.signal.aborted) return;
-      setIconifyLoading(false);
-      if (res.ok) {
-        setIconifyItems(res.items);
-      } else {
-        setIconifyItems([]);
-        setIconifyError(res.error || '搜索失败');
-      }
-    }, 350);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [isOpen, showIconifyPanel, iconifyQuery, iconifyFilter]);
-
-  const filteredIconifyItems = useMemo(() => {
-    if (iconifyFilter === 'color') {
-      return iconifyItems.filter((item) => item.isMulticolor);
+    const check = canAddCustomIcon(customIcons, favoriteCandidateUrl);
+    if (!check.ok) {
+      notify(check.error || '无法收藏该图标', 'warning');
+      return;
     }
-    return iconifyItems;
-  }, [iconifyItems, iconifyFilter]);
-
-  const handleToggleIconifyPanel = () => {
-    setShowIconifyPanel((prev) => {
-      const next = !prev;
-      if (next && !iconifyQuery.trim()) {
-        const titleWord = title.trim().split(/[\s\-_|/:]+/)[0] || '';
-        let hostWord = '';
-        const safe = normalizeSafeHttpUrl(url);
-        if (safe) {
-          try {
-            const parts = new URL(safe).hostname.split('.').filter(Boolean);
-            hostWord = parts.length >= 2 && parts[0] === 'www' ? parts[1] : (parts[0] || '');
-          } catch {
-            hostWord = '';
-          }
-        }
-        const seed = /^[a-z0-9-]+$/i.test(titleWord) ? titleWord : (/^[a-z0-9-]+$/i.test(hostWord) && !/^\d+$/.test(hostWord) ? hostWord : '');
-        if (seed) {
-          setIconifyQuery(seed.toLowerCase());
-        }
-      }
-      return next;
-    });
-  };
-
-  const handleSelectIconifyIcon = (item: IconifySearchItem) => {
-    const svgUrl = buildIconifySvgUrl(item.id, item.isMulticolor ? undefined : iconifyColor);
-    if (!svgUrl) return;
-    setIcon(svgUrl);
-    if (url) {
-      cacheCustomIcon(url, svgUrl);
-    }
+    const itemName = (title.trim() || '自定义图标').slice(0, 48);
+    onUpdateCustomIcons([
+      {
+        id: generateId(),
+        name: itemName,
+        url: favoriteCandidateUrl,
+        createdAt: Date.now()
+      },
+      ...customIcons
+    ]);
+    notify(`已收藏「${itemName}」到我的图标`, 'success');
   };
 
   const handleAddRouteRow = (presetName = '') => {
@@ -469,13 +444,14 @@ const LinkModal: React.FC<LinkModalProps> = ({
       }
     }
     const cleanedRoutes = sanitizeLinkRoutes(routes);
+    const resolvedSavedIcon = resolveCustomIconInputUrl(icon) || icon;
 
     onSave({
       id: initialData?.id || '',
       title: title.trim(),
       url: finalUrl,
       routes: cleanedRoutes,
-      icon,
+      icon: resolvedSavedIcon,
       iconTone: iconTone || undefined,
       description,
       note: normalizeLinkNote(note),
@@ -484,8 +460,8 @@ const LinkModal: React.FC<LinkModalProps> = ({
       hidden
     } as Omit<LinkItem, 'id' | 'createdAt'>);
 
-    if (icon && !isFaviconServiceUrl(icon)) {
-      cacheCustomIcon(finalUrl, icon);
+    if (resolvedSavedIcon && !isFaviconServiceUrl(resolvedSavedIcon)) {
+      cacheCustomIcon(finalUrl, resolvedSavedIcon);
     }
 
     if (batchMode && !isEditRecord) {
@@ -509,7 +485,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
       setSuggestedTitle('');
       setMetaNotice(null);
       setShowMoreOptions(false);
-      setShowIconifyPanel(false);
+      setShowIconLibraryPanel(false);
     } else {
       onClose();
     }
@@ -989,13 +965,13 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={handleToggleIconifyPanel}
+                        onClick={() => setShowIconLibraryPanel((prev) => !prev)}
                         className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                          showIconifyPanel
+                          showIconLibraryPanel
                             ? 'bg-accent text-white'
                             : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                         }`}
-                        title="从开源图标库（Iconify / selfh.st）搜索内网服务图标"
+                        title="从第三方图标库（HD-Icons / Dashboard Icons / selfh.st / Iconify）或我的图标选择"
                       >
                         <Shapes size={14} />
                         <span>图标库</span>
@@ -1003,7 +979,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5">
                       <input
                         type="checkbox"
@@ -1016,7 +992,23 @@ const LinkModal: React.FC<LinkModalProps> = ({
                         输入链接时自动获取
                       </label>
                     </div>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">支持 PNG/JPG/WebP/SVG/ICO，自动压缩</span>
+                    <div className="flex items-center gap-2">
+                      {!readOnly && onUpdateCustomIcons && favoriteCandidateUrl && (
+                        <button
+                          type="button"
+                          onClick={handleToggleFavoriteCurrentIcon}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors ${
+                            isCurrentIconFavorited
+                              ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-300'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-amber-600 hover:border-amber-300'
+                          }`}
+                        >
+                          <Star size={10} className={isCurrentIconFavorited ? 'fill-current' : ''} />
+                          <span>{isCurrentIconFavorited ? '已在我的图标' : '收藏到我的图标'}</span>
+                        </button>
+                      )}
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500">支持 PNG/JPG/WebP/SVG/ICO</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1061,145 +1053,25 @@ const LinkModal: React.FC<LinkModalProps> = ({
                 </div>
               )}
 
-              {showIconifyPanel && (
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1 min-w-0">
-                      <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="text"
-                        value={iconifyQuery}
-                        onChange={(e) => setIconifyQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                          }
-                        }}
-                        placeholder="搜索英文名，如 docker / nas / router / plex..."
-                        className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {[
-                        { key: 'all', label: '全部' },
-                        { key: 'selfhst', label: '自托管' },
-                        { key: 'color', label: '彩色' }
-                      ].map((tab) => (
-                        <button
-                          key={tab.key}
-                          type="button"
-                          onClick={() => setIconifyFilter(tab.key as 'all' | 'selfhst' | 'color')}
-                          className={`px-2 py-1 rounded-md text-[10px] font-medium transition-colors ${
-                            iconifyFilter === tab.key
-                              ? 'bg-accent text-white'
-                              : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Quick Homelab Tags & Optional Monochrome Color */}
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {ICONIFY_QUICK_TAGS.map((tag) => (
-                        <button
-                          key={tag.query}
-                          type="button"
-                          onClick={() => setIconifyQuery(tag.query)}
-                          className={`px-2 py-0.5 rounded-md text-[10px] transition-colors ${
-                            iconifyQuery.trim().toLowerCase() === tag.query
-                              ? 'bg-accent/15 text-accent font-semibold'
-                              : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 hover:text-accent'
-                          }`}
-                        >
-                          {tag.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0" title="单色图标配色（彩色品牌图标保持原色）">
-                      <button
-                        type="button"
-                        onClick={() => setIconifyColor('')}
-                        className={`px-1.5 py-0.5 rounded text-[10px] border ${
-                          !iconifyColor
-                            ? 'border-accent text-accent bg-accent/10 font-semibold'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-400'
-                        }`}
-                      >
-                        默认色
-                      </button>
-                      {['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e', '#ffffff'].map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          onClick={() => setIconifyColor(hex)}
-                          className={`w-3.5 h-3.5 rounded-full border ${
-                            iconifyColor === hex ? 'ring-2 ring-accent ring-offset-1' : 'border-slate-300 dark:border-slate-600'
-                          }`}
-                          style={{ backgroundColor: hex }}
-                          aria-label={`选择单色图标颜色 ${hex}`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Iconify Results Grid */}
-                  {iconifyLoading ? (
-                    <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
-                      <Loader2 size={14} className="animate-spin" />
-                      <span>正在检索 Iconify 图标库...</span>
-                    </div>
-                  ) : iconifyError ? (
-                    <div className="py-4 text-center text-xs text-amber-600 dark:text-amber-400">
-                      {iconifyError}
-                    </div>
-                  ) : !iconifyQuery.trim() ? (
-                    <div className="py-4 text-center text-[11px] text-slate-400 dark:text-slate-500">
-                      输入服务关键词或点击上方标签，即可免上传选用开源矢量图标
-                    </div>
-                  ) : filteredIconifyItems.length === 0 ? (
-                    <div className="py-4 text-center text-[11px] text-slate-400 dark:text-slate-500">
-                      未找到匹配的图标，试试换个英文关键词或切回「全部」
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-6 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
-                      {filteredIconifyItems.map((item) => {
-                        const targetUrl = buildIconifySvgUrl(item.id, item.isMulticolor ? undefined : iconifyColor);
-                        const isSelected = icon === targetUrl;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => handleSelectIconifyIcon(item)}
-                            title={`${item.id} (${item.collectionName})`}
-                            className={`p-2 rounded-lg border flex flex-col items-center justify-center gap-1 transition-all ${
-                              isSelected
-                                ? 'border-accent bg-accent/10 ring-1 ring-accent'
-                                : 'border-slate-200/70 dark:border-slate-700/70 bg-white dark:bg-slate-900/60 hover:border-accent/50'
-                            }`}
-                          >
-                            <img
-                              src={targetUrl}
-                              alt={item.name}
-                              loading="lazy"
-                              crossOrigin="anonymous"
-                              className={`w-6 h-6 object-contain ${
-                                !item.isMulticolor && !iconifyColor ? 'dark:invert' : ''
-                              }`}
-                            />
-                            <span className="text-[9px] text-slate-500 dark:text-slate-400 truncate w-full text-center">
-                              {item.name}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+              {showIconLibraryPanel && (
+                <IconLibraryBrowser
+                  selectedIcon={resolvedPreviewIcon || icon}
+                  suggestedQuery={suggestedIconQuery}
+                  suggestedBadgeText={title.trim()}
+                  customIcons={customIcons}
+                  customIconLibraries={customIconLibraries}
+                  disabledBuiltinIconLibraries={disabledBuiltinIconLibraries}
+                  onSelectIcon={(iconUrl) => {
+                    setIcon(iconUrl);
+                    if (url) {
+                      cacheCustomIcon(url, iconUrl);
+                    }
+                  }}
+                  onUpdateCustomIcons={onUpdateCustomIcons}
+                  onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}
+                  readOnly={readOnly}
+                  compact
+                />
               )}
 
               <input

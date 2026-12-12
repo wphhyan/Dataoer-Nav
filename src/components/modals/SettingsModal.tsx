@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Save, Bot, Globe, Palette, Database } from 'lucide-react';
+import { X, Save, Bot, Globe, Palette, Database, Shapes } from 'lucide-react';
 import { AIConfig, LinkItem, SiteSettings, SyncStatus } from '../../types';
 import { normalizeAIConfig, normalizeSiteSettings } from '../../hooks/useConfig';
 import SiteTab from './settings/SiteTab';
 import AITab from './settings/AITab';
 import AppearanceTab from './settings/AppearanceTab';
+import IconLibraryTab from './settings/IconLibraryTab';
 import DataTab from './settings/DataTab';
 
 const VISUAL_PREVIEW_KEYS = new Set<keyof SiteSettings>([
@@ -81,7 +82,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   readOnly = false,
   closeOnBackdrop = true
 }) => {
-  const [activeTab, setActiveTab] = useState<'site' | 'ai' | 'appearance' | 'data'>('site');
+  const [activeTab, setActiveTab] = useState<'site' | 'ai' | 'appearance' | 'icons' | 'data'>('site');
   const [localConfig, setLocalConfig] = useState<AIConfig>(() => normalizeAIConfig(config));
   const [localSiteSettings, setLocalSiteSettings] = useState<SiteSettings>(() => normalizeSiteSettings(siteSettings));
   const localSiteSettingsRef = useRef<SiteSettings>(localSiteSettings);
@@ -176,45 +177,55 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Tabs - Centered Segmented Control */}
         <div className="px-6 pt-6 shrink-0">
-          <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+          <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl gap-0.5">
             <button
               onClick={() => setActiveTab('site')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'site'
+              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'site'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
             >
-              <Globe size={16} />
+              <Globe size={15} />
               <span>网站设置</span>
             </button>
             <button
               onClick={() => setActiveTab('ai')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'ai'
+              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'ai'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
             >
-              <Bot size={16} />
+              <Bot size={15} />
               <span>AI 助手</span>
             </button>
             <button
               onClick={() => setActiveTab('appearance')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'appearance'
+              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'appearance'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
             >
-              <Palette size={16} />
+              <Palette size={15} />
               <span>外观</span>
             </button>
             <button
-              onClick={() => setActiveTab('data')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'data'
+              onClick={() => setActiveTab('icons')}
+              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'icons'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
             >
-              <Database size={16} />
+              <Shapes size={15} />
+              <span>图标库</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('data')}
+              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'data'
+                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+            >
+              <Database size={15} />
               <span>数据</span>
             </button>
           </div>
@@ -240,6 +251,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               settings={localSiteSettings}
               onChange={handleSiteChange}
               onLivePeekChange={setIsPeekingPreview}
+            />
+          )}
+
+          {activeTab === 'icons' && (
+            <IconLibraryTab
+              settings={localSiteSettings}
+              onChange={handleSiteChange}
+              readOnly={readOnly}
             />
           )}
 
