@@ -29,6 +29,9 @@ export const PRIVATE_CATEGORY_ID = '__private__';
 
 // 侧边栏：被手动折叠的父分类 id 列表（默认全部展开）
 export const SIDEBAR_COLLAPSED_CATEGORIES_KEY = 'ynav_sidebar_collapsed_categories';
+// 导航主界面：选中的多线路模式（auto / default / 自定义线路名）与子分类区块折叠记忆
+export const ACTIVE_ROUTE_MODE_KEY = 'ynav_active_route_mode_v1';
+export const SUBCATEGORY_COLLAPSED_GROUPS_KEY = 'ynav_collapsed_subgroups_v1';
 
 // Sync Configuration
 export const SYNC_DEBOUNCE_MS = 3000; // 3秒内无新操作则触发同步

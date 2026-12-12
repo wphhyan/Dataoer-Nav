@@ -14,15 +14,31 @@ import {
   ChevronUp,
   AlertTriangle,
   Info,
-  FileText
+  FileText,
+  Network,
+  Plus,
+  Search,
+  Shapes
 } from 'lucide-react';
-import { LinkItem, Category, AIConfig } from '../../types';
+import { LinkItem, LinkRoute, Category, AIConfig } from '../../types';
 import { generateLinkDescription, suggestCategory, isAIConfigReady } from '../../services/geminiService';
+import {
+  buildIconifySvgUrl,
+  ICONIFY_QUICK_TAGS,
+  IconifySearchItem,
+  searchIconifyIcons
+} from '../../services/iconifyService';
 import { fetchSiteMetadata, SiteIconCandidate } from '../../services/siteMetaService';
 import { useDialog } from '../ui/DialogProvider';
+import { generateId } from '../../utils/id';
 import { getIconToneStyle, normalizeHexColor } from '../../utils/iconTone';
 import { flattenCategoryTree } from '../../utils/categoryTree';
-import { buildFaviconProxyUrl, isFaviconServiceUrl, resolveIconUrl } from '../../utils/iconUrl';
+import { buildFaviconProxyUrl, isCorsSafeIconUrl, isFaviconServiceUrl, resolveIconUrl } from '../../utils/iconUrl';
+import {
+  DEFAULT_ROUTE_PRESETS,
+  MAX_LINK_ROUTES,
+  sanitizeLinkRoutes
+} from '../../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
 import {
   extractRootOriginUrl,
@@ -78,6 +94,8 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
+  const [routes, setRoutes] = useState<LinkRoute[]>([]);
+  const [showRoutesEditor, setShowRoutesEditor] = useState(false);
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id || 'common');
@@ -96,6 +114,14 @@ const LinkModal: React.FC<LinkModalProps> = ({
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
 
+  const [showIconifyPanel, setShowIconifyPanel] = useState(false);
+  const [iconifyQuery, setIconifyQuery] = useState('');
+  const [iconifyFilter, setIconifyFilter] = useState<'all' | 'selfhst' | 'color'>('all');
+  const [iconifyColor, setIconifyColor] = useState('');
+  const [iconifyItems, setIconifyItems] = useState<IconifySearchItem[]>([]);
+  const [iconifyLoading, setIconifyLoading] = useState(false);
+  const [iconifyError, setIconifyError] = useState<string | null>(null);
+
   const [iconCandidates, setIconCandidates] = useState<SiteIconCandidate[]>([]);
   const [failedCandidateUrls, setFailedCandidateUrls] = useState<Set<string>>(() => new Set());
   const [fetchedMeta, setFetchedMeta] = useState<{ title: string; description: string } | null>(null);
@@ -113,6 +139,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
   const { notify } = useDialog();
 
   const resolvedPreviewIcon = useMemo(() => resolveIconUrl(icon), [icon]);
+  const enablePreviewCors = resolvedPreviewIcon.startsWith('https://') && isCorsSafeIconUrl(resolvedPreviewIcon);
   const rootOriginUrl = useMemo(() => extractRootOriginUrl(url), [url]);
   const duplicateInfo = useMemo(
     () => findDuplicateLinks(url, existingLinks, initialData?.id),
@@ -147,6 +174,11 @@ const LinkModal: React.FC<LinkModalProps> = ({
       setFetchedMeta(null);
       setSuggestedTitle('');
       setMetaNotice(null);
+      setShowIconifyPanel(false);
+      setIconifyQuery('');
+      setIconifyItems([]);
+      setIconifyError(null);
+      setIconifyLoading(false);
     }
   }, [isOpen]);
 
@@ -173,6 +205,9 @@ const LinkModal: React.FC<LinkModalProps> = ({
       if (initialData) {
         setTitle(initialData.title || '');
         setUrl(initialData.url || '');
+        const initialRoutes = initialData.routes ? initialData.routes.map((r) => ({ ...r })) : [];
+        setRoutes(initialRoutes);
+        setShowRoutesEditor(initialRoutes.length > 0);
         setDescription(initialData.description || '');
         setNote(initialData.note || '');
         const fallbackCategory = defaultCategoryId && categories.find(cat => cat.id === defaultCategoryId)
@@ -188,6 +223,8 @@ const LinkModal: React.FC<LinkModalProps> = ({
       } else {
         setTitle('');
         setUrl('');
+        setRoutes([]);
+        setShowRoutesEditor(false);
         setDescription('');
         setNote('');
         const defaultCategory = defaultCategoryId && categories.find(cat => cat.id === defaultCategoryId);
@@ -312,6 +349,102 @@ const LinkModal: React.FC<LinkModalProps> = ({
     }
   };
 
+  // Iconify 搜索（面板打开时防抖拉取）
+  useEffect(() => {
+    if (!isOpen || !showIconifyPanel) return;
+    const q = iconifyQuery.trim();
+    if (!q) {
+      setIconifyItems([]);
+      setIconifyError(null);
+      setIconifyLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setIconifyLoading(true);
+      setIconifyError(null);
+      const res = await searchIconifyIcons(q, {
+        prefix: iconifyFilter === 'selfhst' ? 'selfhst' : undefined,
+        limit: 48,
+        signal: controller.signal
+      });
+      if (controller.signal.aborted) return;
+      setIconifyLoading(false);
+      if (res.ok) {
+        setIconifyItems(res.items);
+      } else {
+        setIconifyItems([]);
+        setIconifyError(res.error || '搜索失败');
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, showIconifyPanel, iconifyQuery, iconifyFilter]);
+
+  const filteredIconifyItems = useMemo(() => {
+    if (iconifyFilter === 'color') {
+      return iconifyItems.filter((item) => item.isMulticolor);
+    }
+    return iconifyItems;
+  }, [iconifyItems, iconifyFilter]);
+
+  const handleToggleIconifyPanel = () => {
+    setShowIconifyPanel((prev) => {
+      const next = !prev;
+      if (next && !iconifyQuery.trim()) {
+        const titleWord = title.trim().split(/[\s\-_|/:]+/)[0] || '';
+        let hostWord = '';
+        const safe = normalizeSafeHttpUrl(url);
+        if (safe) {
+          try {
+            const parts = new URL(safe).hostname.split('.').filter(Boolean);
+            hostWord = parts.length >= 2 && parts[0] === 'www' ? parts[1] : (parts[0] || '');
+          } catch {
+            hostWord = '';
+          }
+        }
+        const seed = /^[a-z0-9-]+$/i.test(titleWord) ? titleWord : (/^[a-z0-9-]+$/i.test(hostWord) && !/^\d+$/.test(hostWord) ? hostWord : '');
+        if (seed) {
+          setIconifyQuery(seed.toLowerCase());
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleSelectIconifyIcon = (item: IconifySearchItem) => {
+    const svgUrl = buildIconifySvgUrl(item.id, item.isMulticolor ? undefined : iconifyColor);
+    if (!svgUrl) return;
+    setIcon(svgUrl);
+    if (url) {
+      cacheCustomIcon(url, svgUrl);
+    }
+  };
+
+  const handleAddRouteRow = (presetName = '') => {
+    if (routes.length >= MAX_LINK_ROUTES) {
+      notify(`每张卡片最多添加 ${MAX_LINK_ROUTES} 条备用线路`, 'warning');
+      return;
+    }
+    setShowRoutesEditor(true);
+    setRoutes((prev) => [
+      ...prev,
+      { id: generateId(), name: presetName, url: '' }
+    ]);
+  };
+
+  const handleUpdateRouteRow = (routeId: string, field: 'name' | 'url', value: string) => {
+    setRoutes((prev) => prev.map((r) => (r.id === routeId ? { ...r, [field]: value } : r)));
+  };
+
+  const handleRemoveRouteRow = (routeId: string) => {
+    setRoutes((prev) => prev.filter((r) => r.id !== routeId));
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -323,10 +456,25 @@ const LinkModal: React.FC<LinkModalProps> = ({
       return;
     }
 
+    for (const r of routes) {
+      const hasName = Boolean(r.name.trim());
+      const hasUrl = Boolean(r.url.trim());
+      if (hasName !== hasUrl) {
+        notify('备用线路的名称和网址需成对填写（或删除空行）', 'warning');
+        return;
+      }
+      if (hasUrl && !normalizeSafeHttpUrl(r.url)) {
+        notify(`线路「${r.name}」的网址仅支持 http:// 或 https://`, 'warning');
+        return;
+      }
+    }
+    const cleanedRoutes = sanitizeLinkRoutes(routes);
+
     onSave({
       id: initialData?.id || '',
       title: title.trim(),
       url: finalUrl,
+      routes: cleanedRoutes,
       icon,
       iconTone: iconTone || undefined,
       description,
@@ -346,6 +494,8 @@ const LinkModal: React.FC<LinkModalProps> = ({
       setShowSuccessMessage(true);
       setTitle('');
       setUrl('');
+      setRoutes([]);
+      setShowRoutesEditor(false);
       setIcon('');
       setDescription('');
       setNote('');
@@ -359,6 +509,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
       setSuggestedTitle('');
       setMetaNotice(null);
       setShowMoreOptions(false);
+      setShowIconifyPanel(false);
     } else {
       onClose();
     }
@@ -669,6 +820,85 @@ const LinkModal: React.FC<LinkModalProps> = ({
                   {metaNotice.text}
                 </div>
               )}
+
+              {/* Multi-route alternate URLs */}
+              {!showRoutesEditor && routes.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => handleAddRouteRow('内网')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-accent hover:bg-accent/5 border border-dashed border-slate-200 dark:border-slate-700 transition-colors"
+                >
+                  <Network size={12} />
+                  <span>+ 添加备用线路（内网 / 公网 / Tailscale）</span>
+                </button>
+              ) : (
+                <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      <Network size={13} className="text-accent" />
+                      <span>附加线路（{routes.length}/{MAX_LINK_ROUTES}）</span>
+                    </div>
+                    <div className="flex items-center gap-1 flex-wrap justify-end">
+                      {DEFAULT_ROUTE_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          disabled={routes.length >= MAX_LINK_ROUTES}
+                          onClick={() => handleAddRouteRow(preset)}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent disabled:opacity-40 transition-colors"
+                        >
+                          +{preset}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        disabled={routes.length >= MAX_LINK_ROUTES}
+                        onClick={() => handleAddRouteRow('')}
+                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-medium bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40 transition-colors"
+                      >
+                        <Plus size={10} />
+                        自定义
+                      </button>
+                    </div>
+                  </div>
+
+                  {routes.length === 0 ? (
+                    <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                      点击上方按钮添加线路，留空保存则只保留主地址
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {routes.map((route) => (
+                        <div key={route.id} className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={route.name}
+                            maxLength={24}
+                            onChange={(e) => handleUpdateRouteRow(route.id, 'name', e.target.value)}
+                            placeholder="线路名"
+                            className="w-24 shrink-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={route.url}
+                            onChange={(e) => handleUpdateRouteRow(route.id, 'url', e.target.value)}
+                            placeholder="http://192.168.1.10:8080"
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs font-mono text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRouteRow(route.id)}
+                            title="移除线路"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* 2. Title Input */}
@@ -712,6 +942,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       key={resolvedPreviewIcon}
                       src={resolvedPreviewIcon}
                       alt="Icon"
+                      crossOrigin={enablePreviewCors ? 'anonymous' : undefined}
                       className={`w-full h-full object-contain ${
                         previewTreatment === 'invert' ? 'dark:invert dark:brightness-110' : ''
                       }`}
@@ -755,6 +986,19 @@ const LinkModal: React.FC<LinkModalProps> = ({
                         title="上传"
                       >
                         <Upload size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleIconifyPanel}
+                        className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                          showIconifyPanel
+                            ? 'bg-accent text-white'
+                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                        }`}
+                        title="从开源图标库（Iconify / selfh.st）搜索内网服务图标"
+                      >
+                        <Shapes size={14} />
+                        <span>图标库</span>
                       </button>
                     </div>
                   </div>
@@ -814,6 +1058,147 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {showIconifyPanel && (
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1 min-w-0">
+                      <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        value={iconifyQuery}
+                        onChange={(e) => setIconifyQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                          }
+                        }}
+                        placeholder="搜索英文名，如 docker / nas / router / plex..."
+                        className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {[
+                        { key: 'all', label: '全部' },
+                        { key: 'selfhst', label: '自托管' },
+                        { key: 'color', label: '彩色' }
+                      ].map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setIconifyFilter(tab.key as 'all' | 'selfhst' | 'color')}
+                          className={`px-2 py-1 rounded-md text-[10px] font-medium transition-colors ${
+                            iconifyFilter === tab.key
+                              ? 'bg-accent text-white'
+                              : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Quick Homelab Tags & Optional Monochrome Color */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {ICONIFY_QUICK_TAGS.map((tag) => (
+                        <button
+                          key={tag.query}
+                          type="button"
+                          onClick={() => setIconifyQuery(tag.query)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] transition-colors ${
+                            iconifyQuery.trim().toLowerCase() === tag.query
+                              ? 'bg-accent/15 text-accent font-semibold'
+                              : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 hover:text-accent'
+                          }`}
+                        >
+                          {tag.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0" title="单色图标配色（彩色品牌图标保持原色）">
+                      <button
+                        type="button"
+                        onClick={() => setIconifyColor('')}
+                        className={`px-1.5 py-0.5 rounded text-[10px] border ${
+                          !iconifyColor
+                            ? 'border-accent text-accent bg-accent/10 font-semibold'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        默认色
+                      </button>
+                      {['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e', '#ffffff'].map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => setIconifyColor(hex)}
+                          className={`w-3.5 h-3.5 rounded-full border ${
+                            iconifyColor === hex ? 'ring-2 ring-accent ring-offset-1' : 'border-slate-300 dark:border-slate-600'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                          aria-label={`选择单色图标颜色 ${hex}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Iconify Results Grid */}
+                  {iconifyLoading ? (
+                    <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>正在检索 Iconify 图标库...</span>
+                    </div>
+                  ) : iconifyError ? (
+                    <div className="py-4 text-center text-xs text-amber-600 dark:text-amber-400">
+                      {iconifyError}
+                    </div>
+                  ) : !iconifyQuery.trim() ? (
+                    <div className="py-4 text-center text-[11px] text-slate-400 dark:text-slate-500">
+                      输入服务关键词或点击上方标签，即可免上传选用开源矢量图标
+                    </div>
+                  ) : filteredIconifyItems.length === 0 ? (
+                    <div className="py-4 text-center text-[11px] text-slate-400 dark:text-slate-500">
+                      未找到匹配的图标，试试换个英文关键词或切回「全部」
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-6 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+                      {filteredIconifyItems.map((item) => {
+                        const targetUrl = buildIconifySvgUrl(item.id, item.isMulticolor ? undefined : iconifyColor);
+                        const isSelected = icon === targetUrl;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleSelectIconifyIcon(item)}
+                            title={`${item.id} (${item.collectionName})`}
+                            className={`p-2 rounded-lg border flex flex-col items-center justify-center gap-1 transition-all ${
+                              isSelected
+                                ? 'border-accent bg-accent/10 ring-1 ring-accent'
+                                : 'border-slate-200/70 dark:border-slate-700/70 bg-white dark:bg-slate-900/60 hover:border-accent/50'
+                            }`}
+                          >
+                            <img
+                              src={targetUrl}
+                              alt={item.name}
+                              loading="lazy"
+                              crossOrigin="anonymous"
+                              className={`w-6 h-6 object-contain ${
+                                !item.isMulticolor && !iconifyColor ? 'dark:invert' : ''
+                              }`}
+                            />
+                            <span className="text-[9px] text-slate-500 dark:text-slate-400 truncate w-full text-center">
+                              {item.name}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 

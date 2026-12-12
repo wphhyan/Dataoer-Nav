@@ -13,13 +13,14 @@ import {
     rectSortingStrategy,
     sortableKeyboardCoordinates
 } from '@dnd-kit/sortable';
-import { LinkItem } from '../../types';
+import { CardStyle, LinkItem } from '../../types';
 import SortableLinkCard from './SortableLinkCard';
 
 interface SortableLinkGridProps {
     links: LinkItem[];
     gridClassName: string;
-    siteCardStyle: 'detailed' | 'simple';
+    gridGapClassName?: string;
+    siteCardStyle: CardStyle;
     isSortingMode: boolean;
     isSortingPinned: boolean;
     onReorder: (activeId: string, overId: string) => void;
@@ -28,6 +29,7 @@ interface SortableLinkGridProps {
 const SortableLinkGrid: React.FC<SortableLinkGridProps> = ({
     links,
     gridClassName,
+    gridGapClassName = 'gap-4',
     siteCardStyle,
     isSortingMode,
     isSortingPinned,
@@ -61,7 +63,7 @@ const SortableLinkGrid: React.FC<SortableLinkGridProps> = ({
                 items={links.map((link) => link.id)}
                 strategy={rectSortingStrategy}
             >
-                <div className={`grid gap-4 ${gridClassName}`}>
+                <div className={`grid ${gridGapClassName} ${gridClassName}`}>
                     {links.map((link) => (
                         <SortableLinkCard
                             key={link.id}

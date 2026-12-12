@@ -1,7 +1,22 @@
+export type CardStyle = 'detailed' | 'simple' | 'compact';
+
+export interface LinkRoute {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export interface NetworkRouteRule {
+  id: string;
+  hostPattern: string;
+  routeName: string;
+}
+
 export interface LinkItem {
   id: string;
   title: string;
   url: string;
+  routes?: LinkRoute[];
   icon?: string;
   iconTone?: string;
   description?: string;
@@ -26,7 +41,7 @@ export interface SiteSettings {
   title: string;
   navTitle: string;
   favicon: string;
-  cardStyle: 'detailed' | 'simple';
+  cardStyle: CardStyle;
   siteMode?: 'personal' | 'webmaster'; // 'webmaster' = public read-only site
   accentColor?: string; // RGB values e.g. "99 102 241"
   grayScale?: 'slate' | 'zinc' | 'neutral'; // Background tone
@@ -37,6 +52,10 @@ export interface SiteSettings {
   backgroundBlur?: number; // Custom background blur in px (0-32)
   backgroundMaskLight?: number; // Custom background overlay opacity in light mode (0-90%)
   backgroundMaskDark?: number; // Custom background overlay opacity in dark mode (0-90%)
+  showGreeting?: boolean;
+  showClock?: boolean;
+  showHitokoto?: boolean;
+  routeRules?: NetworkRouteRule[];
 }
 
 export interface AppState {

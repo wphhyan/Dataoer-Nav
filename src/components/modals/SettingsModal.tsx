@@ -16,6 +16,7 @@ interface SettingsModalProps {
   links: LinkItem[];
   onUpdateLinks: (links: LinkItem[]) => void;
   onOpenImport: () => void;
+  onOpenExport: () => void;
   onCreateBackup: () => Promise<boolean>;
   onRestoreBackup: (backupKey: string) => Promise<boolean>;
   onDeleteBackup: (backupKey: string) => Promise<boolean>;
@@ -44,6 +45,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   links,
   onUpdateLinks,
   onOpenImport,
+  onOpenExport,
   onCreateBackup,
   onRestoreBackup,
   onDeleteBackup,
@@ -180,6 +182,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           {activeTab === 'data' && (
             <DataTab
               onOpenImport={onOpenImport}
+              onOpenExport={onOpenExport}
               onClose={onClose}
               onCreateBackup={onCreateBackup}
               onRestoreBackup={onRestoreBackup}

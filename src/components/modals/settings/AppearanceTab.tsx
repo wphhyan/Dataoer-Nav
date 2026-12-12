@@ -1,6 +1,6 @@
 import React from 'react';
-import { RotateCcw } from 'lucide-react';
-import { SiteSettings } from '../../../types';
+import { RotateCcw, LayoutGrid, List, Grid3X3 } from 'lucide-react';
+import { CardStyle, SiteSettings } from '../../../types';
 import { isSafeBookmarkIconUrl } from '../../../utils/urlSafety';
 
 interface AppearanceTabProps {
@@ -43,6 +43,9 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
     const backgroundBlur = settings.backgroundBlur ?? 0;
     const backgroundMaskLight = settings.backgroundMaskLight ?? 15;
     const backgroundMaskDark = settings.backgroundMaskDark ?? 55;
+    const showGreeting = settings.showGreeting ?? true;
+    const showClock = settings.showClock ?? true;
+    const showHitokoto = settings.showHitokoto ?? true;
     const rawBg = settings.backgroundImage?.trim() || '';
     const safePreviewBg = rawBg && isSafeBookmarkIconUrl(rawBg) ? rawBg.replace(/["\\\r\n]/g, '') : '';
 
@@ -52,8 +55,97 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
         onChange('backgroundMaskDark', 55);
     };
 
+    const cardViewOptions: Array<{
+        value: CardStyle;
+        title: string;
+        desc: string;
+        icon: React.ComponentType<{ size?: number; className?: string }>;
+    }> = [
+        { value: 'detailed', title: '详情大图标', desc: '默认：大图标+标题+简介', icon: LayoutGrid },
+        { value: 'simple', title: '简约条状', desc: '中图标单行横向排版', icon: List },
+        { value: 'compact', title: '小图标宫格', desc: '高密度 8–10 列小图标', icon: Grid3X3 }
+    ];
+
+    const widgetToggles: Array<{
+        key: 'showGreeting' | 'showClock' | 'showHitokoto';
+        title: string;
+        desc: string;
+        checked: boolean;
+    }> = [
+        { key: 'showGreeting', title: '首页问候语', desc: '置顶页顶部时段问候与站点欢迎语', checked: showGreeting },
+        { key: 'showClock', title: '时钟与日期', desc: '首页右上角实时数字时钟与星期', checked: showClock },
+        { key: 'showHitokoto', title: '底部一言', desc: '关闭后不再显示也不再请求外部一言接口', checked: showHitokoto }
+    ];
+
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {/* Card View Style Option */}
+            <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">卡片视图样式 (Card View)</label>
+                <div className="grid grid-cols-3 gap-3">
+                    {cardViewOptions.map((option) => {
+                        const isActive = settings.cardStyle === option.value;
+                        const IconComp = option.icon;
+                        return (
+                            <button
+                                key={option.value}
+                                type="button"
+                                onClick={() => onChange('cardStyle', option.value)}
+                                className={`p-3 rounded-xl border text-left transition-all ${
+                                    isActive
+                                        ? 'bg-accent/10 border-accent ring-2 ring-accent/20 text-accent'
+                                        : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                }`}
+                            >
+                                <div className="flex items-center gap-2 mb-1.5">
+                                    <IconComp size={16} className={isActive ? 'text-accent' : 'text-slate-500 dark:text-slate-400'} />
+                                    <span className="text-xs font-bold">{option.title}</span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                    {option.desc}
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-800" />
+
+            {/* Homepage Widgets Toggle */}
+            <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">首页组件显示</label>
+                <div className="space-y-2.5">
+                    {widgetToggles.map((item) => (
+                        <div
+                            key={item.key}
+                            className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700"
+                        >
+                            <div>
+                                <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{item.title}</div>
+                                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{item.desc}</div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => onChange(item.key, !item.checked)}
+                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                                    item.checked ? 'bg-accent' : 'bg-slate-300 dark:bg-slate-600'
+                                }`}
+                                aria-pressed={item.checked}
+                                aria-label={item.title}
+                            >
+                                <span
+                                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                                        item.checked ? 'translate-x-5' : 'translate-x-1'
+                                    }`}
+                                />
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-800" />
             {/* Theme Color */}
             <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">主题色调 (Theme Color)</label>

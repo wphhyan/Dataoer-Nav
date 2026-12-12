@@ -1,5 +1,5 @@
 import React from 'react';
-import { resolveIconUrl } from '../../utils/iconUrl';
+import { isCorsSafeIconUrl, resolveIconUrl } from '../../utils/iconUrl';
 import { useInViewOnce } from '../../hooks/useInViewOnce';
 import { DarkIconTreatment, detectImageDarkTreatment } from '../../utils/darkIconDetect';
 
@@ -34,6 +34,7 @@ const LazyIcon: React.FC<LazyIconProps> = ({
     const [treatment, setTreatment] = React.useState<DarkIconTreatment>('normal');
 
     const url = React.useMemo(() => resolveIconUrl(src), [src]);
+    const enableAnonymousCors = url.startsWith('https://') && isCorsSafeIconUrl(url);
     const [prevUrl, setPrevUrl] = React.useState(url);
     if (url !== prevUrl) {
         setPrevUrl(url);
@@ -63,6 +64,7 @@ const LazyIcon: React.FC<LazyIconProps> = ({
                     loading="lazy"
                     decoding="async"
                     draggable={false}
+                    crossOrigin={enableAnonymousCors ? 'anonymous' : undefined}
                     className={`${sizeClassName} object-contain ${
                         treatment === 'invert' ? 'dark:invert dark:brightness-110' : ''
                     }`}

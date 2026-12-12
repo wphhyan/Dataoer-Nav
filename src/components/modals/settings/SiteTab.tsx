@@ -1,7 +1,9 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Globe, Upload, RefreshCw } from 'lucide-react';
-import { SiteSettings } from '../../../types';
+import { Globe, Upload, RefreshCw, Network, Plus, Trash2 } from 'lucide-react';
+import { NetworkRouteRule, SiteSettings } from '../../../types';
 import { DEFAULT_NAV_TITLE } from '../../../utils/constants';
+import { generateId } from '../../../utils/id';
+import { DEFAULT_ROUTE_PRESETS, MAX_ROUTE_RULES } from '../../../utils/linkRoutes';
 import { compressIconFile, formatByteSize } from '../../../utils/imageCompress';
 import { useDialog } from '../../ui/DialogProvider';
 
@@ -53,7 +55,36 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [generatedIcons, setGeneratedIcons] = useState<string[]>([]);
     const closeOnBackdrop = !!settings.closeOnBackdrop;
+    const routeRules: NetworkRouteRule[] = settings.routeRules || [];
+    const currentHostname = typeof window !== 'undefined' && window.location?.hostname
+        ? window.location.hostname
+        : 'localhost';
     const { notify } = useDialog();
+
+    const handleAddRouteRule = (hostPattern = '', routeName = '') => {
+        if (routeRules.length >= MAX_ROUTE_RULES) {
+            notify(`最多添加 ${MAX_ROUTE_RULES} 条切线规则`, 'warning');
+            return;
+        }
+        onChange('routeRules', [
+            ...routeRules,
+            { id: generateId(), hostPattern, routeName }
+        ]);
+    };
+
+    const handleUpdateRouteRule = (ruleId: string, field: 'hostPattern' | 'routeName', value: string) => {
+        onChange(
+            'routeRules',
+            routeRules.map((rule) => (rule.id === ruleId ? { ...rule, [field]: value } : rule))
+        );
+    };
+
+    const handleRemoveRouteRule = (ruleId: string) => {
+        onChange(
+            'routeRules',
+            routeRules.filter((rule) => rule.id !== ruleId)
+        );
+    };
 
     const updateGeneratedIcons = (text: string) => {
         const newIcons: string[] = [];
@@ -219,6 +250,105 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                         />
                     </button>
                 </div>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-800" />
+
+            {/* Multi-route auto switch rules */}
+            <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                    <div>
+                        <label className="text-sm font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                            <Network size={15} className="text-accent" />
+                            多线路自动切换规则
+                        </label>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                            当顶栏切线设为「自动」时，按当前访问域名（<code className="font-mono text-slate-600 dark:text-slate-300">{currentHostname}</code>）自动匹配对应线路
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => handleAddRouteRule('', '内网')}
+                        disabled={routeRules.length >= MAX_ROUTE_RULES}
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40 transition-colors"
+                    >
+                        <Plus size={13} />
+                        添加规则
+                    </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500">常用模板：</span>
+                    <button
+                        type="button"
+                        onClick={() => handleAddRouteRule('lan', '内网')}
+                        className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent transition-colors"
+                    >
+                        内网 IP / .local → 内网
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => handleAddRouteRule('*.ts.net', 'Tailscale')}
+                        className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent transition-colors"
+                    >
+                        *.ts.net → Tailscale
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => handleAddRouteRule(currentHostname, '内网')}
+                        className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent transition-colors"
+                    >
+                        当前域名 → 内网
+                    </button>
+                </div>
+
+                {routeRules.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
+                        暂无规则（从上往下优先匹配第一条）。也可不配规则，直接通过顶栏切线按钮手动切换。
+                    </div>
+                ) : (
+                    <div className="space-y-2">
+                        {routeRules.map((rule) => (
+                            <div
+                                key={rule.id}
+                                className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700"
+                            >
+                                <input
+                                    type="text"
+                                    value={rule.hostPattern}
+                                    maxLength={120}
+                                    onChange={(e) => handleUpdateRouteRule(rule.id, 'hostPattern', e.target.value)}
+                                    placeholder="如 lan / 192.168.* / *.ts.net"
+                                    className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs font-mono text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
+                                />
+                                <span className="text-xs text-slate-400 shrink-0">→</span>
+                                <input
+                                    type="text"
+                                    list="ynav-route-presets"
+                                    value={rule.routeName}
+                                    maxLength={24}
+                                    onChange={(e) => handleUpdateRouteRule(rule.id, 'routeName', e.target.value)}
+                                    placeholder="线路名"
+                                    className="w-28 shrink-0 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => handleRemoveRouteRule(rule.id)}
+                                    title="删除规则"
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
+                            </div>
+                        ))}
+                        <datalist id="ynav-route-presets">
+                            {DEFAULT_ROUTE_PRESETS.map((preset) => (
+                                <option key={preset} value={preset} />
+                            ))}
+                            <option value="默认" />
+                        </datalist>
+                    </div>
+                )}
             </div>
         </div>
     );

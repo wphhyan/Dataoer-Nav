@@ -6,6 +6,7 @@ export function useModals() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isCatManagerOpen, setIsCatManagerOpen] = useState(false);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+    const [isExportModalOpen, setIsExportModalOpen] = useState(false);
     const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
     const [isSearchConfigModalOpen, setIsSearchConfigModalOpen] = useState(false);
 
@@ -56,6 +57,12 @@ export function useModals() {
         setIsImportModalOpen,
         openImportModal: () => setIsImportModalOpen(true),
         closeImportModal: () => setIsImportModalOpen(false),
+
+        // Export Modal
+        isExportModalOpen,
+        setIsExportModalOpen,
+        openExportModal: () => setIsExportModalOpen(true),
+        closeExportModal: () => setIsExportModalOpen(false),
 
         // Settings Modal
         isSettingsModalOpen,

@@ -1,10 +1,11 @@
-import React, { useMemo, useEffect, lazy, Suspense, useCallback } from 'react';
+import React, { useMemo, useEffect, useState, lazy, Suspense, useCallback } from 'react';
 import { LinkItem, Category } from './types';
 
 // Lazy load modal components for better code splitting
 const LinkModal = lazy(() => import('./components/modals/LinkModal'));
 const CategoryManagerModal = lazy(() => import('./components/modals/CategoryManagerModal'));
 const ImportModal = lazy(() => import('./components/modals/ImportModal'));
+const ExportModal = lazy(() => import('./components/modals/ExportModal'));
 const SettingsModal = lazy(() => import('./components/modals/SettingsModal'));
 const SearchConfigModal = lazy(() => import('./components/modals/SearchConfigModal'));
 const SyncConflictModal = lazy(() => import('./components/modals/SyncConflictModal'));
@@ -42,10 +43,13 @@ import {
 } from './hooks';
 
 import {
+  ACTIVE_ROUTE_MODE_KEY,
   GITHUB_REPO_URL,
   PRIVATE_CATEGORY_ID
 } from './utils/constants';
 import { getCategoryScopeIds, getChildCategories, groupLinksBySubcategory, isTopLevelCategory } from './utils/categoryTree';
+import { collectAvailableRouteNames, resolveEffectiveRouteName } from './utils/linkRoutes';
+import { safeGetStorage, safeSetStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 
 const NOOP = () => {};
@@ -119,6 +123,8 @@ function App() {
     setIsCatManagerOpen,
     isImportModalOpen,
     setIsImportModalOpen,
+    isExportModalOpen,
+    setIsExportModalOpen,
     isSettingsModalOpen,
     setIsSettingsModalOpen,
     isSearchConfigModalOpen,
@@ -205,6 +211,29 @@ function App() {
     }
   }, [canRevealHidden, selectedCategory, hiddenCategoryIds, setSelectedCategory]);
 
+  // === Multi-Route Network Switching ===
+  const [activeRouteMode, setActiveRouteMode] = useState<string>(() => (
+    safeGetStorage(ACTIVE_ROUTE_MODE_KEY) || 'auto'
+  ));
+  const handleRouteModeChange = useCallback((mode: string) => {
+    const next = (mode || '').trim() || 'auto';
+    setActiveRouteMode(next);
+    safeSetStorage(ACTIVE_ROUTE_MODE_KEY, next);
+  }, []);
+
+  const currentHostname = typeof window !== 'undefined' && window.location?.hostname
+    ? window.location.hostname
+    : '';
+  const routeRules = siteSettings.routeRules || [];
+  const availableRoutes = useMemo(
+    () => collectAvailableRouteNames([...visibleLinks, ...(isPrivateUnlocked ? privateLinks : [])], routeRules),
+    [visibleLinks, isPrivateUnlocked, privateLinks, routeRules]
+  );
+  const resolvedRoute = useMemo(
+    () => resolveEffectiveRouteName(activeRouteMode, currentHostname, routeRules),
+    [activeRouteMode, currentHostname, routeRules]
+  );
+
   const pinnedLinks = useMemo(() => {
     const filteredPinnedLinks = visibleLinks.filter(l => l.pinned);
     return filteredPinnedLinks.slice().sort((a, b) => {
@@ -226,7 +255,8 @@ function App() {
         l.title.toLowerCase().includes(q) ||
         l.url.toLowerCase().includes(q) ||
         (l.description && l.description.toLowerCase().includes(q)) ||
-        (l.note && l.note.toLowerCase().includes(q))
+        (l.note && l.note.toLowerCase().includes(q)) ||
+        (l.routes && l.routes.some(r => r.name.toLowerCase().includes(q) || r.url.toLowerCase().includes(q)))
       );
     }
 
@@ -310,6 +340,8 @@ function App() {
     handleContextMenu,
     closeContextMenu,
     copyLinkToClipboard,
+    openRouteFromContextMenu,
+    copyRouteUrlFromContextMenu,
     editLinkFromContextMenu,
     deleteLinkFromContextMenu,
     togglePinFromContextMenu,
@@ -324,7 +356,8 @@ function App() {
       if (!ensureEditable('编辑')) return;
       openEditLinkModal(link);
     },
-    isBatchEditMode
+    isBatchEditMode,
+    activeRouteName: resolvedRoute.routeName
   });
 
   const {
@@ -445,6 +478,7 @@ function App() {
       void import('./components/modals/LinkModal');
       void import('./components/modals/CategoryManagerModal');
       void import('./components/modals/ImportModal');
+      void import('./components/modals/ExportModal');
       void import('./components/modals/SettingsModal');
       void import('./components/modals/SearchConfigModal');
       void import('./components/modals/SyncConflictModal');
@@ -658,6 +692,17 @@ function App() {
           />
         )}
 
+        {isExportModalOpen && (
+          <ExportModal
+            isOpen={isExportModalOpen}
+            onClose={() => setIsExportModalOpen(false)}
+            links={visibleLinks}
+            categories={visibleCategories}
+            canRevealHidden={canRevealHidden}
+            closeOnBackdrop={closeOnBackdrop}
+          />
+        )}
+
         {isSettingsModalOpen && (
           <SettingsModal
             isOpen={isSettingsModalOpen}
@@ -674,6 +719,7 @@ function App() {
               if (!ensureEditable('导入')) return;
               setIsImportModalOpen(true);
             }}
+            onOpenExport={() => setIsExportModalOpen(true)}
             onCreateBackup={handleCreateBackup}
             onRestoreBackup={handleRestoreBackup}
             onDeleteBackup={handleDeleteBackup}
@@ -847,6 +893,11 @@ function App() {
             searchQuery={searchQuery}
             externalSearchSources={externalSearchSources}
             selectedSearchSource={selectedSearchSource}
+            activeRouteMode={activeRouteMode}
+            effectiveRouteName={resolvedRoute.routeName}
+            matchedRulePattern={resolvedRoute.matchedRule?.hostPattern}
+            availableRoutes={availableRoutes}
+            routeRulesCount={routeRules.length}
             canSortPinned={canSortPinned}
             canSortCategory={canSortCategory}
             isSortingPinned={isSortingPinned}
@@ -855,6 +906,7 @@ function App() {
             onOpenSidebar={openSidebar}
             onSetTheme={setThemeAndApply}
             onViewModeChange={handleViewModeChange}
+            onRouteModeChange={handleRouteModeChange}
             onSearchModeChange={handleSearchModeChange}
             onOpenSearchConfig={() => setIsSearchConfigModalOpen(true)}
             onSearchQueryChange={setSearchQuery}
@@ -888,6 +940,10 @@ function App() {
             categories={visibleCategories}
             siteTitle={siteSettings.title}
             siteCardStyle={siteSettings.cardStyle}
+            activeRouteName={resolvedRoute.routeName}
+            showGreeting={siteSettings.showGreeting ?? true}
+            showClock={siteSettings.showClock ?? true}
+            showHitokoto={siteSettings.showHitokoto ?? true}
             isSortingPinned={isSortingPinned}
             isSortingMode={isSortingMode}
             isBatchEditMode={effectiveIsBatchEditMode}
@@ -950,10 +1006,14 @@ function App() {
         isOpen={contextMenu.isOpen}
         position={contextMenu.position}
         categories={visibleCategories}
+        link={contextMenu.link}
+        activeRouteName={resolvedRoute.routeName}
         readOnly={isReadOnly}
         linkHidden={!!contextMenu.link?.hidden}
         onClose={closeContextMenu}
         onCopyLink={copyLinkToClipboard}
+        onOpenRoute={openRouteFromContextMenu}
+        onCopyRouteUrl={copyRouteUrlFromContextMenu}
         onEditLink={editLinkFromContextMenu}
         onDuplicateLink={duplicateLinkFromContextMenu}
         onMoveLink={moveLinkFromContextMenu}

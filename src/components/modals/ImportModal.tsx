@@ -4,6 +4,8 @@ import { Category, LinkItem, SearchConfig, AIConfig } from '../../types';
 import { parseBookmarks } from '../../services/bookmarkParser';
 import { useDialog } from '../ui/DialogProvider';
 import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
+import { planCategoryImport } from '../../utils/exportData';
+import { sanitizeLinkRoutes } from '../../utils/linkRoutes';
 import { normalizeUrlForCompare } from '../../utils/linkHelpers';
 
 interface ImportModalProps {
@@ -172,9 +174,11 @@ const ImportModal: React.FC<ImportModalProps> = ({
         const sanitizedLinks = (data.links as ParsedImportLink[]).reduce<ParsedImportLink[]>((acc, item) => {
             const safeUrl = normalizeSafeHttpUrl(item?.url);
             if (!safeUrl) return acc;
+            const routes = sanitizeLinkRoutes(item?.routes);
             acc.push({
                 ...item,
-                url: safeUrl
+                url: safeUrl,
+                ...(routes ? { routes } : { routes: undefined })
             });
             return acc;
         }, []);
@@ -265,46 +269,9 @@ const ImportModal: React.FC<ImportModalProps> = ({
             // In merge mode, we do NOT add new categories from the file
             finalCategories = [];
         } else {
-            // Keep structure mode
-            // We need to merge categories carefully.
-            // Since parseBookmarks generates IDs for categories, if a category name already exists in `categories`, 
-            // we should remap the links to the existing category ID instead of creating a new duplicate-named category.
-
-            const nameToIdMap = new Map<string, string>();
-            categories.forEach(c => nameToIdMap.set(c.name, c.id));
-
-            // Valid new categories to add
-            const categoriesToAdd: Category[] = [];
-
-            filteredCategories.forEach(pc => {
-                if (nameToIdMap.has(pc.name)) {
-                    // Category exists, we don't add it.
-                    // But we need to know its ID to remap links.
-                } else {
-                    categoriesToAdd.push(pc);
-                    nameToIdMap.set(pc.name, pc.id); // Add new one to map
-                }
-            });
-
-            const fallbackCategoryId = categories.find(c => c.id === 'common')?.id
-                || categories[0]?.id
-                || categoriesToAdd[0]?.id;
-
-            // Remap links
-            finalLinks = finalLinks.map(link => {
-                // Find the name of the category this link was assigned to in the parser
-                const originalCat = filteredCategories.find(c => c.id === link.categoryId)
-                    || categories.find(c => c.id === link.categoryId); // Fallback
-
-                if (originalCat && nameToIdMap.has(originalCat.name)) {
-                    return { ...link, categoryId: nameToIdMap.get(originalCat.name)! };
-                }
-                // If for some reason we can't find the map, put it in a fallback category
-                return fallbackCategoryId
-                    ? { ...link, categoryId: fallbackCategoryId }
-                    : link;
-            });
-
+            // 保持原目录结构：支持保留二级父子分类并在同名同父级下智能合并去重
+            const { categoriesToAdd, remappedLinks } = planCategoryImport(categories, filteredCategories, finalLinks);
+            finalLinks = remappedLinks;
             finalCategories = categoriesToAdd;
         }
 

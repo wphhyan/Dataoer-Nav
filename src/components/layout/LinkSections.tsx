@@ -1,9 +1,15 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Pin, Trash2, CheckSquare, Upload, Search, X, RefreshCw } from 'lucide-react';
-import { Category, LinkItem } from '../../types';
-import { PRIVATE_CATEGORY_ID } from '../../utils/constants';
+import { Pin, Trash2, CheckSquare, Upload, Search, X, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
+import { CardStyle, Category, LinkItem } from '../../types';
+import { PRIVATE_CATEGORY_ID, SUBCATEGORY_COLLAPSED_GROUPS_KEY } from '../../utils/constants';
 import { flattenCategoryTree, groupLinksBySubcategory } from '../../utils/categoryTree';
+import {
+  areAllSubgroupsCollapsed,
+  buildSubgroupCollapseKey,
+  setAllSubgroupsCollapsed,
+  toggleSubgroupCollapsed
+} from '../../utils/subgroupCollapse';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
@@ -31,7 +37,11 @@ interface LinkSectionsProps {
   searchQuery: string;
   categories: Category[];
   siteTitle: string;
-  siteCardStyle: 'detailed' | 'simple';
+  siteCardStyle: CardStyle;
+  activeRouteName?: string | null;
+  showGreeting?: boolean;
+  showClock?: boolean;
+  showHitokoto?: boolean;
   isSortingPinned: boolean;
   isSortingMode: string | null;
   isBatchEditMode: boolean;
@@ -92,6 +102,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   categories,
   siteTitle,
   siteCardStyle,
+  activeRouteName = null,
+  showGreeting = true,
+  showClock = true,
+  showHitokoto = true,
   isSortingPinned,
   isSortingMode,
   isBatchEditMode,
@@ -117,7 +131,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const isPrivateCategory = selectedCategory === PRIVATE_CATEGORY_ID;
   const showPinnedSection = pinnedLinks.length > 0 && !searchQuery && (selectedCategory === 'all');
   const showMainSection = (selectedCategory !== 'all' || searchQuery);
-  const gridClassName = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5';
+  const isCompactView = siteCardStyle === 'compact';
+  const gridClassName = isCompactView
+    ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-10'
+    : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5';
+  const gridGapClassName = isCompactView ? 'gap-2.5 sm:gap-3' : 'gap-4';
   const { notify } = useDialog();
   const [hitokoto, setHitokoto] = React.useState<HitokotoPayload | null>(null);
   const [isHitokotoLoading, setIsHitokotoLoading] = React.useState(false);
@@ -129,6 +147,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const [privatePassword, setPrivatePassword] = React.useState('');
   const [privateUnlockError, setPrivateUnlockError] = React.useState<string | null>(null);
   const [isPrivateUnlocking, setIsPrivateUnlocking] = React.useState(false);
+  const [collapsedSubgroups, setCollapsedSubgroups] = React.useState<Set<string>>(() => {
+    const parsed = safeGetJsonStorage<string[]>(SUBCATEGORY_COLLAPSED_GROUPS_KEY, []);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  });
 
   React.useEffect(() => {
     if (!isPrivateCategory) {
@@ -154,6 +176,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       key={link.id}
       link={link}
       siteCardStyle={siteCardStyle}
+      activeRouteName={activeRouteName}
       isBatchEditMode={isBatchEditMode}
       isSelected={selectedLinks.has(link.id)}
       readOnly={readOnly}
@@ -162,6 +185,33 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       onEdit={onLinkEdit}
     />
   );
+
+  const handleToggleSubgroup = (groupId: string) => {
+    const key = buildSubgroupCollapseKey(selectedCategory, groupId);
+    setCollapsedSubgroups((prev) => {
+      const next = toggleSubgroupCollapsed(prev, key);
+      safeSetJsonStorage(SUBCATEGORY_COLLAPSED_GROUPS_KEY, Array.from(next));
+      return next;
+    });
+  };
+
+  const subgroupIds = React.useMemo(
+    () => (categoryGroups ? categoryGroups.map((g) => g.id) : []),
+    [categoryGroups]
+  );
+  const allSubgroupsCollapsed = React.useMemo(
+    () => areAllSubgroupsCollapsed(selectedCategory, subgroupIds, collapsedSubgroups),
+    [selectedCategory, subgroupIds, collapsedSubgroups]
+  );
+
+  const handleToggleAllSubgroups = () => {
+    if (subgroupIds.length === 0) return;
+    setCollapsedSubgroups((prev) => {
+      const next = setAllSubgroupsCollapsed(selectedCategory, subgroupIds, prev, !allSubgroupsCollapsed);
+      safeSetJsonStorage(SUBCATEGORY_COLLAPSED_GROUPS_KEY, Array.from(next));
+      return next;
+    });
+  };
 
   const handlePrivateUnlock = React.useCallback(async () => {
     setIsPrivateUnlocking(true);
@@ -229,6 +279,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   }, [notify]);
 
   React.useEffect(() => {
+    if (!showHitokoto) return;
     const cache = readHitokotoCache();
     const todayKey = getTodayKey();
     if (cache?.data) {
@@ -237,7 +288,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     if (!cache || cache.date !== todayKey) {
       fetchHitokoto(false);
     }
-  }, [fetchHitokoto]);
+  }, [fetchHitokoto, showHitokoto]);
 
   const hitokotoAuthor = React.useMemo(() => {
     if (!hitokoto) return '';
@@ -337,20 +388,24 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
 
         {/* Dashboard Header / Greeting */}
-        {!searchQuery && selectedCategory === 'all' && (
+        {!searchQuery && selectedCategory === 'all' && (showGreeting || showClock) && (
           <div className="pt-8 pb-4 flex items-end justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100 mb-1">
-                {getGreeting()}，<span className="text-accent">{siteTitle}</span>
-              </h1>
-              <p className="text-slate-500 dark:text-slate-400 text-sm">
-                准备开始高效的一天了吗？
-              </p>
-            </div>
+            {showGreeting ? (
+              <div>
+                <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100 mb-1">
+                  {getGreeting()}，<span className="text-accent">{siteTitle}</span>
+                </h1>
+                <p className="text-slate-500 dark:text-slate-400 text-sm">
+                  准备开始高效的一天了吗？
+                </p>
+              </div>
+            ) : <div />}
             {/* Clock Widget */}
-            <div className="hidden sm:block text-right">
-              <ClockWidget />
-            </div>
+            {showClock && (
+              <div className="hidden sm:block text-right">
+                <ClockWidget />
+              </div>
+            )}
           </div>
         )}
 
@@ -376,10 +431,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
             </div>
 
             {isSortingPinned ? (
-              <React.Suspense fallback={<div className={`grid gap-4 ${gridClassName}`}>{pinnedLinks.map(renderLinkCard)}</div>}>
+              <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{pinnedLinks.map(renderLinkCard)}</div>}>
                 <SortableLinkGrid
                   links={pinnedLinks}
                   gridClassName={gridClassName}
+                  gridGapClassName={gridGapClassName}
                   siteCardStyle={siteCardStyle}
                   isSortingMode={false}
                   isSortingPinned={isSortingPinned}
@@ -387,7 +443,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 />
               </React.Suspense>
             ) : (
-              <div className={`grid gap-4 ${gridClassName}`}>
+              <div className={`grid ${gridGapClassName} ${gridClassName}`}>
                 {pinnedLinks.map(renderLinkCard)}
               </div>
             )}
@@ -418,78 +474,92 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 )}
               </div>
 
-              {/* Batch Edit Controls */}
-              {selectedCategory !== 'all' && !isSortingMode && !isPrivateCategory && !readOnly && (
-                <div className="flex items-center gap-2">
-                  {!isBatchEditMode ? (
-                    <button
-                      onClick={onToggleBatchEditMode}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-all focus:outline-none focus:ring-2 focus:ring-offset-1 border border-slate-200/60 dark:border-slate-700/60 text-slate-600 dark:text-slate-400 hover:text-accent hover:border-accent/50 focus:ring-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
-                      title="批量编辑"
-                    >
-                      批量编辑
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-white/70 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 shadow-sm backdrop-blur-sm">
-                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        批量编辑
-                      </span>
-                      <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                        已选 {selectedLinksCount}
-                      </span>
-                      <span className="hidden md:inline text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap ml-1">
-                        Shift+点连选 · Esc 退出
-                      </span>
-                      <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-1"></div>
-                      <button
-                        onClick={onBatchPin}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:bg-accent/10 transition-colors"
-                        title="批量置顶"
-                      >
-                        <Pin size={13} />
-                        <span>置顶</span>
-                      </button>
-                      <button
-                        onClick={onBatchDelete}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                        title="批量删除"
-                      >
-                        <Trash2 size={13} />
-                        <span>删除</span>
-                      </button>
-                      <button
-                        onClick={onSelectAll}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
-                        title="全选/取消全选"
-                      >
-                        <CheckSquare size={13} />
-                        <span>{selectedLinksCount === displayedLinks.length ? '取消全选' : '全选'}</span>
-                      </button>
-                      <div
-                        className="relative"
-                        onMouseEnter={openMoveMenu}
-                        onMouseLeave={scheduleCloseMoveMenu}
-                      >
-                        <button
-                          ref={moveMenuButtonRef}
-                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
-                          title="批量移动"
-                        >
-                          <Upload size={13} />
-                          <span>移动</span>
-                        </button>
-                      </div>
+              {/* Subgroup Collapse All & Batch Edit Controls */}
+              <div className="flex items-center gap-2">
+                {categoryGroups && categoryGroups.length >= 2 && !isSortingMode && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAllSubgroups}
+                    className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-full transition-all border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
+                    title={allSubgroupsCollapsed ? '展开所有子分组' : '折叠所有子分组'}
+                  >
+                    {allSubgroupsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                    <span>{allSubgroupsCollapsed ? '全部展开' : '全部折叠'}</span>
+                  </button>
+                )}
+
+                {selectedCategory !== 'all' && !isSortingMode && !isPrivateCategory && !readOnly && (
+                  <div className="flex items-center gap-2">
+                    {!isBatchEditMode ? (
                       <button
                         onClick={onToggleBatchEditMode}
-                        className="p-1.5 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                        title="退出批量编辑"
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-all focus:outline-none focus:ring-2 focus:ring-offset-1 border border-slate-200/60 dark:border-slate-700/60 text-slate-600 dark:text-slate-400 hover:text-accent hover:border-accent/50 focus:ring-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
+                        title="批量编辑"
                       >
-                        <X size={14} />
+                        批量编辑
                       </button>
-                    </div>
-                  )}
-                </div>
-              )}
+                    ) : (
+                      <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-white/70 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 shadow-sm backdrop-blur-sm">
+                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          批量编辑
+                        </span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                          已选 {selectedLinksCount}
+                        </span>
+                        <span className="hidden md:inline text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap ml-1">
+                          Shift+点连选 · Esc 退出
+                        </span>
+                        <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+                        <button
+                          onClick={onBatchPin}
+                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:bg-accent/10 transition-colors"
+                          title="批量置顶"
+                        >
+                          <Pin size={13} />
+                          <span>置顶</span>
+                        </button>
+                        <button
+                          onClick={onBatchDelete}
+                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                          title="批量删除"
+                        >
+                          <Trash2 size={13} />
+                          <span>删除</span>
+                        </button>
+                        <button
+                          onClick={onSelectAll}
+                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
+                          title="全选/取消全选"
+                        >
+                          <CheckSquare size={13} />
+                          <span>{selectedLinksCount === displayedLinks.length ? '取消全选' : '全选'}</span>
+                        </button>
+                        <div
+                          className="relative"
+                          onMouseEnter={openMoveMenu}
+                          onMouseLeave={scheduleCloseMoveMenu}
+                        >
+                          <button
+                            ref={moveMenuButtonRef}
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
+                            title="批量移动"
+                          >
+                            <Upload size={13} />
+                            <span>移动</span>
+                          </button>
+                        </div>
+                        <button
+                          onClick={onToggleBatchEditMode}
+                          className="p-1.5 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                          title="退出批量编辑"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             {isPrivateCategory && !isPrivateUnlocked ? (
@@ -540,10 +610,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 </div>
               ) : (
                 isSortingMode === selectedCategory ? (
-                  <React.Suspense fallback={<div className={`grid gap-4 ${gridClassName}`}>{displayedLinks.map(renderLinkCard)}</div>}>
+                  <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{displayedLinks.map(renderLinkCard)}</div>}>
                     <SortableLinkGrid
                       links={displayedLinks}
                       gridClassName={gridClassName}
+                      gridGapClassName={gridGapClassName}
                       siteCardStyle={siteCardStyle}
                       isSortingMode={true}
                       isSortingPinned={false}
@@ -551,29 +622,50 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     />
                   </React.Suspense>
                 ) : categoryGroups ? (
-                  <div className="space-y-8">
-                    {categoryGroups.map((group) => (
-                      <div key={group.id}>
-                        {/* 分块标题：图标 + 名称 + 数量 */}
-                        <div className="flex items-center gap-2 mb-3 pb-2 border-b border-slate-200/50 dark:border-white/5">
-                          <div className="p-1.5 rounded-md bg-accent/10">
-                            <Icon name={group.icon} size={14} className="text-accent" />
-                          </div>
-                          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                            {group.name}
-                          </h3>
-                          <span className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full">
-                            {group.links.length}
-                          </span>
+                  <div className="space-y-6">
+                    {categoryGroups.map((group) => {
+                      const subgroupKey = buildSubgroupCollapseKey(selectedCategory, group.id);
+                      const isGroupCollapsed = collapsedSubgroups.has(subgroupKey);
+                      return (
+                        <div key={group.id}>
+                          {/* 分块标题（支持点击折叠并持久化） */}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSubgroup(group.id)}
+                            aria-expanded={!isGroupCollapsed}
+                            className={`w-full flex items-center justify-between gap-2 pb-2 border-b border-slate-200/50 dark:border-white/5 text-left group/subgroup transition-colors ${isGroupCollapsed ? 'mb-1' : 'mb-3'}`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span className="p-1.5 rounded-md bg-accent/10 shrink-0">
+                                <Icon name={group.icon} size={14} className="text-accent" />
+                              </span>
+                              <span className="text-sm font-semibold text-slate-700 dark:text-slate-200 group-hover/subgroup:text-accent transition-colors truncate">
+                                {group.name}
+                              </span>
+                              <span className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full shrink-0">
+                                {group.links.length}
+                              </span>
+                              {isGroupCollapsed && (
+                                <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+                                  已折叠
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-slate-400 group-hover/subgroup:text-accent transition-colors shrink-0">
+                              {isGroupCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                            </span>
+                          </button>
+                          {!isGroupCollapsed && (
+                            <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                              {group.links.map(renderLinkCard)}
+                            </div>
+                          )}
                         </div>
-                        <div className={`grid gap-4 ${gridClassName}`}>
-                          {group.links.map(renderLinkCard)}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
-                  <div className={`grid gap-4 ${gridClassName}`}>
+                  <div className={`grid ${gridGapClassName} ${gridClassName}`}>
                     {displayedLinks.map(renderLinkCard)}
                   </div>
                 )
@@ -583,36 +675,38 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         )}
 
         {/* Footer - Pushed to bottom */}
-        <footer className="mt-auto pt-6 pb-3 flex justify-center animate-in fade-in duration-700 delay-300">
-          <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-            <button
-              type="button"
-              onClick={handleCopyHitokoto}
-              className="flex min-w-0 max-w-[70vw] items-center gap-1.5 text-left hover:text-slate-500 dark:hover:text-slate-300 transition-colors"
-              title={hitokotoText || '一言获取中'}
-              aria-label="点击复制一言"
-            >
-              <span className="truncate">
-                {hitokotoText || (isHitokotoLoading ? '一言获取中…' : '点击刷新获取一言')}
-              </span>
-              {hitokotoText && (
-                <span className="shrink-0 text-slate-400/80 dark:text-slate-500">
-                  — {hitokotoAuthor}
+        {showHitokoto && (
+          <footer className="mt-auto pt-6 pb-3 flex justify-center animate-in fade-in duration-700 delay-300">
+            <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+              <button
+                type="button"
+                onClick={handleCopyHitokoto}
+                className="flex min-w-0 max-w-[70vw] items-center gap-1.5 text-left hover:text-slate-500 dark:hover:text-slate-300 transition-colors"
+                title={hitokotoText || '一言获取中'}
+                aria-label="点击复制一言"
+              >
+                <span className="truncate">
+                  {hitokotoText || (isHitokotoLoading ? '一言获取中…' : '点击刷新获取一言')}
                 </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => fetchHitokoto(true)}
-              className="h-6 w-6 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-slate-500 transition-colors disabled:opacity-60"
-              title="刷新一言"
-              aria-label="刷新一言"
-              disabled={isHitokotoLoading}
-            >
-              <RefreshCw size={13} className={isHitokotoLoading ? 'animate-spin' : ''} />
-            </button>
-          </div>
-        </footer>
+                {hitokotoText && (
+                  <span className="shrink-0 text-slate-400/80 dark:text-slate-500">
+                    — {hitokotoAuthor}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => fetchHitokoto(true)}
+                className="h-6 w-6 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-slate-500 transition-colors disabled:opacity-60"
+                title="刷新一言"
+                aria-label="刷新一言"
+                disabled={isHitokotoLoading}
+              >
+                <RefreshCw size={13} className={isHitokotoLoading ? 'animate-spin' : ''} />
+              </button>
+            </div>
+          </footer>
+        )}
       </div>
       {moveMenuOpen && typeof document !== 'undefined' && createPortal(
         <div

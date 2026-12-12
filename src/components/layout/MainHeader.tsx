@@ -1,11 +1,27 @@
 import React, { useState } from 'react';
-import { Search, Moon, Sun, Menu, Monitor, Settings, GripVertical, Save, X, MoreHorizontal, LayoutGrid, List, CheckCircle } from 'lucide-react';
-import { ExternalSearchSource, SearchMode } from '../../types';
+import {
+  Search,
+  Moon,
+  Sun,
+  Menu,
+  Monitor,
+  Settings,
+  GripVertical,
+  X,
+  LayoutGrid,
+  List,
+  Grid3X3,
+  Network,
+  ChevronDown,
+  Check,
+  CheckCircle
+} from 'lucide-react';
+import { CardStyle, ExternalSearchSource, SearchMode } from '../../types';
 import { buildFaviconProxyUrlFromLink } from '../../utils/iconUrl';
 
 interface MainHeaderProps {
   navTitleText: string;
-  siteCardStyle: 'detailed' | 'simple';
+  siteCardStyle: CardStyle;
   themeMode: 'light' | 'dark' | 'system';
   darkMode: boolean;
   isMobileSearchOpen: boolean;
@@ -13,6 +29,11 @@ interface MainHeaderProps {
   searchQuery: string;
   externalSearchSources: ExternalSearchSource[];
   selectedSearchSource: ExternalSearchSource | null;
+  activeRouteMode?: string;
+  effectiveRouteName?: string | null;
+  matchedRulePattern?: string;
+  availableRoutes?: Array<{ name: string; count: number }>;
+  routeRulesCount?: number;
   canSortPinned: boolean;
   canSortCategory: boolean;
   isSortingPinned: boolean;
@@ -20,7 +41,8 @@ interface MainHeaderProps {
   readOnly?: boolean;
   onOpenSidebar: () => void;
   onSetTheme: (mode: 'light' | 'dark' | 'system') => void;
-  onViewModeChange: (mode: 'simple' | 'detailed') => void;
+  onViewModeChange: (mode: CardStyle) => void;
+  onRouteModeChange?: (mode: string) => void;
   onSearchModeChange: (mode: SearchMode) => void;
   onOpenSearchConfig: () => void;
   onSearchQueryChange: (value: string) => void;
@@ -47,6 +69,11 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   searchQuery,
   externalSearchSources,
   selectedSearchSource,
+  activeRouteMode = 'auto',
+  effectiveRouteName,
+  matchedRulePattern,
+  availableRoutes = [] as Array<{ name: string; count: number }>,
+  routeRulesCount = 0,
   canSortPinned,
   canSortCategory,
   isSortingPinned,
@@ -55,6 +82,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onOpenSidebar,
   onSetTheme,
   onViewModeChange,
+  onRouteModeChange,
   onSearchModeChange,
   onOpenSearchConfig,
   onSearchQueryChange,
@@ -81,9 +109,15 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   const [isPopupHovered, setIsPopupHovered] = useState(false);
   const hideTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // More menu dropdown state
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  // Dropdown states
+  const [showRouteMenu, setShowRouteMenu] = useState(false);
   const [showThemeMenu, setShowThemeMenu] = useState(false);
+  const showRouteSwitcher = availableRoutes.length > 0 || routeRulesCount > 0;
+  const routeButtonLabel = activeRouteMode === 'auto'
+    ? (effectiveRouteName ? `自动·${effectiveRouteName}` : '自动')
+    : activeRouteMode === 'default'
+      ? '默认'
+      : activeRouteMode;
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
 
@@ -327,7 +361,17 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           </button>
 
           {/* View Mode Toggles (Desktop) */}
-          <div className="hidden md:flex items-center p-1 rounded-xl bg-white/50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50 mr-2 backdrop-blur-sm">
+          <div className="hidden md:flex items-center p-1 rounded-xl bg-white/50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/50 mr-1 backdrop-blur-sm">
+            <button
+              onClick={() => onViewModeChange('detailed')}
+              className={`p-1.5 rounded-lg transition-all ${siteCardStyle === 'detailed'
+                ? 'bg-white dark:bg-slate-700 text-accent shadow-sm ring-1 ring-black/5 dark:ring-white/10'
+                : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/50 dark:hover:bg-slate-700/50'
+                }`}
+              title="详情视图（大图标）"
+            >
+              <LayoutGrid size={16} />
+            </button>
             <button
               onClick={() => onViewModeChange('simple')}
               className={`p-1.5 rounded-lg transition-all ${siteCardStyle === 'simple'
@@ -339,16 +383,118 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               <List size={16} />
             </button>
             <button
-              onClick={() => onViewModeChange('detailed')}
-              className={`p-1.5 rounded-lg transition-all ${siteCardStyle === 'detailed'
+              onClick={() => onViewModeChange('compact')}
+              className={`p-1.5 rounded-lg transition-all ${siteCardStyle === 'compact'
                 ? 'bg-white dark:bg-slate-700 text-accent shadow-sm ring-1 ring-black/5 dark:ring-white/10'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/50 dark:hover:bg-slate-700/50'
                 }`}
-              title="详情视图"
+              title="小图标宫格"
             >
-              <LayoutGrid size={16} />
+              <Grid3X3 size={16} />
             </button>
           </div>
+
+          {/* Multi-Route Switcher */}
+          {showRouteSwitcher && onRouteModeChange && (
+            <div className="relative mr-1">
+              <button
+                type="button"
+                onClick={() => setShowRouteMenu((prev) => !prev)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-all backdrop-blur-sm ${
+                  effectiveRouteName
+                    ? 'bg-accent/10 border-accent/30 text-accent'
+                    : 'bg-white/50 dark:bg-slate-800/50 border-slate-200/60 dark:border-slate-700/50 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/40'
+                }`}
+                title={matchedRulePattern ? `自动匹配规则：${matchedRulePattern}` : '切换访问线路（内外网/Tailscale）'}
+              >
+                <Network size={14} />
+                <span className="max-w-[84px] truncate">{routeButtonLabel}</span>
+                <ChevronDown size={12} className="opacity-70" />
+              </button>
+
+              {showRouteMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowRouteMenu(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden z-50 py-1 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRouteModeChange('auto');
+                        setShowRouteMenu(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${
+                        activeRouteMode === 'auto'
+                          ? 'bg-accent/10 text-accent font-semibold'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      <div className="text-left min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span>自动切换</span>
+                        </div>
+                        <div className="text-[10px] opacity-75 truncate">
+                          {activeRouteMode === 'auto' && matchedRulePattern
+                            ? `命中规则 ${matchedRulePattern} → ${effectiveRouteName || '默认'}`
+                            : (routeRulesCount > 0 ? '按当前域名规则匹配' : '暂未配置规则 → 默认')}
+                        </div>
+                      </div>
+                      {activeRouteMode === 'auto' && <Check size={14} className="shrink-0" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRouteModeChange('default');
+                        setShowRouteMenu(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${
+                        activeRouteMode === 'default'
+                          ? 'bg-accent/10 text-accent font-semibold'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      <span>默认（主地址）</span>
+                      {activeRouteMode === 'default' && <Check size={14} className="shrink-0" />}
+                    </button>
+
+                    {availableRoutes.length > 0 && (
+                      <div className="my-1 border-t border-slate-100 dark:border-slate-700/70" />
+                    )}
+
+                    {availableRoutes.map((route) => {
+                      const isActive = activeRouteMode.trim().toLowerCase() === route.name.trim().toLowerCase();
+                      return (
+                        <button
+                          key={route.name}
+                          type="button"
+                          onClick={() => {
+                            onRouteModeChange(route.name);
+                            setShowRouteMenu(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-xs transition-colors ${
+                            isActive
+                              ? 'bg-accent/10 text-accent font-semibold'
+                              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          <span className="truncate">{route.name}</span>
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400">
+                              {route.count}
+                            </span>
+                            {isActive && <Check size={13} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Sort Controls */}
           {showSortControls && (

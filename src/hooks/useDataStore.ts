@@ -3,6 +3,7 @@ import { LinkItem, Category, DEFAULT_CATEGORIES, INITIAL_LINKS } from '../types'
 import { LOCAL_STORAGE_KEY, FAVICON_CACHE_KEY } from '../utils/constants';
 import { isFaviconServiceUrl } from '../utils/iconUrl';
 import { getCategoryCascadeIds, normalizeCategoryParents } from '../utils/categoryTree';
+import { sanitizeLinkRoutes } from '../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
 import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage } from '../utils/storage';
@@ -126,9 +127,12 @@ export const useDataStore = () => {
             ? Math.max(...categoryLinks.map(link => link.order || 0))
             : -1;
 
+        const sanitizedRoutes = sanitizeLinkRoutes(data.routes);
+
         const newLink: LinkItem = {
             ...data,
             url: processedUrl,
+            ...(sanitizedRoutes ? { routes: sanitizedRoutes } : { routes: undefined }),
             id: generateId(),
             createdAt: Date.now(),
             order: maxOrder + 1,
@@ -162,7 +166,17 @@ export const useDataStore = () => {
             notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
             return;
         }
-        const updated = links.map(l => l.id === data.id ? { ...l, ...data, url: processedUrl } : l);
+        const sanitizedRoutes = sanitizeLinkRoutes(data.routes);
+        const updated = links.map(l => (
+            l.id === data.id
+                ? {
+                    ...l,
+                    ...data,
+                    url: processedUrl,
+                    ...(sanitizedRoutes ? { routes: sanitizedRoutes } : { routes: undefined })
+                }
+                : l
+        ));
         updateData(updated, categories);
     }, [links, categories, updateData, notify]);
 
@@ -318,7 +332,12 @@ export const useDataStore = () => {
         const sanitizedLinks = newLinks.reduce<LinkItem[]>((acc, link) => {
             const safeUrl = normalizeSafeHttpUrl(link.url);
             if (!safeUrl) return acc;
-            acc.push({ ...link, url: safeUrl });
+            const routes = sanitizeLinkRoutes(link.routes);
+            acc.push({
+                ...link,
+                url: safeUrl,
+                ...(routes ? { routes } : { routes: undefined })
+            });
             return acc;
         }, []);
 
