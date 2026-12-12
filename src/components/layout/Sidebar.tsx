@@ -4,6 +4,7 @@ import { Category } from '../../types';
 import Icon from '../ui/Icon';
 import { DEFAULT_NAV_TITLE, FOOTER_BRAND_NAME, PRIVATE_CATEGORY_ID, SIDEBAR_COLLAPSED_CATEGORIES_KEY } from '../../utils/constants';
 import { flattenCategoryTree } from '../../utils/categoryTree';
+import { resolveSidebarHighlightId } from '../../utils/streamLayout';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 
 interface SidebarProps {
@@ -13,6 +14,8 @@ interface SidebarProps {
   navTitleText: string;
   navTitleShort: string;
   selectedCategory: string;
+  isStreamMode?: boolean;
+  activeAnchorId?: string;
   categories: Category[];
   linkCounts: Record<string, number>;
   privacyGroupEnabled: boolean;
@@ -166,6 +169,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   navTitleText,
   navTitleShort,
   selectedCategory,
+  isStreamMode = false,
+  activeAnchorId = 'all',
   categories,
   linkCounts,
   privacyGroupEnabled,
@@ -202,6 +207,41 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   // 展开成带层级的展示顺序
   const categoryTree = React.useMemo(() => flattenCategoryTree(categories), [categories]);
+
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const anchorButtonRefs = React.useRef<Map<string, HTMLButtonElement>>(new Map());
+  const setAnchorButtonRef = React.useCallback((id: string) => (el: HTMLButtonElement | null) => {
+    if (el) {
+      anchorButtonRefs.current.set(id, el);
+    } else {
+      anchorButtonRefs.current.delete(id);
+    }
+  }, []);
+
+  const rawHighlightId = isStreamMode && selectedCategory !== PRIVATE_CATEGORY_ID
+    ? (activeAnchorId || 'all')
+    : selectedCategory;
+  const highlightedId = React.useMemo(
+    () => resolveSidebarHighlightId(rawHighlightId, categories, collapsedCategoryIds, isSidebarCollapsed),
+    [rawHighlightId, categories, collapsedCategoryIds, isSidebarCollapsed]
+  );
+
+  React.useEffect(() => {
+    if (!isStreamMode || selectedCategory === PRIVATE_CATEGORY_ID) return;
+    const container = scrollContainerRef.current;
+    const el = anchorButtonRefs.current.get(highlightedId);
+    if (!container || !el) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    if (elRect.top < containerRect.top + 8 || elRect.bottom > containerRect.bottom - 8) {
+      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [isStreamMode, selectedCategory, highlightedId]);
+
+  const pinnedCount = linkCounts['pinned'] || 0;
+  const topButtonLabel = isStreamMode && pinnedCount === 0 ? '回到顶部' : '置顶网站';
+  const isTopHighlighted = highlightedId === 'all';
 
   return (
     <aside
@@ -240,28 +280,32 @@ const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Categories - 减少顶部间距 */}
-      <div className={`flex-1 overflow-y-auto scrollbar-hide ${isSidebarCollapsed ? 'px-2 pt-2 pb-4' : 'px-3 pt-2 pb-4'}`}>
+      <div
+        ref={scrollContainerRef}
+        className={`flex-1 overflow-y-auto scrollbar-hide ${isSidebarCollapsed ? 'px-2 pt-2 pb-4' : 'px-3 pt-2 pb-4'}`}
+      >
         {/* All / Pinned */}
         <button
+          ref={setAnchorButtonRef('all')}
           onClick={onSelectAll}
-          title="置顶网站"
-          className={`relative w-full rounded-xl transition-all duration-200 mb-1 group ${isSidebarCollapsed ? 'flex items-center justify-center p-2.5' : 'flex items-center gap-3 px-3 py-2.5'} ${selectedCategory === 'all'
+          title={topButtonLabel}
+          className={`relative w-full rounded-xl transition-all duration-200 mb-1 group ${isSidebarCollapsed ? 'flex items-center justify-center p-2.5' : 'flex items-center gap-3 px-3 py-2.5'} ${isTopHighlighted
             ? 'bg-gradient-to-r from-accent/20 via-accent/5 to-transparent text-accent shadow-sm border border-accent/10'
             : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
             }`}
         >
-          {!isSidebarCollapsed && selectedCategory === 'all' && (
+          {!isSidebarCollapsed && isTopHighlighted && (
             <span className="absolute left-0.5 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-accent shadow-[0_0_8px_rgb(var(--accent-color)/0.4)]"></span>
           )}
-          <div className={`flex items-center justify-center transition-colors ${isSidebarCollapsed ? 'p-2 rounded-lg' : 'p-1'} ${selectedCategory === 'all' ? 'text-accent' : 'text-slate-500 dark:text-slate-400'}`}>
+          <div className={`flex items-center justify-center transition-colors ${isSidebarCollapsed ? 'p-2 rounded-lg' : 'p-1'} ${isTopHighlighted ? 'text-accent' : 'text-slate-500 dark:text-slate-400'}`}>
             <Icon name="Pin" size={18} />
           </div>
           {!isSidebarCollapsed && (
             <>
-              <span className="font-medium flex-1 text-left">置顶网站</span>
-              {linkCounts['pinned'] > 0 && (
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedCategory === 'all' ? 'bg-accent/20 text-accent' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400 border border-slate-200/50 dark:border-slate-700/50'}`}>
-                  {linkCounts['pinned']}
+              <span className="font-medium flex-1 text-left">{topButtonLabel}</span>
+              {pinnedCount > 0 && (
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isTopHighlighted ? 'bg-accent/20 text-accent' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400 border border-slate-200/50 dark:border-slate-700/50'}`}>
+                  {pinnedCount}
                 </span>
               )}
             </>
@@ -271,9 +315,16 @@ const Sidebar: React.FC<SidebarProps> = ({
         {/* Category Header */}
         <div className={`flex items-center mt-4 mb-2 ${isSidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'}`}>
           {!isSidebarCollapsed && (
-            <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-              分类目录
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                分类目录
+              </span>
+              {isStreamMode && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-400">
+                  定位
+                </span>
+              )}
+            </div>
           )}
           {!readOnly && (
             <button
@@ -294,7 +345,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             // 父分类被折叠时，隐藏其子分类
             if (depth > 0 && cat.parentId && collapsedCategoryIds.has(cat.parentId)) return null;
 
-            const isSelected = selectedCategory === cat.id;
+            const isSelected = highlightedId === cat.id;
             const count = linkCounts[cat.id] || 0;
             const isCollapsed = collapsedCategoryIds.has(cat.id);
 
@@ -324,6 +375,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </button>
                 )}
                 <button
+                  ref={setAnchorButtonRef(cat.id)}
                   onClick={() => onSelectCategory(cat)}
                   title={isSidebarCollapsed ? cat.name : undefined}
                   className={`relative w-full rounded-xl transition-all duration-200 group ${isSidebarCollapsed

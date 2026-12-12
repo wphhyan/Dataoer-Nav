@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useState, lazy, Suspense, useCallback } from 'react';
+import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback } from 'react';
 import { LinkItem, Category } from './types';
 
 // Lazy load modal components for better code splitting
@@ -49,6 +49,7 @@ import {
 } from './utils/constants';
 import { getCategoryScopeIds, getChildCategories, groupLinksBySubcategory, isTopLevelCategory } from './utils/categoryTree';
 import { collectAvailableRouteNames, resolveEffectiveRouteName } from './utils/linkRoutes';
+import { buildStreamSections, collectStreamVisualLinkIds } from './utils/streamLayout';
 import { safeGetStorage, safeSetStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 
@@ -96,6 +97,18 @@ function App() {
     navTitleText,
     navTitleShort
   } = useConfig();
+
+  const navigationLayout = siteSettings.navigationLayout ?? 'stream';
+  const isStreamMode = navigationLayout === 'stream';
+  const [activeStreamAnchor, setActiveStreamAnchor] = useState<string>('all');
+  const [scrollRequest, setScrollRequest] = useState<{ targetId: string; nonce: number } | null>(null);
+  const scrollNonceRef = useRef(0);
+  const [collapsedStreamKeys, setCollapsedStreamKeys] = useState<Set<string>>(() => new Set());
+
+  const requestStreamScroll = useCallback((targetId: string) => {
+    scrollNonceRef.current += 1;
+    setScrollRequest({ targetId, nonce: scrollNonceRef.current });
+  }, []);
   const {
     searchQuery,
     setSearchQuery,
@@ -275,6 +288,26 @@ function App() {
 
   const activeDisplayedLinks = isPrivateView ? displayedPrivateLinks : displayedLinks;
 
+  const streamSections = useMemo(
+    () => (isStreamMode ? buildStreamSections(visibleCategories, visibleLinks) : []),
+    [isStreamMode, visibleCategories, visibleLinks]
+  );
+
+  const isStreamBrowsing = isStreamMode && !isPrivateView && !searchQuery.trim();
+
+  const streamOrderedIds = useMemo(
+    () => (isStreamBrowsing ? collectStreamVisualLinkIds(streamSections, collapsedStreamKeys) : []),
+    [isStreamBrowsing, streamSections, collapsedStreamKeys]
+  );
+
+  const streamDisplayedLinks = useMemo(() => {
+    if (!isStreamBrowsing) return [];
+    const linkMap = new Map(visibleLinks.map((link) => [link.id, link]));
+    return streamOrderedIds
+      .map((id) => linkMap.get(id))
+      .filter((item): item is LinkItem => Boolean(item));
+  }, [isStreamBrowsing, visibleLinks, streamOrderedIds]);
+
   const visualOrderedIds = useMemo(() => {
     if (!searchQuery && selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID) {
       const grouped = groupLinksBySubcategory(visibleCategories, selectedCategory, displayedLinks);
@@ -284,6 +317,9 @@ function App() {
     }
     return displayedLinks.map(link => link.id);
   }, [searchQuery, selectedCategory, visibleCategories, displayedLinks]);
+
+  const batchDisplayedLinks = isStreamBrowsing ? streamDisplayedLinks : displayedLinks;
+  const batchOrderedIds = isStreamBrowsing ? streamOrderedIds : visualOrderedIds;
 
   // === Guarded Mutations ===
   const updateDataForMutations = useCallback((nextLinks: LinkItem[], nextCategories: Category[]) => {
@@ -314,8 +350,8 @@ function App() {
   } = useBatchEdit({
     links,
     categories,
-    displayedLinks,
-    orderedIds: visualOrderedIds,
+    displayedLinks: batchDisplayedLinks,
+    orderedIds: batchOrderedIds,
     selectedCategory,
     searchQuery,
     updateData: updateDataForMutations
@@ -376,6 +412,7 @@ function App() {
     links,
     categories,
     selectedCategory,
+    isStreamMode,
     updateData: updateDataForMutations,
     reorderLinks: reorderLinksGuarded,
     reorderPinnedLinks: reorderPinnedLinksGuarded
@@ -386,8 +423,13 @@ function App() {
     () => getChildCategories(visibleCategories, selectedCategory).length > 0,
     [visibleCategories, selectedCategory]
   );
-  const canSortPinned = !isReadOnly && selectedCategory === 'all' && !searchQuery && pinnedLinks.length > 1;
-  const canSortCategory = selectedCategory !== 'all'
+  const canSortPinned = !isReadOnly
+    && !isPrivateView
+    && !searchQuery
+    && pinnedLinks.length > 1
+    && (isStreamMode || selectedCategory === 'all');
+  const canSortCategory = !isStreamMode
+    && selectedCategory !== 'all'
     && !isReadOnly
     && selectedCategory !== PRIVATE_CATEGORY_ID
     && !selectedCategoryHasChildren
@@ -555,6 +597,58 @@ function App() {
     }
     openAddLinkModal();
   }, [ensureEditable, isPrivateView, openPrivateAddModal, openAddLinkModal]);
+
+  const handleAddLinkInCategory = useCallback((categoryId: string) => {
+    if (!ensureEditable('添加')) return;
+    openAddLinkModal(categoryId);
+  }, [ensureEditable, openAddLinkModal]);
+
+  // 切回瀑布流模式时，若此前停留在某个单分类，自动定位到该分类并归位 selectedCategory
+  useEffect(() => {
+    if (!isStreamMode) return;
+    if (selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID) {
+      const targetId = selectedCategory;
+      setSelectedCategory('all');
+      setActiveStreamAnchor(targetId);
+      requestStreamScroll(targetId);
+    }
+  }, [isStreamMode, selectedCategory, setSelectedCategory, requestStreamScroll]);
+
+  const handleSidebarSelectAll = useCallback(() => {
+    if (isStreamMode) {
+      if (selectedCategory !== 'all') setSelectedCategory('all');
+      if (searchQuery) setSearchQuery('');
+      setSidebarOpen(false);
+      setActiveStreamAnchor('all');
+      requestStreamScroll('all');
+      return;
+    }
+    selectAll();
+  }, [isStreamMode, selectedCategory, searchQuery, setSelectedCategory, setSearchQuery, setSidebarOpen, requestStreamScroll, selectAll]);
+
+  const handleSidebarSelectCategory = useCallback((cat: Category) => {
+    if (isStreamMode) {
+      if (selectedCategory === PRIVATE_CATEGORY_ID) setSelectedCategory('all');
+      if (searchQuery) setSearchQuery('');
+      setSidebarOpen(false);
+      setActiveStreamAnchor(cat.id);
+      requestStreamScroll(cat.id);
+      return;
+    }
+    handleCategoryClick(cat);
+  }, [isStreamMode, selectedCategory, searchQuery, setSelectedCategory, setSearchQuery, setSidebarOpen, requestStreamScroll, handleCategoryClick]);
+
+  const handleExitPrivateView = useCallback(() => {
+    setSelectedCategory('all');
+    if (isStreamMode) {
+      setActiveStreamAnchor('all');
+      requestStreamScroll('all');
+    }
+  }, [isStreamMode, setSelectedCategory, requestStreamScroll]);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+  }, [setSearchQuery]);
 
   const handleLinkEdit = useCallback((link: LinkItem) => {
     if (!ensureEditable('编辑')) return;
@@ -791,6 +885,8 @@ function App() {
         navTitleText={navTitleText}
         navTitleShort={navTitleShort}
         selectedCategory={selectedCategory}
+        isStreamMode={isStreamMode}
+        activeAnchorId={activeStreamAnchor}
         categories={visibleCategories}
         linkCounts={linkCounts}
         privacyGroupEnabled={privacyGroupEnabled}
@@ -798,8 +894,8 @@ function App() {
         privateCount={privateCount}
         repoUrl={GITHUB_REPO_URL}
         readOnly={isReadOnly}
-        onSelectAll={selectAll}
-        onSelectCategory={handleCategoryClick}
+        onSelectAll={handleSidebarSelectAll}
+        onSelectCategory={handleSidebarSelectCategory}
         onSelectPrivate={handleSelectPrivate}
         onToggleCollapsed={toggleSidebarCollapsed}
         onOpenCategoryManager={() => {
@@ -934,13 +1030,18 @@ function App() {
           <LinkSections
             linksCount={visibleLinks.length}
             pinnedLinks={pinnedLinks}
-            displayedLinks={activeDisplayedLinks}
+            displayedLinks={isStreamBrowsing ? streamDisplayedLinks : activeDisplayedLinks}
+            allVisibleLinks={visibleLinks}
+            streamSections={streamSections}
             selectedCategory={selectedCategory}
             searchQuery={searchQuery}
             categories={visibleCategories}
             siteTitle={siteSettings.title}
             siteCardStyle={siteSettings.cardStyle}
+            navigationLayout={navigationLayout}
             activeRouteName={resolvedRoute.routeName}
+            activeStreamAnchor={activeStreamAnchor}
+            scrollRequest={scrollRequest}
             showGreeting={siteSettings.showGreeting ?? true}
             showClock={siteSettings.showClock ?? true}
             showHitokoto={siteSettings.showHitokoto ?? true}
@@ -956,10 +1057,27 @@ function App() {
             onSelectAll={effectiveSelectAll}
             onBatchMove={effectiveBatchMove}
             onAddLink={handleAddLinkRequest}
+            onAddLinkInCategory={handleAddLinkInCategory}
             selectedLinks={effectiveSelectedLinks}
             onLinkSelect={handleLinkSelect}
             onLinkContextMenu={handleLinkContextMenu}
             onLinkEdit={handleLinkEdit}
+            onActiveStreamAnchorChange={setActiveStreamAnchor}
+            onCollapsedSubgroupsChange={setCollapsedStreamKeys}
+            onStartPinnedSorting={() => {
+              if (!ensureEditable('排序')) return;
+              startPinnedSorting();
+            }}
+            onStartCategorySorting={(categoryId) => {
+              if (!ensureEditable('排序')) return;
+              startSorting(categoryId);
+            }}
+            onSavePinnedSorting={savePinnedSorting}
+            onCancelPinnedSorting={cancelPinnedSorting}
+            onSaveCategorySorting={saveSorting}
+            onCancelCategorySorting={cancelSorting}
+            onExitPrivateView={handleExitPrivateView}
+            onClearSearch={handleClearSearch}
             readOnly={isReadOnly}
             isPrivateUnlocked={isPrivateUnlocked}
             onPrivateUnlock={handleUnlockPrivateVault}
@@ -981,7 +1099,11 @@ function App() {
             existingLinks={links}
             initialData={editingLink || (prefillLink as LinkItem)}
             aiConfig={aiConfig}
-            defaultCategoryId={selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID ? selectedCategory : undefined}
+            defaultCategoryId={
+              isStreamMode
+                ? (visibleCategories.some(c => c.id === activeStreamAnchor) ? activeStreamAnchor : undefined)
+                : (selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID ? selectedCategory : undefined)
+            }
             closeOnBackdrop={closeOnBackdrop}
           />
         )}

@@ -1,7 +1,22 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Pin, Trash2, CheckSquare, Upload, Search, X, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
-import { CardStyle, Category, LinkItem } from '../../types';
+import {
+  Pin,
+  Trash2,
+  CheckSquare,
+  Upload,
+  Search,
+  X,
+  RefreshCw,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  ArrowUpDown,
+  ArrowUp,
+  CheckCircle,
+  ArrowLeft
+} from 'lucide-react';
+import { CardStyle, Category, LinkItem, NavigationLayout } from '../../types';
 import { PRIVATE_CATEGORY_ID, SUBCATEGORY_COLLAPSED_GROUPS_KEY } from '../../utils/constants';
 import { flattenCategoryTree, groupLinksBySubcategory } from '../../utils/categoryTree';
 import {
@@ -10,6 +25,14 @@ import {
   setAllSubgroupsCollapsed,
   toggleSubgroupCollapsed
 } from '../../utils/subgroupCollapse';
+import {
+  buildStreamSections,
+  getStreamCollapseKey,
+  getStreamSectionDomId,
+  resolveActiveStreamAnchor,
+  STREAM_COLLAPSE_SCOPE,
+  StreamCategorySection
+} from '../../utils/streamLayout';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
@@ -33,12 +56,17 @@ interface LinkSectionsProps {
   linksCount: number;
   pinnedLinks: LinkItem[];
   displayedLinks: LinkItem[];
+  allVisibleLinks?: LinkItem[];
+  streamSections?: StreamCategorySection[];
   selectedCategory: string;
   searchQuery: string;
   categories: Category[];
   siteTitle: string;
   siteCardStyle: CardStyle;
+  navigationLayout?: NavigationLayout;
   activeRouteName?: string | null;
+  activeStreamAnchor?: string;
+  scrollRequest?: { targetId: string; nonce: number } | null;
   showGreeting?: boolean;
   showClock?: boolean;
   showHitokoto?: boolean;
@@ -55,9 +83,20 @@ interface LinkSectionsProps {
   onSelectAll: () => void;
   onBatchMove: (targetCategoryId: string) => void;
   onAddLink: () => void;
+  onAddLinkInCategory?: (categoryId: string) => void;
   onLinkSelect: (id: string, event?: React.MouseEvent) => void;
   onLinkContextMenu: (e: React.MouseEvent, link: LinkItem) => void;
   onLinkEdit: (link: LinkItem) => void;
+  onActiveStreamAnchorChange?: (anchorId: string) => void;
+  onCollapsedSubgroupsChange?: (keys: Set<string>) => void;
+  onStartPinnedSorting?: () => void;
+  onStartCategorySorting?: (categoryId: string) => void;
+  onSavePinnedSorting?: () => void;
+  onCancelPinnedSorting?: () => void;
+  onSaveCategorySorting?: () => void;
+  onCancelCategorySorting?: () => void;
+  onExitPrivateView?: () => void;
+  onClearSearch?: () => void;
   readOnly?: boolean;
   isPrivateUnlocked: boolean;
   onPrivateUnlock: (password?: string) => Promise<boolean>;
@@ -97,12 +136,17 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   linksCount,
   pinnedLinks,
   displayedLinks,
+  allVisibleLinks,
+  streamSections: propStreamSections,
   selectedCategory,
   searchQuery,
   categories,
   siteTitle,
   siteCardStyle,
+  navigationLayout = 'stream',
   activeRouteName = null,
+  activeStreamAnchor = 'all',
+  scrollRequest,
   showGreeting = true,
   showClock = true,
   showHitokoto = true,
@@ -119,9 +163,20 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   onSelectAll,
   onBatchMove,
   onAddLink,
+  onAddLinkInCategory,
   onLinkSelect,
   onLinkContextMenu,
   onLinkEdit,
+  onActiveStreamAnchorChange,
+  onCollapsedSubgroupsChange,
+  onStartPinnedSorting,
+  onStartCategorySorting,
+  onSavePinnedSorting,
+  onCancelPinnedSorting,
+  onSaveCategorySorting,
+  onCancelCategorySorting,
+  onExitPrivateView,
+  onClearSearch,
   readOnly = false,
   isPrivateUnlocked,
   onPrivateUnlock,
@@ -129,8 +184,9 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   privateUnlockSubHint
 }) => {
   const isPrivateCategory = selectedCategory === PRIVATE_CATEGORY_ID;
-  const showPinnedSection = pinnedLinks.length > 0 && !searchQuery && (selectedCategory === 'all');
-  const showMainSection = (selectedCategory !== 'all' || searchQuery);
+  const isStreamView = navigationLayout === 'stream' && !isPrivateCategory && !searchQuery.trim();
+  const showPinnedSection = !isStreamView && pinnedLinks.length > 0 && !searchQuery && (selectedCategory === 'all');
+  const showMainSection = !isStreamView && (selectedCategory !== 'all' || Boolean(searchQuery));
   const isCompactView = siteCardStyle === 'compact';
   const gridClassName = isCompactView
     ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-10'
@@ -140,10 +196,14 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const [hitokoto, setHitokoto] = React.useState<HitokotoPayload | null>(null);
   const [isHitokotoLoading, setIsHitokotoLoading] = React.useState(false);
   const hitokotoFetchingRef = React.useRef(false);
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const clickLockRef = React.useRef<{ targetId: string; until: number } | null>(null);
+  const lastActiveAnchorRef = React.useRef<string>(activeStreamAnchor);
+  const [showBackToTop, setShowBackToTop] = React.useState(false);
   const moveMenuButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const moveMenuCloseTimeoutRef = React.useRef<number | null>(null);
   const [moveMenuOpen, setMoveMenuOpen] = React.useState(false);
-  const [moveMenuPosition, setMoveMenuPosition] = React.useState({ top: 0, left: 0 });
+  const [moveMenuPosition, setMoveMenuPosition] = React.useState<{ top?: number; bottom?: number; left: number }>({ top: 0, left: 0 });
   const [privatePassword, setPrivatePassword] = React.useState('');
   const [privateUnlockError, setPrivateUnlockError] = React.useState<string | null>(null);
   const [isPrivateUnlocking, setIsPrivateUnlocking] = React.useState(false);
@@ -151,6 +211,25 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     const parsed = safeGetJsonStorage<string[]>(SUBCATEGORY_COLLAPSED_GROUPS_KEY, []);
     return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
   });
+  const lastHandledNonceRef = React.useRef<number>(0);
+  const categoriesRef = React.useRef(categories);
+  categoriesRef.current = categories;
+  const collapsedSubgroupsRef = React.useRef(collapsedSubgroups);
+  collapsedSubgroupsRef.current = collapsedSubgroups;
+
+  React.useEffect(() => {
+    onCollapsedSubgroupsChange?.(collapsedSubgroups);
+  }, [collapsedSubgroups, onCollapsedSubgroupsChange]);
+
+  React.useEffect(() => {
+    lastActiveAnchorRef.current = activeStreamAnchor;
+  }, [activeStreamAnchor]);
+
+  const computedStreamSections = React.useMemo(() => {
+    if (!isStreamView) return [];
+    if (propStreamSections) return propStreamSections;
+    return buildStreamSections(categories, allVisibleLinks || displayedLinks);
+  }, [isStreamView, propStreamSections, categories, allVisibleLinks, displayedLinks]);
 
   React.useEffect(() => {
     if (!isPrivateCategory) {
@@ -211,6 +290,166 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       safeSetJsonStorage(SUBCATEGORY_COLLAPSED_GROUPS_KEY, Array.from(next));
       return next;
     });
+  };
+
+  const handleToggleStreamBlock = (categoryId: string) => {
+    const key = getStreamCollapseKey(categoryId);
+    setCollapsedSubgroups((prev) => {
+      const next = toggleSubgroupCollapsed(prev, key);
+      safeSetJsonStorage(SUBCATEGORY_COLLAPSED_GROUPS_KEY, Array.from(next));
+      return next;
+    });
+  };
+
+  const handleToggleAllStreamChildren = (childIds: string[], collapseAll: boolean) => {
+    if (childIds.length === 0) return;
+    setCollapsedSubgroups((prev) => {
+      const next = setAllSubgroupsCollapsed(STREAM_COLLAPSE_SCOPE, childIds, prev, collapseAll);
+      safeSetJsonStorage(SUBCATEGORY_COLLAPSED_GROUPS_KEY, Array.from(next));
+      return next;
+    });
+  };
+
+  const scrollToStreamTarget = React.useCallback((targetId: string, waitTwoFrames = false) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const prefersReducedMotion = typeof window !== 'undefined'
+      && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : 'smooth';
+
+    const performScroll = () => {
+      const activeContainer = scrollContainerRef.current;
+      if (!activeContainer) return;
+      if (targetId === 'all') {
+        activeContainer.scrollTo({ top: 0, behavior });
+        return;
+      }
+      const targetEl = document.getElementById(getStreamSectionDomId(targetId));
+      if (!targetEl) return;
+      const containerRect = activeContainer.getBoundingClientRect();
+      const targetRect = targetEl.getBoundingClientRect();
+      const nextTop = Math.max(0, activeContainer.scrollTop + (targetRect.top - containerRect.top) - 16);
+      activeContainer.scrollTo({ top: nextTop, behavior });
+    };
+
+    requestAnimationFrame(() => {
+      if (waitTwoFrames) {
+        requestAnimationFrame(performScroll);
+      } else {
+        performScroll();
+      }
+    });
+  }, []);
+
+  // 处理点击侧边栏后的锚点定位与折叠自动展开
+  React.useEffect(() => {
+    if (!isStreamView || !scrollRequest) return;
+    if (lastHandledNonceRef.current === scrollRequest.nonce) return;
+    lastHandledNonceRef.current = scrollRequest.nonce;
+
+    const { targetId } = scrollRequest;
+    let expandedAny = false;
+
+    if (targetId !== 'all') {
+      const targetCat = categoriesRef.current.find((c) => c.id === targetId);
+      const keysToExpand = [getStreamCollapseKey(targetId)];
+      if (targetCat?.parentId) {
+        keysToExpand.push(getStreamCollapseKey(targetCat.parentId));
+      }
+      if (keysToExpand.some((k) => collapsedSubgroupsRef.current.has(k))) {
+        expandedAny = true;
+        setCollapsedSubgroups((prev) => {
+          const next = new Set(prev);
+          keysToExpand.forEach((k) => next.delete(k));
+          safeSetJsonStorage(SUBCATEGORY_COLLAPSED_GROUPS_KEY, Array.from(next));
+          return next;
+        });
+      }
+    }
+
+    lastActiveAnchorRef.current = targetId;
+    onActiveStreamAnchorChange?.(targetId);
+    clickLockRef.current = { targetId, until: Date.now() + 800 };
+    scrollToStreamTarget(targetId, expandedAny);
+  }, [isStreamView, scrollRequest, onActiveStreamAnchorChange, scrollToStreamTarget]);
+
+  // 瀑布流滚动监听（ScrollSpy + 回到顶部按钮控制）
+  React.useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container || !isStreamView) {
+      setShowBackToTop(false);
+      return;
+    }
+
+    let rafId: number | null = null;
+
+    const evaluateScroll = () => {
+      rafId = null;
+      const activeContainer = scrollContainerRef.current;
+      if (!activeContainer) return;
+
+      setShowBackToTop(activeContainer.scrollTop > 360);
+
+      if (clickLockRef.current && Date.now() < clickLockRef.current.until) {
+        return;
+      }
+      clickLockRef.current = null;
+
+      if (isSortingPinned || isSortingMode !== null) {
+        return;
+      }
+
+      const containerRect = activeContainer.getBoundingClientRect();
+      const anchorEls = Array.from(activeContainer.querySelectorAll('[data-stream-anchor]')) as HTMLElement[];
+      const anchors = anchorEls
+        .map((el) => ({
+          id: el.dataset.streamAnchor || '',
+          top: activeContainer.scrollTop + (el.getBoundingClientRect().top - containerRect.top),
+        }))
+        .filter((item) => Boolean(item.id));
+
+      const nextActive = resolveActiveStreamAnchor({
+        anchors,
+        scrollTop: activeContainer.scrollTop,
+        clientHeight: activeContainer.clientHeight,
+        scrollHeight: activeContainer.scrollHeight,
+      });
+
+      if (nextActive && nextActive !== lastActiveAnchorRef.current) {
+        lastActiveAnchorRef.current = nextActive;
+        onActiveStreamAnchorChange?.(nextActive);
+      }
+    };
+
+    const handleScroll = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(evaluateScroll);
+    };
+
+    const handleUserScrollIntent = () => {
+      clickLockRef.current = null;
+    };
+
+    setShowBackToTop(container.scrollTop > 360);
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    container.addEventListener('wheel', handleUserScrollIntent, { passive: true });
+    container.addEventListener('touchstart', handleUserScrollIntent, { passive: true });
+    container.addEventListener('keydown', handleUserScrollIntent);
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      container.removeEventListener('scroll', handleScroll);
+      container.removeEventListener('wheel', handleUserScrollIntent);
+      container.removeEventListener('touchstart', handleUserScrollIntent);
+      container.removeEventListener('keydown', handleUserScrollIntent);
+    };
+  }, [isStreamView, isSortingPinned, isSortingMode, onActiveStreamAnchorChange]);
+
+  const handleBackToTop = () => {
+    lastActiveAnchorRef.current = 'all';
+    onActiveStreamAnchorChange?.('all');
+    clickLockRef.current = { targetId: 'all', until: Date.now() + 800 };
+    scrollToStreamTarget('all');
   };
 
   const handlePrivateUnlock = React.useCallback(async () => {
@@ -330,9 +569,20 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       padding,
       Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - padding)
     );
-    const top = rect.bottom + 8;
-    setMoveMenuPosition({ top, left });
-  }, []);
+    const estimatedHeight = Math.min(256, Math.max(88, categories.length * 40 + 8));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < estimatedHeight + 16 && rect.top > estimatedHeight + 16) {
+      setMoveMenuPosition({
+        bottom: Math.max(padding, window.innerHeight - rect.top + 8),
+        left
+      });
+    } else {
+      setMoveMenuPosition({
+        top: rect.bottom + 8,
+        left
+      });
+    }
+  }, [categories.length]);
 
   const openMoveMenu = React.useCallback(() => {
     if (moveMenuCloseTimeoutRef.current) {
@@ -381,14 +631,78 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     }
   }, [isBatchEditMode]);
 
+  const isAnySorting = isSortingPinned || isSortingMode !== null;
+
+  const renderBatchToolbar = (compact = false) => (
+    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/85 dark:bg-slate-800/85 border border-slate-200/70 dark:border-slate-700/60 shadow-lg backdrop-blur-md">
+      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+        批量编辑
+      </span>
+      <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+        已选 {selectedLinksCount}
+      </span>
+      {!compact && (
+        <span className="hidden md:inline text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap ml-1">
+          Shift+点连选 · Esc 退出
+        </span>
+      )}
+      <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+      <button
+        onClick={onBatchPin}
+        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:bg-accent/10 transition-colors"
+        title="批量置顶"
+      >
+        <Pin size={13} />
+        <span>置顶</span>
+      </button>
+      <button
+        onClick={onBatchDelete}
+        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+        title="批量删除"
+      >
+        <Trash2 size={13} />
+        <span>删除</span>
+      </button>
+      <button
+        onClick={onSelectAll}
+        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
+        title="全选/取消全选"
+      >
+        <CheckSquare size={13} />
+        <span>{selectedLinksCount === displayedLinks.length && displayedLinks.length > 0 ? '取消全选' : '全选'}</span>
+      </button>
+      <div
+        className="relative"
+        onMouseEnter={openMoveMenu}
+        onMouseLeave={scheduleCloseMoveMenu}
+      >
+        <button
+          ref={moveMenuButtonRef}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
+          title="批量移动"
+        >
+          <Upload size={13} />
+          <span>移动</span>
+        </button>
+      </div>
+      <button
+        onClick={onToggleBatchEditMode}
+        className="p-1.5 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+        title="退出批量编辑"
+      >
+        <X size={14} />
+      </button>
+    </div>
+  );
+
   return (
-    <div className="flex-1 overflow-y-auto px-4 lg:px-8 pb-0 scrollbar-hide">
+    <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 lg:px-8 pb-0 scrollbar-hide">
       {/* Content wrapper with max-width - Added min-h and flex to push footer to bottom */}
       <div className="max-w-[1600px] mx-auto min-h-full flex flex-col">
 
 
         {/* Dashboard Header / Greeting */}
-        {!searchQuery && selectedCategory === 'all' && (showGreeting || showClock) && (
+        {!searchQuery && (isStreamView || selectedCategory === 'all') && (showGreeting || showClock) && (
           <div className="pt-8 pb-4 flex items-end justify-between">
             {showGreeting ? (
               <div>
@@ -406,6 +720,417 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 <ClockWidget />
               </div>
             )}
+          </div>
+        )}
+
+        {/* Stream Mode: Continuous Waterfall Layout */}
+        {isStreamView && (
+          <div className="pb-6">
+            {pinnedLinks.length > 0 && (
+              <section
+                id={getStreamSectionDomId('all')}
+                data-stream-anchor="all"
+                className="pt-6 scroll-mt-4"
+              >
+                <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-200/50 dark:border-white/5">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-accent/10">
+                      <Pin size={16} className="text-accent" />
+                    </div>
+                    <h2 className="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-700 to-slate-900 dark:from-slate-100 dark:to-slate-400">
+                      置顶 / 常用
+                    </h2>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+                      <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{linksCount} 站点</span>
+                      <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{categories.length} 分类</span>
+                      <span className="px-2 py-1 rounded-full bg-accent/10 dark:bg-accent/20 text-accent">{pinnedLinks.length} 置顶</span>
+                    </div>
+
+                    {!readOnly && pinnedLinks.length > 1 && !isBatchEditMode && (
+                      isSortingPinned ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={onSavePinnedSorting}
+                            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
+                          >
+                            <CheckCircle size={13} />
+                            <span>保存排序</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onCancelPinnedSorting}
+                            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 transition-colors"
+                          >
+                            <X size={13} />
+                            <span>取消</span>
+                          </button>
+                        </div>
+                      ) : !isAnySorting && (
+                        <button
+                          type="button"
+                          onClick={onStartPinnedSorting}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
+                          title="排序置顶链接"
+                        >
+                          <ArrowUpDown size={12} />
+                          <span>排序</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                {isSortingPinned ? (
+                  <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{pinnedLinks.map(renderLinkCard)}</div>}>
+                    <SortableLinkGrid
+                      links={pinnedLinks}
+                      gridClassName={gridClassName}
+                      gridGapClassName={gridGapClassName}
+                      siteCardStyle={siteCardStyle}
+                      isSortingMode={false}
+                      isSortingPinned={isSortingPinned}
+                      onReorder={onPinnedReorder}
+                    />
+                  </React.Suspense>
+                ) : (
+                  <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                    {pinnedLinks.map(renderLinkCard)}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {computedStreamSections.map((section) => {
+              const parentKey = getStreamCollapseKey(section.category.id);
+              const isParentCollapsed = collapsedSubgroups.has(parentKey);
+              const hasChildren = section.children.length > 0;
+              const childIds = section.children.map((c) => c.category.id);
+              const allChildrenCollapsed = hasChildren && areAllSubgroupsCollapsed(STREAM_COLLAPSE_SCOPE, childIds, collapsedSubgroups);
+              const isSortingThisParent = isSortingMode === section.category.id;
+
+              return (
+                <section
+                  key={section.category.id}
+                  id={getStreamSectionDomId(section.category.id)}
+                  data-stream-anchor={section.category.id}
+                  className="pt-8 scroll-mt-4"
+                >
+                  {/* Top-Level Category Header */}
+                  <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/50 dark:border-white/5">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStreamBlock(section.category.id)}
+                      aria-expanded={!isParentCollapsed}
+                      className="flex items-center gap-2.5 min-w-0 text-left group/section"
+                    >
+                      <span className="p-2 rounded-lg bg-accent/10 shrink-0">
+                        <Icon name={section.category.icon || 'Folder'} size={16} className="text-accent" />
+                      </span>
+                      <span className="text-base font-semibold text-slate-700 dark:text-slate-200 group-hover/section:text-accent transition-colors truncate">
+                        {section.category.name}
+                      </span>
+                      {section.totalCount > 0 && (
+                        <span className="px-2 py-0.5 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full shrink-0">
+                          {section.totalCount}
+                        </span>
+                      )}
+                      {isParentCollapsed && (
+                        <span className="text-xs text-slate-400 dark:text-slate-500 shrink-0">
+                          已折叠
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {!readOnly && !isBatchEditMode && (
+                        <>
+                          {section.children.length >= 2 && !isParentCollapsed && !isAnySorting && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleAllStreamChildren(childIds, !allChildrenCollapsed)}
+                              className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
+                              title={allChildrenCollapsed ? '展开所有子分类' : '折叠所有子分类'}
+                            >
+                              {allChildrenCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                              <span>{allChildrenCollapsed ? '全部展开' : '全部折叠'}</span>
+                            </button>
+                          )}
+
+                          {isSortingThisParent ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={onSaveCategorySorting}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
+                              >
+                                <CheckCircle size={13} />
+                                <span>保存排序</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={onCancelCategorySorting}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 transition-colors"
+                              >
+                                <X size={13} />
+                                <span>取消</span>
+                              </button>
+                            </div>
+                          ) : !isAnySorting && (
+                            <>
+                              {section.ownLinks.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onStartCategorySorting?.(section.category.id)}
+                                  className="flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
+                                  title={`排序「${section.category.name}」`}
+                                >
+                                  <ArrowUpDown size={12} />
+                                  <span className="hidden sm:inline">排序</span>
+                                </button>
+                              )}
+                              {section.totalCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={onToggleBatchEditMode}
+                                  className="px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
+                                  title="批量编辑"
+                                >
+                                  批量
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onAddLinkInCategory?.(section.category.id)}
+                                className="p-1.5 rounded-full border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
+                                title={`添加到「${section.category.name}」`}
+                                aria-label={`添加到「${section.category.name}」`}
+                              >
+                                <Plus size={13} />
+                              </button>
+                            </>
+                          )}
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStreamBlock(section.category.id)}
+                        className="p-1.5 rounded-full text-slate-400 hover:text-accent hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors"
+                        title={isParentCollapsed ? '展开分类' : '折叠分类'}
+                        aria-label={isParentCollapsed ? '展开分类' : '折叠分类'}
+                        aria-expanded={!isParentCollapsed}
+                      >
+                        {isParentCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Category Body */}
+                  {!isParentCollapsed && (
+                    !hasChildren ? (
+                      section.ownLinks.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-200/80 dark:border-slate-700/70 px-4 py-3 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
+                          <span>该分类暂无链接</span>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              onClick={() => onAddLinkInCategory?.(section.category.id)}
+                              className="inline-flex items-center gap-1 text-accent hover:underline font-medium"
+                            >
+                              <Plus size={12} />
+                              <span>添加链接</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : isSortingThisParent ? (
+                        <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{section.ownLinks.map(renderLinkCard)}</div>}>
+                          <SortableLinkGrid
+                            links={section.ownLinks}
+                            gridClassName={gridClassName}
+                            gridGapClassName={gridGapClassName}
+                            siteCardStyle={siteCardStyle}
+                            isSortingMode={true}
+                            isSortingPinned={false}
+                            onReorder={onCategoryReorder}
+                          />
+                        </React.Suspense>
+                      ) : (
+                        <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                          {section.ownLinks.map(renderLinkCard)}
+                        </div>
+                      )
+                    ) : (
+                      <div className="space-y-5">
+                        {section.ownLinks.length > 0 && (
+                          isSortingThisParent ? (
+                            <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{section.ownLinks.map(renderLinkCard)}</div>}>
+                              <SortableLinkGrid
+                                links={section.ownLinks}
+                                gridClassName={gridClassName}
+                                gridGapClassName={gridGapClassName}
+                                siteCardStyle={siteCardStyle}
+                                isSortingMode={true}
+                                isSortingPinned={false}
+                                onReorder={onCategoryReorder}
+                              />
+                            </React.Suspense>
+                          ) : (
+                            <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                              {section.ownLinks.map(renderLinkCard)}
+                            </div>
+                          )
+                        )}
+
+                        {section.children.map((child) => {
+                          const childKey = getStreamCollapseKey(child.category.id);
+                          const isChildCollapsed = collapsedSubgroups.has(childKey);
+                          const isSortingThisChild = isSortingMode === child.category.id;
+
+                          return (
+                            <div
+                              key={child.category.id}
+                              id={getStreamSectionDomId(child.category.id)}
+                              data-stream-anchor={child.category.id}
+                              className="scroll-mt-4"
+                            >
+                              <div className={`flex items-center justify-between gap-2 pb-2 border-b border-slate-200/50 dark:border-white/5 ${isChildCollapsed ? 'mb-1' : 'mb-3'}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleStreamBlock(child.category.id)}
+                                  aria-expanded={!isChildCollapsed}
+                                  className="flex items-center gap-2 min-w-0 text-left group/subgroup"
+                                >
+                                  <span className="p-1.5 rounded-md bg-accent/10 shrink-0">
+                                    <Icon name={child.category.icon || 'Folder'} size={14} className="text-accent" />
+                                  </span>
+                                  <span className="text-sm font-semibold text-slate-700 dark:text-slate-200 group-hover/subgroup:text-accent transition-colors truncate">
+                                    {child.category.name}
+                                  </span>
+                                  <span className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full shrink-0">
+                                    {child.links.length}
+                                  </span>
+                                  {isChildCollapsed && (
+                                    <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+                                      已折叠
+                                    </span>
+                                  )}
+                                </button>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {!readOnly && !isBatchEditMode && (
+                                    isSortingThisChild ? (
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={onSaveCategorySorting}
+                                          className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
+                                        >
+                                          <CheckCircle size={12} />
+                                          <span>保存排序</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={onCancelCategorySorting}
+                                          className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 transition-colors"
+                                        >
+                                          <X size={12} />
+                                          <span>取消</span>
+                                        </button>
+                                      </div>
+                                    ) : !isAnySorting && (
+                                      <>
+                                        {child.links.length > 1 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => onStartCategorySorting?.(child.category.id)}
+                                            className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
+                                            title={`排序「${child.category.name}」`}
+                                          >
+                                            <ArrowUpDown size={11} />
+                                            <span className="hidden sm:inline">排序</span>
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => onAddLinkInCategory?.(child.category.id)}
+                                          className="p-1 rounded-full border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
+                                          title={`添加到「${child.category.name}」`}
+                                          aria-label={`添加到「${child.category.name}」`}
+                                        >
+                                          <Plus size={12} />
+                                        </button>
+                                      </>
+                                    )
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleStreamBlock(child.category.id)}
+                                    className="p-1 rounded-full text-slate-400 hover:text-accent hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors"
+                                    title={isChildCollapsed ? '展开子分类' : '折叠子分类'}
+                                    aria-label={isChildCollapsed ? '展开子分类' : '折叠子分类'}
+                                    aria-expanded={!isChildCollapsed}
+                                  >
+                                    {isChildCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                                  </button>
+                                </div>
+                              </div>
+
+                              {!isChildCollapsed && (
+                                child.links.length === 0 ? (
+                                  <div className="rounded-xl border border-dashed border-slate-200/80 dark:border-slate-700/70 px-4 py-2.5 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
+                                    <span>该子分类暂无链接</span>
+                                    {!readOnly && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onAddLinkInCategory?.(child.category.id)}
+                                        className="inline-flex items-center gap-1 text-accent hover:underline font-medium"
+                                      >
+                                        <Plus size={12} />
+                                        <span>添加链接</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : isSortingThisChild ? (
+                                  <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{child.links.map(renderLinkCard)}</div>}>
+                                    <SortableLinkGrid
+                                      links={child.links}
+                                      gridClassName={gridClassName}
+                                      gridGapClassName={gridGapClassName}
+                                      siteCardStyle={siteCardStyle}
+                                      isSortingMode={true}
+                                      isSortingPinned={false}
+                                      onReorder={onCategoryReorder}
+                                    />
+                                  </React.Suspense>
+                                ) : (
+                                  <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                                    {child.links.map(renderLinkCard)}
+                                  </div>
+                                )
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Stream Mode Floating Batch Edit Toolbar */}
+        {isStreamView && isBatchEditMode && !readOnly && (
+          <div className="sticky bottom-4 z-30 flex justify-center py-2 pointer-events-none">
+            <div className="pointer-events-auto">
+              {renderBatchToolbar()}
+            </div>
           </div>
         )}
 
@@ -476,6 +1201,26 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
               {/* Subgroup Collapse All & Batch Edit Controls */}
               <div className="flex items-center gap-2">
+                {navigationLayout === 'stream' && isPrivateCategory && onExitPrivateView && (
+                  <button
+                    type="button"
+                    onClick={onExitPrivateView}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-all border border-slate-200/60 dark:border-slate-700/60 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
+                  >
+                    <ArrowLeft size={13} />
+                    <span>返回全部导航</span>
+                  </button>
+                )}
+                {searchQuery.trim() && onClearSearch && (
+                  <button
+                    type="button"
+                    onClick={onClearSearch}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-all border border-slate-200/60 dark:border-slate-700/60 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm"
+                  >
+                    <X size={13} />
+                    <span>清空搜索</span>
+                  </button>
+                )}
                 {categoryGroups && categoryGroups.length >= 2 && !isSortingMode && (
                   <button
                     type="button"
@@ -499,63 +1244,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                         批量编辑
                       </button>
                     ) : (
-                      <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-white/70 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 shadow-sm backdrop-blur-sm">
-                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          批量编辑
-                        </span>
-                        <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                          已选 {selectedLinksCount}
-                        </span>
-                        <span className="hidden md:inline text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap ml-1">
-                          Shift+点连选 · Esc 退出
-                        </span>
-                        <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-1"></div>
-                        <button
-                          onClick={onBatchPin}
-                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:bg-accent/10 transition-colors"
-                          title="批量置顶"
-                        >
-                          <Pin size={13} />
-                          <span>置顶</span>
-                        </button>
-                        <button
-                          onClick={onBatchDelete}
-                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                          title="批量删除"
-                        >
-                          <Trash2 size={13} />
-                          <span>删除</span>
-                        </button>
-                        <button
-                          onClick={onSelectAll}
-                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
-                          title="全选/取消全选"
-                        >
-                          <CheckSquare size={13} />
-                          <span>{selectedLinksCount === displayedLinks.length ? '取消全选' : '全选'}</span>
-                        </button>
-                        <div
-                          className="relative"
-                          onMouseEnter={openMoveMenu}
-                          onMouseLeave={scheduleCloseMoveMenu}
-                        >
-                          <button
-                            ref={moveMenuButtonRef}
-                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
-                            title="批量移动"
-                          >
-                            <Upload size={13} />
-                            <span>移动</span>
-                          </button>
-                        </div>
-                        <button
-                          onClick={onToggleBatchEditMode}
-                          className="p-1.5 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                          title="退出批量编辑"
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
+                      renderBatchToolbar()
                     )}
                   </div>
                 )}
@@ -708,14 +1397,30 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
           </footer>
         )}
       </div>
+      {/* Stream Mode: Back to Top Button */}
+      {isStreamView && showBackToTop && (
+        <button
+          type="button"
+          onClick={handleBackToTop}
+          className="fixed bottom-16 right-4 z-30 h-9 w-9 rounded-full bg-white/85 dark:bg-slate-800/85 border border-slate-200/70 dark:border-slate-700/60 shadow-lg backdrop-blur-md text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 flex items-center justify-center transition-all hover:scale-105"
+          title="回到顶部"
+          aria-label="回到顶部"
+        >
+          <ArrowUp size={16} />
+        </button>
+      )}
       {moveMenuOpen && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed z-[70] w-44 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200/60 dark:border-slate-700/60 overflow-hidden"
-          style={{ top: moveMenuPosition.top, left: moveMenuPosition.left }}
+          className="fixed z-[70] w-44 max-h-64 overflow-y-auto bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200/60 dark:border-slate-700/60"
+          style={{
+            ...(moveMenuPosition.top !== undefined ? { top: moveMenuPosition.top } : {}),
+            ...(moveMenuPosition.bottom !== undefined ? { bottom: moveMenuPosition.bottom } : {}),
+            left: moveMenuPosition.left
+          }}
           onMouseEnter={cancelCloseMoveMenu}
           onMouseLeave={scheduleCloseMoveMenu}
         >
-          {flattenCategoryTree(categories).filter(({ cat }) => cat.id !== selectedCategory).map(({ cat, depth }) => (
+          {flattenCategoryTree(categories).filter(({ cat }) => isStreamView || cat.id !== selectedCategory).map(({ cat, depth }) => (
             <button
               key={cat.id}
               onClick={() => handleBatchMoveSelect(cat.id)}
