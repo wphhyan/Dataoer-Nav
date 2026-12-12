@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, ArrowUp, ArrowDown, Trash2, Edit2, Plus, Check, Palette, Square, CheckSquare, Eye, EyeOff, CornerDownRight } from 'lucide-react';
-import { Category } from '../../types';
+import { Category, CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { useDialog } from '../ui/DialogProvider';
 import Icon from '../ui/Icon';
 import { generateId } from '../../utils/id';
@@ -23,6 +23,12 @@ interface CategoryManagerModalProps {
   onDeleteCategory: (id: string) => void;
   onDeleteCategories?: (ids: string[]) => void;
   closeOnBackdrop?: boolean;
+  customIcons?: CustomIconItem[];
+  customIconLibraries?: CustomIconLibrarySource[];
+  disabledBuiltinIconLibraries?: string[];
+  onUpdateCustomIcons?: (next: CustomIconItem[]) => void;
+  onUpdateCustomIconLibraries?: (next: CustomIconLibrarySource[]) => void;
+  readOnly?: boolean;
 }
 
 const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
@@ -32,7 +38,13 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   onUpdateCategories,
   onDeleteCategory,
   onDeleteCategories,
-  closeOnBackdrop = true
+  closeOnBackdrop = true,
+  customIcons = [],
+  customIconLibraries = [],
+  disabledBuiltinIconLibraries = [],
+  onUpdateCustomIcons,
+  onUpdateCustomIconLibraries,
+  readOnly = false
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -546,6 +558,13 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 <div className="flex-1 overflow-auto p-4">
                   <React.Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">加载图标库...</div>}>
                     <IconSelector
+                      initialIcon={iconSelectorTarget === 'edit' ? editIcon : newCatIcon}
+                      customIcons={customIcons}
+                      customIconLibraries={customIconLibraries}
+                      disabledBuiltinIconLibraries={disabledBuiltinIconLibraries}
+                      onUpdateCustomIcons={onUpdateCustomIcons}
+                      onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}
+                      readOnly={readOnly}
                       onSelectIcon={(iconName) => {
                         handleIconSelect(iconName);
                         setIsIconSelectorOpen(false);

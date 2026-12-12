@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback } from 'react';
-import { LinkItem, Category, SiteSettings } from './types';
+import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySource } from './types';
 
 // Lazy load modal components for better code splitting
 const LinkModal = lazy(() => import('./components/modals/LinkModal'));
@@ -737,6 +737,16 @@ function App() {
     deleteCategoriesStore(catIds);
   };
 
+  const handleUpdateCustomIcons = useCallback((nextIcons: CustomIconItem[]) => {
+    if (!ensureEditable('编辑自定义图标')) return;
+    updateSiteSettings({ customIcons: nextIcons });
+  }, [ensureEditable, updateSiteSettings]);
+
+  const handleUpdateCustomIconLibraries = useCallback((nextLibraries: CustomIconLibrarySource[]) => {
+    if (!ensureEditable('管理图标库')) return;
+    updateSiteSettings({ customIconLibraries: nextLibraries });
+  }, [ensureEditable, updateSiteSettings]);
+
   // === Bookmarklet URL Handler ===
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -832,6 +842,12 @@ function App() {
             onDeleteCategory={handleDeleteCategory}
             onDeleteCategories={handleDeleteCategories}
             closeOnBackdrop={closeOnBackdrop}
+            customIcons={siteSettings.customIcons || []}
+            customIconLibraries={siteSettings.customIconLibraries || []}
+            disabledBuiltinIconLibraries={siteSettings.disabledBuiltinIconLibraries || []}
+            onUpdateCustomIcons={handleUpdateCustomIcons}
+            onUpdateCustomIconLibraries={handleUpdateCustomIconLibraries}
+            readOnly={isReadOnly}
           />
         )}
 
@@ -1149,6 +1165,12 @@ function App() {
                 : (selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID ? selectedCategory : undefined)
             }
             closeOnBackdrop={closeOnBackdrop}
+            customIcons={siteSettings.customIcons || []}
+            customIconLibraries={siteSettings.customIconLibraries || []}
+            disabledBuiltinIconLibraries={siteSettings.disabledBuiltinIconLibraries || []}
+            onUpdateCustomIcons={handleUpdateCustomIcons}
+            onUpdateCustomIconLibraries={handleUpdateCustomIconLibraries}
+            readOnly={isReadOnly}
           />
         )}
         {isPrivateModalOpen && (
@@ -1163,6 +1185,12 @@ function App() {
             aiConfig={aiConfig}
             defaultCategoryId={PRIVATE_CATEGORY_ID}
             closeOnBackdrop={closeOnBackdrop}
+            customIcons={siteSettings.customIcons || []}
+            customIconLibraries={siteSettings.customIconLibraries || []}
+            disabledBuiltinIconLibraries={siteSettings.disabledBuiltinIconLibraries || []}
+            onUpdateCustomIcons={handleUpdateCustomIcons}
+            onUpdateCustomIconLibraries={handleUpdateCustomIconLibraries}
+            readOnly={isReadOnly}
           />
         )}
       </Suspense>

@@ -28,6 +28,7 @@ import {
     Truck,
     Users
 } from 'lucide-react';
+import { isCorsSafeIconUrl, isImageIconValue, resolveIconUrl } from '../../utils/iconUrl';
 import { loadLucideIcons, isRenderableIcon, type LucideIcon } from '../../utils/lucideLoader';
 
 interface IconProps {
@@ -125,7 +126,46 @@ const DeferredIcon: React.FC<{ name: string; size: number; className?: string }>
     return <Deferred size={size} className={className} />;
 };
 
+const ImageCategoryIcon: React.FC<{ name: string; size: number; className?: string }> = ({
+    name,
+    size,
+    className
+}) => {
+    const resolved = React.useMemo(() => resolveIconUrl(name), [name]);
+    const [failed, setFailed] = React.useState(false);
+
+    React.useEffect(() => {
+        setFailed(false);
+    }, [resolved]);
+
+    if (failed || !resolved) {
+        return <Folder size={size} className={className} />;
+    }
+
+    const enableAnonymousCors = resolved.startsWith('https://') && isCorsSafeIconUrl(resolved);
+
+    return (
+        <img
+            src={resolved}
+            alt=""
+            width={size}
+            height={size}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            crossOrigin={enableAnonymousCors ? 'anonymous' : undefined}
+            className={`inline-block shrink-0 object-contain rounded-[3px] ${className || ''}`}
+            style={{ width: size, height: size }}
+            onError={() => setFailed(true)}
+        />
+    );
+};
+
 const Icon: React.FC<IconProps> = ({ name, size = 20, className }) => {
+    if (isImageIconValue(name)) {
+        return <ImageCategoryIcon name={name} size={size} className={className} />;
+    }
+
     const Eager = eagerIcons[name];
     if (Eager) {
         return <Eager size={size} className={className} />;

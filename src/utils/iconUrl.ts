@@ -10,6 +10,8 @@
  * 浏览器的连接复用主站，同一域名全网只需回源一次。
  */
 
+import { isSafeBookmarkIconUrl } from './urlSafety';
+
 /** 需要被改写为同源代理的第三方 favicon 服务域名 */
 const FAVICON_SERVICE_HOSTS = new Set([
     'www.faviconextractor.com',
@@ -66,8 +68,14 @@ export const isFaviconServiceUrl = (icon?: string): boolean => {
 export const isCorsSafeIconUrl = (icon?: string): boolean => {
     if (!icon) return false;
     if (icon.startsWith(FAVICON_PROXY_PREFIX) || /^data:image\//i.test(icon)) return true;
-    return icon.startsWith('https://api.iconify.design/');
+    return icon.startsWith('https://api.iconify.design/') || icon.startsWith('https://cdn.jsdelivr.net/gh/');
 };
+
+/**
+ * 判断图标字段是否为受信任的图片/图标地址（http/https、同源 /favicon/ 或 data:image/）。
+ * 用于区分图片 URL 与 Lucide 图标名 / emoji。
+ */
+export const isImageIconValue = (icon?: string): boolean => isSafeBookmarkIconUrl(icon);
 
 /**
  * 把图标地址规范化为可直接渲染的地址：

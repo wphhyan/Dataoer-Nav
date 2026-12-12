@@ -1,5 +1,23 @@
 export type CardStyle = 'detailed' | 'simple' | 'compact';
 export type NavigationLayout = 'stream' | 'single';
+export type CustomIconLibraryFormat = 'auto' | 'hd-icons' | 'selfhst' | 'dashboard-icons' | 'simple-list';
+
+export interface CustomIconLibrarySource {
+  id: string;
+  name: string;
+  url: string;
+  format?: CustomIconLibraryFormat;
+  enabled?: boolean;
+  createdAt: number;
+}
+
+export interface CustomIconItem {
+  id: string;
+  name: string;
+  url: string;
+  tags?: string[];
+  createdAt: number;
+}
 
 export interface LinkRoute {
   id: string;
@@ -59,6 +77,9 @@ export interface SiteSettings {
   showClock?: boolean;
   showHitokoto?: boolean;
   routeRules?: NetworkRouteRule[];
+  customIcons?: CustomIconItem[];
+  customIconLibraries?: CustomIconLibrarySource[];
+  disabledBuiltinIconLibraries?: string[];
 }
 
 export interface AppState {

@@ -38,6 +38,7 @@ export const SYNC_DEBOUNCE_MS = 3000; // 3秒内无新操作则触发同步
 export const SYNC_API_ENDPOINT = '/api/v1/sync';
 export const AI_PROXY_API_ENDPOINT = '/api/v1/ai-proxy';
 export const SITE_META_API_ENDPOINT = '/api/v1/meta';
+export const ICON_LIBRARY_API_ENDPOINT = '/api/v1/icon-library';
 // Sync API/Schema Versions
 export const SYNC_API_VERSION = 'v1';
 export const SYNC_DATA_SCHEMA_VERSION = 1;

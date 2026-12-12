@@ -725,3 +725,116 @@ test('site metadata endpoint enforces method, auth, SSRF guards, HTML parsing, c
         assert.deepEqual(json.icons.map(i => i.url), ['/favicon/api.example.com', 'https://api.example.com/favicon.ico']);
     });
 });
+
+test('icon library proxy API validates auth, SSRF targets, redirects, JSON parsing, and valid payloads', async () => {
+    const env = makeEnv();
+
+    // 1. Method guard
+    const methodRes = await worker.fetch(new Request('https://nav.example.com/api/v1/icon-library', { method: 'GET' }), env, mockCtx);
+    assert.equal(methodRes.status, 405);
+
+    // 2. Auth guard
+    const noAuthRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/icon-library', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: 'https://cdn.example.com/icons.json' }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(noAuthRes.status, 401);
+    const noAuthJson = await noAuthRes.json();
+    assert.equal(noAuthJson.code, 'ICON_LIBRARY_AUTH_REQUIRED');
+
+    // 3. SSRF private/loopback guard
+    for (const blockedUrl of [
+        'http://192.168.1.10/icons.json',
+        'http://127.0.0.1:8080/icons.json',
+        'http://localhost/icons.json',
+    ]) {
+        const ssrfRes = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/icon-library', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: blockedUrl }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(ssrfRes.status, 400);
+        const ssrfJson = await ssrfRes.json();
+        assert.equal(ssrfJson.code, 'INVALID_TARGET');
+    }
+
+    // 4. Valid public JSON payload
+    await withMockFetch(async () => new Response(JSON.stringify({ icons: [{ name: 'nas', url: 'https://cdn.example.com/nas.png' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+    }), async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/icon-library', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: 'https://cdn.example.com/icons.json' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 200);
+        const json = await res.json();
+        assert.equal(json.ok, true);
+        assert.equal(json.finalUrl, 'https://cdn.example.com/icons.json');
+        assert.equal(json.data.icons[0].name, 'nas');
+    });
+
+    // 5. Invalid JSON from upstream
+    await withMockFetch(async () => new Response('<html>not json</html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+    }), async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/icon-library', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: 'https://cdn.example.com/bad.json' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 422);
+        const json = await res.json();
+        assert.equal(json.code, 'INVALID_UPSTREAM_JSON');
+    });
+
+    // 6. Redirect to private IP blocked
+    await withMockFetch(async () => new Response(null, {
+        status: 302,
+        headers: { Location: 'http://127.0.0.1/secret.json' },
+    }), async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/icon-library', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: 'https://cdn.example.com/redirect.json' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 502);
+        const json = await res.json();
+        assert.equal(json.code, 'INVALID_TARGET');
+    });
+});
