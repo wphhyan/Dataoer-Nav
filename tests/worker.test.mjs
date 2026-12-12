@@ -530,3 +530,198 @@ test('Worker enforces exact API routes, non-cached asset 404s, SPA fallback, and
     );
     assert.equal(badHostFavicon.status, 404);
 });
+
+test('site metadata endpoint enforces method, auth, SSRF guards, HTML parsing, charset decoding, prefix limit, and non-HTML fallback', async () => {
+    const env = makeEnv();
+
+    // 1. Method guard (GET -> 405 Allow: POST)
+    const getRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/meta', { method: 'GET' }),
+        env,
+        mockCtx
+    );
+    assert.equal(getRes.status, 405);
+    assert.equal(getRes.headers.get('Allow'), 'POST');
+
+    // 2. Auth guard (no password / wrong password -> 401 META_AUTH_REQUIRED without wildcard CORS)
+    for (const headers of [{ 'Content-Type': 'application/json' }, { 'Content-Type': 'application/json', 'X-Sync-Password': 'wrong' }]) {
+        const unauthRes = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/meta', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ url: 'https://example.com' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(unauthRes.status, 401);
+        assert.equal(unauthRes.headers.get('Access-Control-Allow-Origin'), null);
+        const body = await unauthRes.json();
+        assert.equal(body.code, 'META_AUTH_REQUIRED');
+    }
+
+    // 3. SSRF blocklist (loopback, RFC1918, link-local, IPv6, .local, and unsafe redirects)
+    const ssrfTargets = [
+        'http://127.0.0.1:8080',
+        'http://192.168.3.8:3425/v1',
+        'http://10.0.0.1/admin',
+        'http://169.254.169.254/latest/meta-data',
+        'http://[::1]:3000',
+        'http://nas.local:5000',
+        'ftp://example.com/file',
+    ];
+    for (const target of ssrfTargets) {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/meta', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: target }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 400, `expected 400 for SSRF target ${target}`);
+        assert.equal((await res.json()).code, 'INVALID_TARGET');
+    }
+
+    await withMockFetch(async () => new Response(null, {
+        status: 302,
+        headers: { Location: 'http://192.168.1.1/login' },
+    }), async () => {
+        const redirectRes = await worker.fetch(
+            new Request('https://nav.example.com/api/meta', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: 'https://public.example.com' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(redirectRes.status, 502);
+        assert.equal((await redirectRes.json()).code, 'INVALID_TARGET');
+    });
+
+    // 4. Normal HTML extraction: entity decoding, out-of-order attributes, ignoring script fake titles, filtering private icons
+    const sampleHtml = `<!doctype html><html><head>
+        <script>const s = "<title>Fake Script Title</title>";</script>
+        <title>GitHub &amp; Code &#x2605;</title>
+        <meta content="Where developers build software &quot;together&quot;" name="description">
+        <link href="/assets/logo.svg" type="image/svg+xml" rel="icon">
+        <link sizes="180x180" rel="apple-touch-icon" href="https://cdn.example.com/apple.png">
+        <link rel="icon" href="http://127.0.0.1/evil.png">
+        <link rel="icon" href="/assets/logo.svg">
+    </head><body><h1>Hello</h1></body></html>`;
+
+    await withMockFetch(async () => new Response(sampleHtml, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }), async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/meta', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: 'https://github.com/explore' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 200);
+        const json = await res.json();
+        assert.equal(json.ok, true);
+        assert.equal(json.title, 'GitHub & Code ★');
+        assert.equal(json.description, 'Where developers build software "together"');
+        const urls = json.icons.map(i => i.url);
+        assert.ok(urls.includes('/favicon/github.com'));
+        assert.ok(urls.includes('https://github.com/assets/logo.svg'));
+        assert.ok(urls.includes('https://cdn.example.com/apple.png'));
+        assert.ok(urls.includes('https://github.com/favicon.ico'));
+        assert.equal(urls.some(u => u.includes('127.0.0.1')), false);
+        assert.equal(new Set(urls).size, urls.length);
+    });
+
+    // 4b. GBK charset decoding via <meta charset="gbk">
+    const gbkHead = Buffer.from('<html><head><meta charset="gbk"><title>', 'ascii');
+    const gbkZhongWen = Buffer.from([0xD6, 0xD0, 0xCE, 0xC4]); // "中文" in GBK
+    const gbkTail = Buffer.from('</title></head><body></body></html>', 'ascii');
+    const gbkBytes = Buffer.concat([gbkHead, gbkZhongWen, gbkTail]);
+    await withMockFetch(async () => new Response(gbkBytes, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+    }), async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/meta', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: 'https://gbk.example.com' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 200);
+        const json = await res.json();
+        assert.equal(json.ok, true);
+        assert.equal(json.title, '中文');
+    });
+
+    // 5. Large HTML (> 128KB) streaming prefix truncation still parses <head>
+    const largeHtml = `<html><head><title>Prefix Head Title</title><meta name="description" content="Prefix Desc"></head><body>${'x'.repeat(200 * 1024)}</body></html>`;
+    await withMockFetch(async () => new Response(largeHtml, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+    }), async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/meta', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: 'https://large.example.com' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 200);
+        const json = await res.json();
+        assert.equal(json.ok, true);
+        assert.equal(json.title, 'Prefix Head Title');
+        assert.equal(json.description, 'Prefix Desc');
+    });
+
+    // 6. Non-HTML response safely skips parsing and returns fallback icons
+    await withMockFetch(async () => new Response(JSON.stringify({ hello: 'world' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+    }), async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/meta', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'sync-pass',
+                },
+                body: JSON.stringify({ url: 'https://api.example.com/v1/info' }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 200);
+        const json = await res.json();
+        assert.equal(json.ok, true);
+        assert.equal(json.title, '');
+        assert.equal(json.description, '');
+        assert.deepEqual(json.icons.map(i => i.url), ['/favicon/api.example.com', 'https://api.example.com/favicon.ico']);
+    });
+});

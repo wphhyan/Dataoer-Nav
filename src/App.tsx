@@ -45,8 +45,8 @@ import {
   GITHUB_REPO_URL,
   PRIVATE_CATEGORY_ID
 } from './utils/constants';
-import { getCategoryScopeIds, getChildCategories, isTopLevelCategory } from './utils/categoryTree';
-import { normalizeSafeHttpUrl } from './utils/urlSafety';
+import { getCategoryScopeIds, getChildCategories, groupLinksBySubcategory, isTopLevelCategory } from './utils/categoryTree';
+import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 
 const NOOP = () => {};
 
@@ -148,6 +148,7 @@ function App() {
     editingPrivateLink,
     prefillPrivateLink,
     privateCategories,
+    privateLinks,
     isPrivateView,
     displayedPrivateLinks,
     privateCount,
@@ -224,7 +225,8 @@ function App() {
       result = result.filter(l =>
         l.title.toLowerCase().includes(q) ||
         l.url.toLowerCase().includes(q) ||
-        (l.description && l.description.toLowerCase().includes(q))
+        (l.description && l.description.toLowerCase().includes(q)) ||
+        (l.note && l.note.toLowerCase().includes(q))
       );
     }
 
@@ -242,6 +244,16 @@ function App() {
   }, [visibleLinks, selectedCategory, searchQuery, categories]);
 
   const activeDisplayedLinks = isPrivateView ? displayedPrivateLinks : displayedLinks;
+
+  const visualOrderedIds = useMemo(() => {
+    if (!searchQuery && selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID) {
+      const grouped = groupLinksBySubcategory(visibleCategories, selectedCategory, displayedLinks);
+      if (grouped) {
+        return grouped.flatMap(group => group.links.map(link => link.id));
+      }
+    }
+    return displayedLinks.map(link => link.id);
+  }, [searchQuery, selectedCategory, visibleCategories, displayedLinks]);
 
   // === Guarded Mutations ===
   const updateDataForMutations = useCallback((nextLinks: LinkItem[], nextCategories: Category[]) => {
@@ -273,6 +285,9 @@ function App() {
     links,
     categories,
     displayedLinks,
+    orderedIds: visualOrderedIds,
+    selectedCategory,
+    searchQuery,
     updateData: updateDataForMutations
   });
 
@@ -285,7 +300,10 @@ function App() {
   const effectiveBatchDelete = (isPrivateView || isReadOnly) ? NOOP : handleBatchDelete;
   const effectiveBatchPin = (isPrivateView || isReadOnly) ? NOOP : handleBatchPin;
   const effectiveBatchMove = (isPrivateView || isReadOnly) ? NOOP : handleBatchMove;
-  const handleLinkSelect = (isPrivateView || isReadOnly) ? NOOP : toggleLinkSelection;
+  const handleLinkSelect = useCallback((id: string, event?: React.MouseEvent) => {
+    if (isPrivateView || isReadOnly) return;
+    toggleLinkSelection(id, event);
+  }, [isPrivateView, isReadOnly, toggleLinkSelection]);
 
   const {
     contextMenu,
@@ -599,9 +617,15 @@ function App() {
   }, [siteSettings.grayScale]);
 
   const closeOnBackdrop = siteSettings.closeOnBackdrop ?? false;
-  const backgroundImage = siteSettings.backgroundImage?.trim();
-  const useCustomBackground = !!siteSettings.backgroundImageEnabled && !!backgroundImage;
+  const rawBackgroundImage = siteSettings.backgroundImage?.trim() || '';
+  const safeBackgroundImage = rawBackgroundImage && isSafeBookmarkIconUrl(rawBackgroundImage)
+    ? rawBackgroundImage.replace(/["\\\r\n]/g, '')
+    : '';
+  const useCustomBackground = !!siteSettings.backgroundImageEnabled && !!safeBackgroundImage;
   const backgroundMotion = siteSettings.backgroundMotion ?? false;
+  const backgroundBlur = siteSettings.backgroundBlur ?? 0;
+  const backgroundMaskLight = siteSettings.backgroundMaskLight ?? 15;
+  const backgroundMaskDark = siteSettings.backgroundMaskDark ?? 55;
 
   // === Render ===
   return (
@@ -741,12 +765,26 @@ function App() {
 
       {/* Main Content */}
       <main className={`flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}>
-        <div className="absolute inset-0 pointer-events-none">
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
           {useCustomBackground && (
-            <div
-              className="absolute inset-0 bg-center bg-cover"
-              style={{ backgroundImage: `url("${backgroundImage}")` }}
-            />
+            <>
+              <div
+                className="absolute bg-center bg-cover transition-[filter] duration-200"
+                style={{
+                  inset: backgroundBlur > 0 ? `-${Math.min(48, backgroundBlur * 2)}px` : '0px',
+                  backgroundImage: `url("${safeBackgroundImage}")`,
+                  filter: backgroundBlur > 0 ? `blur(${backgroundBlur}px)` : undefined
+                }}
+              />
+              <div
+                className="absolute inset-0 dark:hidden"
+                style={{ backgroundColor: `rgba(248, 250, 252, ${backgroundMaskLight / 100})` }}
+              />
+              <div
+                className="absolute inset-0 hidden dark:block"
+                style={{ backgroundColor: `rgba(5, 7, 15, ${backgroundMaskDark / 100})` }}
+              />
+            </>
           )}
 
           {/* Light Mode Background */}
@@ -884,6 +922,7 @@ function App() {
             onSave={editingLink ? handleEditLink : handleAddLink}
             onDelete={editingLink ? handleDeleteLink : undefined}
             categories={visibleCategories}
+            existingLinks={links}
             initialData={editingLink || (prefillLink as LinkItem)}
             aiConfig={aiConfig}
             defaultCategoryId={selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID ? selectedCategory : undefined}
@@ -897,6 +936,7 @@ function App() {
             onSave={editingPrivateLink ? handlePrivateEditLink : handlePrivateAddLink}
             onDelete={editingPrivateLink ? handlePrivateDeleteLink : undefined}
             categories={privateCategories}
+            existingLinks={privateLinks}
             initialData={editingPrivateLink || (prefillPrivateLink as LinkItem)}
             aiConfig={aiConfig}
             defaultCategoryId={PRIVATE_CATEGORY_ID}

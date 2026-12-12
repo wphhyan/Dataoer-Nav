@@ -83,7 +83,8 @@ export function usePrivateVault({
       result = result.filter(l =>
         l.title.toLowerCase().includes(q) ||
         l.url.toLowerCase().includes(q) ||
-        (l.description && l.description.toLowerCase().includes(q))
+        (l.description && l.description.toLowerCase().includes(q)) ||
+        (l.note && l.note.toLowerCase().includes(q))
       );
     }
 
@@ -421,6 +422,7 @@ export function usePrivateVault({
     editingPrivateLink,
     prefillPrivateLink,
     privateCategories,
+    privateLinks,
     isPrivateView,
     displayedPrivateLinks,
     privateCount,

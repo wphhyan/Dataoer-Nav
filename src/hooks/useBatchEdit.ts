@@ -1,35 +1,77 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { LinkItem, Category } from '../types';
 import { useDialog } from '../components/ui/DialogProvider';
+import { computeNextSelection } from '../utils/batchSelection';
 
 interface UseBatchEditProps {
     links: LinkItem[];
     categories: Category[];
     displayedLinks: LinkItem[];
+    orderedIds?: string[];
+    selectedCategory?: string;
+    searchQuery?: string;
     updateData: (links: LinkItem[], categories: Category[]) => void;
 }
 
-export function useBatchEdit({ links, categories, displayedLinks, updateData }: UseBatchEditProps) {
+export function useBatchEdit({
+    links,
+    categories,
+    displayedLinks,
+    orderedIds,
+    selectedCategory,
+    searchQuery,
+    updateData
+}: UseBatchEditProps) {
     const [isBatchEditMode, setIsBatchEditMode] = useState(false);
     const [selectedLinks, setSelectedLinks] = useState<Set<string>>(new Set());
+    const lastAnchorIdRef = useRef<string | null>(null);
     const { notify, confirm } = useDialog();
+
+    useEffect(() => {
+        lastAnchorIdRef.current = null;
+    }, [selectedCategory, searchQuery]);
+
+    useEffect(() => {
+        if (!isBatchEditMode) return;
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            if (document.querySelector('.fixed.inset-0.z-50')) return;
+            const target = e.target as HTMLElement | null;
+            const tag = target?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+                return;
+            }
+            e.preventDefault();
+            setIsBatchEditMode(false);
+            setSelectedLinks(new Set());
+            lastAnchorIdRef.current = null;
+        };
+
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [isBatchEditMode]);
 
     const toggleBatchEditMode = useCallback(() => {
         setIsBatchEditMode(prev => !prev);
         setSelectedLinks(new Set()); // Clear selections when exiting
+        lastAnchorIdRef.current = null;
     }, []);
 
-    const toggleLinkSelection = useCallback((linkId: string) => {
-        setSelectedLinks(prev => {
-            const newSet = new Set(prev);
-            if (newSet.has(linkId)) {
-                newSet.delete(linkId);
-            } else {
-                newSet.add(linkId);
-            }
-            return newSet;
+    const toggleLinkSelection = useCallback((linkId: string, event?: { shiftKey?: boolean }) => {
+        const effectiveOrderedIds = orderedIds && orderedIds.length > 0
+            ? orderedIds
+            : displayedLinks.map(link => link.id);
+        const { nextSelection, nextAnchorId } = computeNextSelection({
+            orderedIds: effectiveOrderedIds,
+            currentSelection: selectedLinks,
+            clickedId: linkId,
+            anchorId: lastAnchorIdRef.current,
+            shiftKey: Boolean(event?.shiftKey)
         });
-    }, []);
+        lastAnchorIdRef.current = nextAnchorId;
+        setSelectedLinks(nextSelection);
+    }, [orderedIds, displayedLinks, selectedLinks]);
 
     const handleBatchDelete = useCallback(async () => {
         if (selectedLinks.size === 0) {
@@ -50,6 +92,7 @@ export function useBatchEdit({ links, categories, displayedLinks, updateData }: 
         const newLinks = links.filter(link => !selectedLinks.has(link.id));
         updateData(newLinks, categories);
         setSelectedLinks(new Set());
+        lastAnchorIdRef.current = null;
         setIsBatchEditMode(false);
     }, [selectedLinks, links, categories, updateData, notify, confirm]);
 
@@ -64,6 +107,7 @@ export function useBatchEdit({ links, categories, displayedLinks, updateData }: 
         );
         updateData(newLinks, categories);
         setSelectedLinks(new Set());
+        lastAnchorIdRef.current = null;
         setIsBatchEditMode(false);
     }, [selectedLinks, links, categories, updateData, notify]);
 
@@ -102,10 +146,12 @@ export function useBatchEdit({ links, categories, displayedLinks, updateData }: 
 
         updateData(newLinks, categories);
         setSelectedLinks(new Set());
+        lastAnchorIdRef.current = null;
     }, [selectedLinks, links, categories, updateData, displayedLinks, notify]);
 
     const handleSelectAll = useCallback(() => {
         const currentLinkIds = displayedLinks.map(link => link.id);
+        lastAnchorIdRef.current = null;
 
         if (selectedLinks.size === currentLinkIds.length && currentLinkIds.every(id => selectedLinks.has(id))) {
             setSelectedLinks(new Set());

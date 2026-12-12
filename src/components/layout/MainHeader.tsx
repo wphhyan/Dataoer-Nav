@@ -85,6 +85,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const isComposingRef = React.useRef(false);
 
   React.useEffect(() => {
     if (isIconHovered || isPopupHovered) {
@@ -116,6 +117,23 @@ const MainHeader: React.FC<MainHeaderProps> = ({
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
         searchInputRef.current?.focus();
+        return;
+      }
+
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/') {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+          return;
+        }
+        if (document.querySelector('.fixed.inset-0.z-50')) {
+          return;
+        }
+        const inputEl = searchInputRef.current;
+        if (inputEl && inputEl.offsetParent !== null) {
+          e.preventDefault();
+          inputEl.focus();
+        }
       }
     };
 
@@ -236,18 +254,34 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             }
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              isComposingRef.current = false;
+            }}
             onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.currentTarget.blur();
+                return;
+              }
               if (e.key === 'Enter' && searchMode === 'external') {
+                if (isComposingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) {
+                  return;
+                }
                 onExternalSearch();
               }
             }}
-            className="w-full h-full pl-10 pr-20 bg-transparent text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:ring-0"
+            className="w-full h-full pl-10 pr-24 bg-transparent text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:ring-0"
             style={{ fontSize: '14px' }}
             inputMode="search"
             enterKeyHint="search"
           />
 
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 pointer-events-none select-none">
+          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none select-none">
+            <kbd className="hidden md:inline-flex h-5 items-center rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 font-mono text-[10px] font-medium text-slate-500 dark:text-slate-400 border-b-2">
+              /
+            </kbd>
             <kbd className="hidden md:inline-flex h-5 items-center gap-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 font-mono text-[10px] font-medium text-slate-500 dark:text-slate-400 border-b-2">
               <span className="text-xs">⌘</span>K
             </kbd>

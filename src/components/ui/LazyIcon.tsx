@@ -1,6 +1,7 @@
 import React from 'react';
 import { resolveIconUrl } from '../../utils/iconUrl';
 import { useInViewOnce } from '../../hooks/useInViewOnce';
+import { DarkIconTreatment, detectImageDarkTreatment } from '../../utils/darkIconDetect';
 
 interface LazyIconProps {
     /** 图标地址；第三方 favicon 服务地址会被自动改写为同源代理地址 */
@@ -30,6 +31,7 @@ const LazyIcon: React.FC<LazyIconProps> = ({
     const { ref, inView } = useInViewOnce<HTMLSpanElement>();
     const [loaded, setLoaded] = React.useState(false);
     const [failed, setFailed] = React.useState(false);
+    const [treatment, setTreatment] = React.useState<DarkIconTreatment>('normal');
 
     const url = React.useMemo(() => resolveIconUrl(src), [src]);
     const [prevUrl, setPrevUrl] = React.useState(url);
@@ -37,11 +39,17 @@ const LazyIcon: React.FC<LazyIconProps> = ({
         setPrevUrl(url);
         setLoaded(false);
         setFailed(false);
+        setTreatment('normal');
     }
     const showImage = Boolean(url) && inView && !failed;
 
     return (
-        <span ref={ref} className={`relative inline-flex items-center justify-center shrink-0 ${sizeClassName}`}>
+        <span
+            ref={ref}
+            className={`relative inline-flex items-center justify-center shrink-0 ${sizeClassName} ${
+                treatment === 'light-plate' ? 'dark:bg-white/90 dark:rounded-md dark:p-0.5' : ''
+            }`}
+        >
             {!loaded && (
                 <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-slate-400 dark:text-slate-500 uppercase">
                     {fallback}
@@ -55,8 +63,13 @@ const LazyIcon: React.FC<LazyIconProps> = ({
                     loading="lazy"
                     decoding="async"
                     draggable={false}
-                    className={`${sizeClassName} object-contain`}
-                    onLoad={() => setLoaded(true)}
+                    className={`${sizeClassName} object-contain ${
+                        treatment === 'invert' ? 'dark:invert dark:brightness-110' : ''
+                    }`}
+                    onLoad={(e) => {
+                        setLoaded(true);
+                        setTreatment(detectImageDarkTreatment(e.currentTarget, url));
+                    }}
                     onError={() => setFailed(true)}
                 />
             )}

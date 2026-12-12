@@ -4,6 +4,7 @@ import { Category, LinkItem, SearchConfig, AIConfig } from '../../types';
 import { parseBookmarks } from '../../services/bookmarkParser';
 import { useDialog } from '../ui/DialogProvider';
 import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
+import { normalizeUrlForCompare } from '../../utils/linkHelpers';
 
 interface ImportModalProps {
     isOpen: boolean;
@@ -32,27 +33,6 @@ const getFolderKey = (path?: string[]) => JSON.stringify(path || []);
 const getFolderLabel = (path?: string[]) => {
     if (!path || path.length === 0) return '根目录';
     return path.join(' / ');
-};
-
-const normalizeUrlForCompare = (input: string) => {
-    const raw = (input || '').trim();
-    if (!raw) return '';
-    const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw);
-    const withScheme = hasScheme ? raw : `https://${raw}`;
-    try {
-        const url = new URL(withScheme);
-        url.hash = '';
-        url.hostname = url.hostname.toLowerCase();
-        if ((url.protocol === 'http:' && url.port === '80') || (url.protocol === 'https:' && url.port === '443')) {
-            url.port = '';
-        }
-        if (url.pathname !== '/' && url.pathname.endsWith('/')) {
-            url.pathname = url.pathname.replace(/\/+$/, '');
-        }
-        return url.toString();
-    } catch {
-        return raw.replace(/\/+$/, '');
-    }
 };
 
 const ImportModal: React.FC<ImportModalProps> = ({

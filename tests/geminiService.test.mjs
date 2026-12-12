@@ -7,6 +7,8 @@ const {
     resolveOpenAIChatEndpoint,
     resolveOpenAIModelsEndpoint,
     fetchAvailableModelsDetailed,
+    generateLinkDescription,
+    suggestCategory,
 } = await loadTsModule('src/services/geminiService.ts');
 
 const createMockStorage = (initial = {}) => {
@@ -309,4 +311,52 @@ test('browser mode handles mixed content, same-origin AI proxy, 404 fallback, au
             assert.match(res.error || '', item.pattern);
         });
     }
+});
+
+test('generateLinkDescription and suggestCategory inject optional pageContext while staying backward-compatible', async () => {
+    const prompts = [];
+    await withMockGlobals({
+        fetchImpl: async (_url, init) => {
+            const parsed = JSON.parse(init.body);
+            prompts.push(parsed.messages[1].content);
+            return new Response(
+                JSON.stringify({
+                    choices: [{ message: { content: prompts.length % 2 === 1 ? '代码托管平台' : 'dev' } }],
+                }),
+                { status: 200 }
+            );
+        },
+    }, async () => {
+        const config = {
+            provider: 'openai',
+            apiKey: 'sk-test',
+            baseUrl: 'https://api.example.com/v1',
+            model: 'gpt-4o-mini',
+        };
+        const categories = [
+            { id: 'common', name: '常用推荐' },
+            { id: 'dev', name: '开发工具' },
+        ];
+
+        const desc = await generateLinkDescription('GitHub', 'https://github.com', config, {
+            pageTitle: 'GitHub: Build software together',
+            pageDescription: 'GitHub is where people build software.',
+        });
+        assert.equal(desc, '代码托管平台');
+
+        const cat = await suggestCategory('GitHub', 'https://github.com', categories, config, {
+            pageTitle: 'GitHub: Build software together',
+            pageDescription: 'GitHub is where people build software.',
+        });
+        assert.equal(cat, 'dev');
+
+        // Backward compatibility without pageContext
+        const plainDesc = await generateLinkDescription('GitHub', 'https://github.com', config);
+        assert.equal(plainDesc, '代码托管平台');
+    });
+
+    assert.match(prompts[0], /Page Title: GitHub: Build software together/);
+    assert.match(prompts[0], /Page Meta Description: GitHub is where people build software\./);
+    assert.match(prompts[1], /Page Title: GitHub: Build software together/);
+    assert.doesNotMatch(prompts[2], /Page Title:/);
 });

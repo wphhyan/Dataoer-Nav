@@ -1,6 +1,6 @@
 import React from 'react';
 import { LinkItem } from '../../types';
-import { EyeOff, Settings } from 'lucide-react';
+import { EyeOff, Settings, StickyNote } from 'lucide-react';
 import { getIconToneClass, getIconToneStyle } from '../../utils/iconTone';
 import { getSafeHref } from '../../utils/urlSafety';
 import LazyIcon from './LazyIcon';
@@ -11,7 +11,7 @@ interface LinkCardProps {
     isBatchEditMode: boolean;
     isSelected: boolean;
     readOnly?: boolean;
-    onSelect: (id: string) => void;
+    onSelect: (id: string, event?: React.MouseEvent) => void;
     onContextMenu: (e: React.MouseEvent, link: LinkItem) => void;
     onEdit: (link: LinkItem) => void;
 }
@@ -33,7 +33,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
         group relative transition-[box-shadow,border-color] duration-200 rounded-2xl
         border bg-white dark:bg-slate-900/85
         ${isBatchEditMode
-            ? 'cursor-pointer border-slate-200 dark:border-white/10'
+            ? 'cursor-pointer select-none border-slate-200 dark:border-white/10'
             : 'hover:shadow-xl hover:shadow-accent/10 shadow-sm shadow-slate-200/50 dark:shadow-none cursor-pointer'
         }
         ${isSelected
@@ -74,7 +74,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const renderContent = () => (
         <>
             {/* Icon + Title Row */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
                 <div className={iconContainerClasses} style={customToneStyle}>
                     <LazyIcon
                         src={link.icon}
@@ -85,6 +85,11 @@ const LinkCard: React.FC<LinkCardProps> = ({
                 <h3 className={titleClasses} title={link.title}>
                     {link.title}
                 </h3>
+                {link.note && (
+                    <span title={link.note} className="shrink-0 text-slate-400/80 dark:text-slate-500">
+                        <StickyNote size={13} />
+                    </span>
+                )}
             </div>
 
             {/* Description */}
@@ -99,7 +104,11 @@ const LinkCard: React.FC<LinkCardProps> = ({
     return (
         <div
             className={cardClasses}
-            onClick={() => isBatchEditMode && onSelect(link.id)}
+            onClick={(e) => {
+                if (!isBatchEditMode) return;
+                if (e.shiftKey) e.preventDefault();
+                onSelect(link.id, e);
+            }}
             onContextMenu={(e) => onContextMenu(e, link)}
         >
             {isBatchEditMode ? (
