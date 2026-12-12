@@ -1,6 +1,6 @@
 import React from 'react';
-import { RotateCcw, LayoutGrid, List, Grid3X3 } from 'lucide-react';
-import { CardStyle, SiteSettings } from '../../../types';
+import { RotateCcw, LayoutGrid, List, Grid3X3, Layers, FolderOpen } from 'lucide-react';
+import { CardStyle, NavigationLayout, SiteSettings } from '../../../types';
 import { isSafeBookmarkIconUrl } from '../../../utils/urlSafety';
 
 interface AppearanceTabProps {
@@ -46,6 +46,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
     const showGreeting = settings.showGreeting ?? true;
     const showClock = settings.showClock ?? true;
     const showHitokoto = settings.showHitokoto ?? true;
+    const navigationLayout = settings.navigationLayout ?? 'stream';
     const rawBg = settings.backgroundImage?.trim() || '';
     const safePreviewBg = rawBg && isSafeBookmarkIconUrl(rawBg) ? rawBg.replace(/["\\\r\n]/g, '') : '';
 
@@ -54,6 +55,16 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
         onChange('backgroundMaskLight', 15);
         onChange('backgroundMaskDark', 55);
     };
+
+    const layoutModeOptions: Array<{
+        value: NavigationLayout;
+        title: string;
+        desc: string;
+        icon: React.ComponentType<{ size?: number; className?: string }>;
+    }> = [
+        { value: 'stream', title: '连贯瀑布流', desc: '默认：全部分类纵向平铺，左侧菜单滚动定位', icon: Layers },
+        { value: 'single', title: '单分类切换', desc: '经典：点击左侧分类仅展示当前分组', icon: FolderOpen }
+    ];
 
     const cardViewOptions: Array<{
         value: CardStyle;
@@ -79,6 +90,39 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange }) => 
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {/* Navigation Layout Mode Option */}
+            <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">主界面浏览模式 (Layout Mode)</label>
+                <div className="grid grid-cols-2 gap-3">
+                    {layoutModeOptions.map((option) => {
+                        const isActive = navigationLayout === option.value;
+                        const IconComp = option.icon;
+                        return (
+                            <button
+                                key={option.value}
+                                type="button"
+                                onClick={() => onChange('navigationLayout', option.value)}
+                                className={`p-3 rounded-xl border text-left transition-all ${
+                                    isActive
+                                        ? 'bg-accent/10 border-accent ring-2 ring-accent/20 text-accent'
+                                        : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                }`}
+                            >
+                                <div className="flex items-center gap-2 mb-1.5">
+                                    <IconComp size={16} className={isActive ? 'text-accent' : 'text-slate-500 dark:text-slate-400'} />
+                                    <span className="text-xs font-bold">{option.title}</span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                    {option.desc}
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-800" />
+
             {/* Card View Style Option */}
             <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">卡片视图样式 (Card View)</label>

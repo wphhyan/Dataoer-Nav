@@ -1,4 +1,5 @@
 export type CardStyle = 'detailed' | 'simple' | 'compact';
+export type NavigationLayout = 'stream' | 'single';
 
 export interface LinkRoute {
   id: string;
@@ -42,6 +43,7 @@ export interface SiteSettings {
   navTitle: string;
   favicon: string;
   cardStyle: CardStyle;
+  navigationLayout?: NavigationLayout;
   siteMode?: 'personal' | 'webmaster'; // 'webmaster' = public read-only site
   accentColor?: string; // RGB values e.g. "99 102 241"
   grayScale?: 'slate' | 'zinc' | 'neutral'; // Background tone

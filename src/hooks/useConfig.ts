@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AIConfig, CardStyle, SiteSettings } from '../types';
+import { AIConfig, CardStyle, NavigationLayout, SiteSettings } from '../types';
 import { AI_CONFIG_KEY, DEFAULT_NAV_TITLE, DEFAULT_SITE_TITLE, SITE_SETTINGS_KEY } from '../utils/constants';
 import { sanitizeNetworkRouteRules } from '../utils/linkRoutes';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
@@ -16,6 +16,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     navTitle: DEFAULT_NAV_TITLE,
     favicon: '',
     cardStyle: 'detailed',
+    navigationLayout: 'stream',
     siteMode: 'personal',
     accentColor: '99 102 241',
     grayScale: 'slate',
@@ -57,6 +58,9 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         : incoming.cardStyle === 'compact'
             ? 'compact'
             : 'detailed';
+    const navigationLayout: NavigationLayout = incoming.navigationLayout === 'single'
+        ? 'single'
+        : 'stream';
 
     return {
         ...DEFAULT_SITE_SETTINGS,
@@ -65,6 +69,7 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         navTitle: typeof incoming.navTitle === 'string' && incoming.navTitle.trim() ? incoming.navTitle : DEFAULT_SITE_SETTINGS.navTitle,
         favicon: typeof incoming.favicon === 'string' ? incoming.favicon : DEFAULT_SITE_SETTINGS.favicon,
         cardStyle,
+        navigationLayout,
         siteMode: incoming.siteMode === 'webmaster' ? 'webmaster' : 'personal',
         accentColor: typeof incoming.accentColor === 'string' && incoming.accentColor.trim() ? incoming.accentColor : DEFAULT_SITE_SETTINGS.accentColor,
         grayScale: incoming.grayScale === 'zinc' || incoming.grayScale === 'neutral' ? incoming.grayScale : 'slate',

@@ -1,10 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { LinkItem, Category } from '../types';
+import { PRIVATE_CATEGORY_ID } from '../utils/constants';
 
 interface UseSortingProps {
     links: LinkItem[];
     categories: Category[];
     selectedCategory: string;
+    isStreamMode?: boolean;
     updateData: (links: LinkItem[], categories: Category[]) => void;
     reorderLinks: (activeId: string, overId: string, categoryId: string) => void;
     reorderPinnedLinks: (activeId: string, overId: string) => void;
@@ -14,6 +16,7 @@ export function useSorting({
     links,
     categories,
     selectedCategory,
+    isStreamMode = false,
     updateData,
     reorderLinks,
     reorderPinnedLinks
@@ -70,6 +73,26 @@ export function useSorting({
 
     // 排序中切换分类时自动回滚并退出排序模式
     useEffect(() => {
+        if (isStreamMode) {
+            if (selectedCategory === PRIVATE_CATEGORY_ID) {
+                if (isSortingMode !== null) {
+                    if (linksSnapshotRef.current) {
+                        updateData(linksSnapshotRef.current, categories);
+                        linksSnapshotRef.current = null;
+                    }
+                    setIsSortingMode(null);
+                }
+                if (isSortingPinned) {
+                    if (linksSnapshotRef.current) {
+                        updateData(linksSnapshotRef.current, categories);
+                        linksSnapshotRef.current = null;
+                    }
+                    setIsSortingPinned(false);
+                }
+            }
+            return;
+        }
+
         if (isSortingMode !== null && selectedCategory !== isSortingMode) {
             if (linksSnapshotRef.current) {
                 updateData(linksSnapshotRef.current, categories);
@@ -84,14 +107,15 @@ export function useSorting({
             }
             setIsSortingPinned(false);
         }
-    }, [selectedCategory, isSortingMode, isSortingPinned, categories, updateData]);
+    }, [isStreamMode, selectedCategory, isSortingMode, isSortingPinned, categories, updateData]);
 
     // Handle drag reorder for category links
     const handleCategoryReorder = useCallback((activeId: string, overId: string) => {
-        if (activeId !== overId) {
-            reorderLinks(activeId, overId, selectedCategory);
+        const targetCategory = isSortingMode || selectedCategory;
+        if (activeId !== overId && targetCategory) {
+            reorderLinks(activeId, overId, targetCategory);
         }
-    }, [reorderLinks, selectedCategory]);
+    }, [reorderLinks, isSortingMode, selectedCategory]);
 
     // Handle drag reorder for pinned links
     const handlePinnedReorder = useCallback((activeId: string, overId: string) => {
@@ -101,7 +125,9 @@ export function useSorting({
     }, [reorderPinnedLinks]);
 
     // Check if sorting is possible
-    const isSortingCategory = selectedCategory !== 'all' && isSortingMode === selectedCategory;
+    const isSortingCategory = isStreamMode
+        ? isSortingMode !== null
+        : (selectedCategory !== 'all' && isSortingMode === selectedCategory);
 
     return {
         isSortingMode,
