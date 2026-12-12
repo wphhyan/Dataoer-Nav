@@ -36,7 +36,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const showRouteBadge = Boolean(!activeRoute.isFallback && activeRoute.routeName);
 
     const cardClasses = `
-        group relative transition-[box-shadow,border-color] duration-200 rounded-2xl
+        group relative min-w-0 transition-[box-shadow,border-color] duration-200 rounded-2xl
         border bg-white dark:bg-slate-900/85
         ${isBatchEditMode
             ? 'cursor-pointer select-none border-slate-200 dark:border-white/10'

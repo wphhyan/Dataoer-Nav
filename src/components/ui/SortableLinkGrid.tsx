@@ -19,6 +19,7 @@ import SortableLinkCard from './SortableLinkCard';
 interface SortableLinkGridProps {
     links: LinkItem[];
     gridClassName: string;
+    gridStyle?: React.CSSProperties;
     gridGapClassName?: string;
     siteCardStyle: CardStyle;
     isSortingMode: boolean;
@@ -29,6 +30,7 @@ interface SortableLinkGridProps {
 const SortableLinkGrid: React.FC<SortableLinkGridProps> = ({
     links,
     gridClassName,
+    gridStyle,
     gridGapClassName = 'gap-4',
     siteCardStyle,
     isSortingMode,
@@ -63,7 +65,7 @@ const SortableLinkGrid: React.FC<SortableLinkGridProps> = ({
                 items={links.map((link) => link.id)}
                 strategy={rectSortingStrategy}
             >
-                <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                <div className={`grid ${gridGapClassName} ${gridClassName}`} style={gridStyle}>
                     {links.map((link) => (
                         <SortableLinkCard
                             key={link.id}

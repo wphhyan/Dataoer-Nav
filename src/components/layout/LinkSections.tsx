@@ -36,6 +36,13 @@ import {
   StreamCategorySection
 } from '../../utils/streamLayout';
 import { StreamAnchorStore } from '../../utils/streamAnchorStore';
+import {
+  CONTENT_WIDTH_CSS_VAR,
+  CONTENT_WIDTH_DEFAULT,
+  getCardGridTemplateColumns,
+  getContentMaxWidthCss,
+  MAIN_SCROLL_CONTAINER_ID
+} from '../../utils/pageWidth';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
@@ -67,6 +74,7 @@ interface LinkSectionsProps {
   siteTitle: string;
   siteCardStyle: CardStyle;
   navigationLayout?: NavigationLayout;
+  contentMaxWidth?: number;
   activeRouteName?: string | null;
   streamAnchorStore?: StreamAnchorStore;
   activeStreamAnchor?: string;
@@ -186,6 +194,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   siteTitle,
   siteCardStyle,
   navigationLayout = 'stream',
+  contentMaxWidth = CONTENT_WIDTH_DEFAULT,
   activeRouteName = null,
   streamAnchorStore,
   activeStreamAnchor = 'all',
@@ -231,9 +240,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const showPinnedSection = !isStreamView && pinnedLinks.length > 0 && !searchQuery && (selectedCategory === 'all');
   const showMainSection = !isStreamView && (selectedCategory !== 'all' || Boolean(searchQuery));
   const isCompactView = siteCardStyle === 'compact';
-  const gridClassName = isCompactView
-    ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-10'
-    : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5';
+  const gridClassName = '';
+  const gridStyle = React.useMemo<React.CSSProperties>(
+    () => ({ gridTemplateColumns: getCardGridTemplateColumns(siteCardStyle) }),
+    [siteCardStyle]
+  );
   const gridGapClassName = isCompactView ? 'gap-2.5 sm:gap-3' : 'gap-4';
   const { notify } = useDialog();
   const [hitokoto, setHitokoto] = React.useState<HitokotoPayload | null>(null);
@@ -502,6 +513,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     computedStreamSections,
     pinnedLinks.length,
     siteCardStyle,
+    contentMaxWidth,
     collapsedSubgroups,
     showGreeting,
     showClock,
@@ -826,9 +838,13 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   );
 
   return (
-    <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 lg:px-8 pb-0 scrollbar-hide">
+    <div id={MAIN_SCROLL_CONTAINER_ID} ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 lg:px-8 pb-0 scrollbar-hide">
       {/* Content wrapper with max-width - Added min-h and flex to push footer to bottom */}
-      <div ref={contentWrapperRef} className="max-w-[1600px] mx-auto min-h-full flex flex-col">
+      <div
+        ref={contentWrapperRef}
+        className="w-full mx-auto min-h-full flex flex-col"
+        style={{ maxWidth: `var(${CONTENT_WIDTH_CSS_VAR}, ${getContentMaxWidthCss(contentMaxWidth)})` }}
+      >
 
 
         {/* Dashboard Header / Greeting */}
@@ -860,6 +876,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               const pinnedEstimatedHeight = estimateStreamSectionHeight({
                 ownCount: pinnedLinks.length,
                 cardStyle: siteCardStyle,
+                contentMaxWidth,
               });
               return (
                 <section
@@ -925,10 +942,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 </div>
 
                 {isSortingPinned ? (
-                  <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{pinnedLinks.map(renderLinkCard)}</div>}>
+                  <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{pinnedLinks.map(renderLinkCard)}</div>}>
                     <SortableLinkGrid
                       links={pinnedLinks}
                       gridClassName={gridClassName}
+                      gridStyle={gridStyle}
                       gridGapClassName={gridGapClassName}
                       siteCardStyle={siteCardStyle}
                       isSortingMode={false}
@@ -937,7 +955,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     />
                   </React.Suspense>
                 ) : (
-                  <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                  <div className={`grid ${gridGapClassName}`} style={gridStyle}>
                     {pinnedLinks.map(renderLinkCard)}
                   </div>
                 )}
@@ -961,6 +979,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 })),
                 cardStyle: siteCardStyle,
                 isParentCollapsed,
+                contentMaxWidth,
               });
 
               return (
@@ -1103,10 +1122,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                           )}
                         </div>
                       ) : isSortingThisParent ? (
-                        <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{section.ownLinks.map(renderLinkCard)}</div>}>
+                        <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{section.ownLinks.map(renderLinkCard)}</div>}>
                           <SortableLinkGrid
                             links={section.ownLinks}
                             gridClassName={gridClassName}
+                            gridStyle={gridStyle}
                             gridGapClassName={gridGapClassName}
                             siteCardStyle={siteCardStyle}
                             isSortingMode={true}
@@ -1115,7 +1135,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                           />
                         </React.Suspense>
                       ) : (
-                        <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                        <div className={`grid ${gridGapClassName}`} style={gridStyle}>
                           {section.ownLinks.map(renderLinkCard)}
                         </div>
                       )
@@ -1123,10 +1143,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                       <div className="space-y-5">
                         {section.ownLinks.length > 0 && (
                           isSortingThisParent ? (
-                            <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{section.ownLinks.map(renderLinkCard)}</div>}>
+                            <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{section.ownLinks.map(renderLinkCard)}</div>}>
                               <SortableLinkGrid
                                 links={section.ownLinks}
                                 gridClassName={gridClassName}
+                                gridStyle={gridStyle}
                                 gridGapClassName={gridGapClassName}
                                 siteCardStyle={siteCardStyle}
                                 isSortingMode={true}
@@ -1135,7 +1156,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                               />
                             </React.Suspense>
                           ) : (
-                            <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                            <div className={`grid ${gridGapClassName}`} style={gridStyle}>
                               {section.ownLinks.map(renderLinkCard)}
                             </div>
                           )
@@ -1252,10 +1273,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                     )}
                                   </div>
                                 ) : isSortingThisChild ? (
-                                  <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{child.links.map(renderLinkCard)}</div>}>
+                                  <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{child.links.map(renderLinkCard)}</div>}>
                                     <SortableLinkGrid
                                       links={child.links}
                                       gridClassName={gridClassName}
+                                      gridStyle={gridStyle}
                                       gridGapClassName={gridGapClassName}
                                       siteCardStyle={siteCardStyle}
                                       isSortingMode={true}
@@ -1264,7 +1286,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                     />
                                   </React.Suspense>
                                 ) : (
-                                  <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                                  <div className={`grid ${gridGapClassName}`} style={gridStyle}>
                                     {child.links.map(renderLinkCard)}
                                   </div>
                                 )
@@ -1312,10 +1334,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
             </div>
 
             {isSortingPinned ? (
-              <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{pinnedLinks.map(renderLinkCard)}</div>}>
+              <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{pinnedLinks.map(renderLinkCard)}</div>}>
                 <SortableLinkGrid
                   links={pinnedLinks}
                   gridClassName={gridClassName}
+                  gridStyle={gridStyle}
                   gridGapClassName={gridGapClassName}
                   siteCardStyle={siteCardStyle}
                   isSortingMode={false}
@@ -1324,7 +1347,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 />
               </React.Suspense>
             ) : (
-              <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+              <div className={`grid ${gridGapClassName}`} style={gridStyle}>
                 {pinnedLinks.map(renderLinkCard)}
               </div>
             )}
@@ -1455,10 +1478,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 </div>
               ) : (
                 isSortingMode === selectedCategory ? (
-                  <React.Suspense fallback={<div className={`grid ${gridGapClassName} ${gridClassName}`}>{displayedLinks.map(renderLinkCard)}</div>}>
+                  <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{displayedLinks.map(renderLinkCard)}</div>}>
                     <SortableLinkGrid
                       links={displayedLinks}
                       gridClassName={gridClassName}
+                      gridStyle={gridStyle}
                       gridGapClassName={gridGapClassName}
                       siteCardStyle={siteCardStyle}
                       isSortingMode={true}
@@ -1501,7 +1525,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                             </span>
                           </button>
                           {!isGroupCollapsed && (
-                            <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                            <div className={`grid ${gridGapClassName}`} style={gridStyle}>
                               {group.links.map(renderLinkCard)}
                             </div>
                           )}
@@ -1510,7 +1534,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className={`grid ${gridGapClassName} ${gridClassName}`}>
+                  <div className={`grid ${gridGapClassName}`} style={gridStyle}>
                     {displayedLinks.map(renderLinkCard)}
                   </div>
                 )

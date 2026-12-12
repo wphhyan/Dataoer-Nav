@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback } from 'react';
-import { LinkItem, Category } from './types';
+import { LinkItem, Category, SiteSettings } from './types';
 
 // Lazy load modal components for better code splitting
 const LinkModal = lazy(() => import('./components/modals/LinkModal'));
@@ -51,6 +51,7 @@ import { getCategoryScopeIds, getChildCategories, groupLinksBySubcategory, isTop
 import { collectAvailableRouteNames, resolveEffectiveRouteName } from './utils/linkRoutes';
 import { buildStreamSections, collectStreamVisualLinkIds } from './utils/streamLayout';
 import { createStreamAnchorStore } from './utils/streamAnchorStore';
+import { applyContentMaxWidthCssVar } from './utils/pageWidth';
 import { safeGetStorage, safeSetStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 
@@ -94,10 +95,36 @@ function App() {
     restoreAIConfig,
     restoreSiteSettings,
     siteSettings,
+    updateSiteSettings,
     handleViewModeChange,
     navTitleText,
     navTitleShort
   } = useConfig();
+  const [previewSiteSettings, setPreviewSiteSettings] = useState<Partial<SiteSettings> | null>(null);
+
+  const effectiveSiteSettings = useMemo<SiteSettings>(() => {
+    if (!previewSiteSettings) return siteSettings;
+    return {
+      ...siteSettings,
+      ...(previewSiteSettings.cardStyle !== undefined ? { cardStyle: previewSiteSettings.cardStyle } : {}),
+      ...(previewSiteSettings.accentColor !== undefined ? { accentColor: previewSiteSettings.accentColor } : {}),
+      ...(previewSiteSettings.grayScale !== undefined ? { grayScale: previewSiteSettings.grayScale } : {}),
+      ...(previewSiteSettings.backgroundImage !== undefined ? { backgroundImage: previewSiteSettings.backgroundImage } : {}),
+      ...(previewSiteSettings.backgroundImageEnabled !== undefined ? { backgroundImageEnabled: previewSiteSettings.backgroundImageEnabled } : {}),
+      ...(previewSiteSettings.backgroundMotion !== undefined ? { backgroundMotion: previewSiteSettings.backgroundMotion } : {}),
+      ...(previewSiteSettings.backgroundBlur !== undefined ? { backgroundBlur: previewSiteSettings.backgroundBlur } : {}),
+      ...(previewSiteSettings.backgroundMaskLight !== undefined ? { backgroundMaskLight: previewSiteSettings.backgroundMaskLight } : {}),
+      ...(previewSiteSettings.backgroundMaskDark !== undefined ? { backgroundMaskDark: previewSiteSettings.backgroundMaskDark } : {}),
+      ...(previewSiteSettings.showGreeting !== undefined ? { showGreeting: previewSiteSettings.showGreeting } : {}),
+      ...(previewSiteSettings.showClock !== undefined ? { showClock: previewSiteSettings.showClock } : {}),
+      ...(previewSiteSettings.showHitokoto !== undefined ? { showHitokoto: previewSiteSettings.showHitokoto } : {}),
+      ...(previewSiteSettings.contentMaxWidth !== undefined ? { contentMaxWidth: previewSiteSettings.contentMaxWidth } : {}),
+    };
+  }, [siteSettings, previewSiteSettings]);
+
+  const handleContentWidthChange = useCallback((contentMaxWidth: number) => {
+    updateSiteSettings({ contentMaxWidth });
+  }, [updateSiteSettings]);
 
   const navigationLayout = siteSettings.navigationLayout ?? 'stream';
   const isStreamMode = navigationLayout === 'stream';
@@ -763,28 +790,32 @@ function App() {
 
   // === Appearance Setup ===
   useEffect(() => {
-    if (siteSettings.accentColor) {
-      document.documentElement.style.setProperty('--accent-color', siteSettings.accentColor);
+    if (effectiveSiteSettings.accentColor) {
+      document.documentElement.style.setProperty('--accent-color', effectiveSiteSettings.accentColor);
     }
-  }, [siteSettings.accentColor]);
+  }, [effectiveSiteSettings.accentColor]);
+
+  useEffect(() => {
+    applyContentMaxWidthCssVar(effectiveSiteSettings.contentMaxWidth);
+  }, [effectiveSiteSettings.contentMaxWidth]);
 
   const toneClasses = useMemo(() => {
-    const tone = siteSettings.grayScale;
+    const tone = effectiveSiteSettings.grayScale;
     if (tone === 'zinc') return { bg: 'bg-zinc-50 dark:bg-zinc-950', text: 'text-zinc-900 dark:text-zinc-50' };
     if (tone === 'neutral') return { bg: 'bg-neutral-50 dark:bg-neutral-950', text: 'text-neutral-900 dark:text-neutral-50' };
     return { bg: 'bg-slate-50 dark:bg-slate-950', text: 'text-slate-900 dark:text-slate-50' };
-  }, [siteSettings.grayScale]);
+  }, [effectiveSiteSettings.grayScale]);
 
   const closeOnBackdrop = siteSettings.closeOnBackdrop ?? false;
-  const rawBackgroundImage = siteSettings.backgroundImage?.trim() || '';
+  const rawBackgroundImage = effectiveSiteSettings.backgroundImage?.trim() || '';
   const safeBackgroundImage = rawBackgroundImage && isSafeBookmarkIconUrl(rawBackgroundImage)
     ? rawBackgroundImage.replace(/["\\\r\n]/g, '')
     : '';
-  const useCustomBackground = !!siteSettings.backgroundImageEnabled && !!safeBackgroundImage;
-  const backgroundMotion = siteSettings.backgroundMotion ?? false;
-  const backgroundBlur = siteSettings.backgroundBlur ?? 0;
-  const backgroundMaskLight = siteSettings.backgroundMaskLight ?? 15;
-  const backgroundMaskDark = siteSettings.backgroundMaskDark ?? 55;
+  const useCustomBackground = !!effectiveSiteSettings.backgroundImageEnabled && !!safeBackgroundImage;
+  const backgroundMotion = effectiveSiteSettings.backgroundMotion ?? false;
+  const backgroundBlur = effectiveSiteSettings.backgroundBlur ?? 0;
+  const backgroundMaskLight = effectiveSiteSettings.backgroundMaskLight ?? 15;
+  const backgroundMaskDark = effectiveSiteSettings.backgroundMaskDark ?? 55;
 
   // === Render ===
   return (
@@ -831,13 +862,19 @@ function App() {
         {isSettingsModalOpen && (
           <SettingsModal
             isOpen={isSettingsModalOpen}
-            onClose={() => setIsSettingsModalOpen(false)}
+            onClose={() => {
+              setIsSettingsModalOpen(false);
+              setPreviewSiteSettings(null);
+              applyContentMaxWidthCssVar(siteSettings.contentMaxWidth);
+            }}
             config={aiConfig}
             siteSettings={siteSettings}
             onSave={(nextConfig, nextSiteSettings) => {
               if (!ensureEditable('保存设置')) return;
               saveAIConfig(nextConfig, nextSiteSettings);
+              setPreviewSiteSettings(null);
             }}
+            onPreviewSiteSettings={setPreviewSiteSettings}
             links={links}
             onUpdateLinks={(newLinks) => updateDataForMutations(newLinks, categories)}
             onOpenImport={() => {
@@ -997,7 +1034,8 @@ function App() {
         <div className="relative z-10 flex flex-col h-full">
           <MainHeader
             navTitleText={navTitleText}
-            siteCardStyle={siteSettings.cardStyle}
+            siteCardStyle={effectiveSiteSettings.cardStyle}
+            contentMaxWidth={effectiveSiteSettings.contentMaxWidth}
             themeMode={themeMode}
             darkMode={darkMode}
             isMobileSearchOpen={isMobileSearchOpen}
@@ -1018,6 +1056,7 @@ function App() {
             onOpenSidebar={openSidebar}
             onSetTheme={setThemeAndApply}
             onViewModeChange={handleViewModeChange}
+            onContentWidthChange={handleContentWidthChange}
             onRouteModeChange={handleRouteModeChange}
             onSearchModeChange={handleSearchModeChange}
             onOpenSearchConfig={handleOpenSearchConfig}
@@ -1045,14 +1084,15 @@ function App() {
             searchQuery={searchQuery}
             categories={visibleCategories}
             siteTitle={siteSettings.title}
-            siteCardStyle={siteSettings.cardStyle}
+            siteCardStyle={effectiveSiteSettings.cardStyle}
             navigationLayout={navigationLayout}
+            contentMaxWidth={effectiveSiteSettings.contentMaxWidth}
             activeRouteName={resolvedRoute.routeName}
             streamAnchorStore={streamAnchorStore}
             scrollRequest={scrollRequest}
-            showGreeting={siteSettings.showGreeting ?? true}
-            showClock={siteSettings.showClock ?? true}
-            showHitokoto={siteSettings.showHitokoto ?? true}
+            showGreeting={effectiveSiteSettings.showGreeting ?? true}
+            showClock={effectiveSiteSettings.showClock ?? true}
+            showHitokoto={effectiveSiteSettings.showHitokoto ?? true}
             isSortingPinned={isSortingPinned}
             isSortingMode={isSortingMode}
             isBatchEditMode={effectiveIsBatchEditMode}

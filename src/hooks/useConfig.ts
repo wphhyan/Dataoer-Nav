@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { AIConfig, CardStyle, NavigationLayout, SiteSettings } from '../types';
 import { AI_CONFIG_KEY, DEFAULT_NAV_TITLE, DEFAULT_SITE_TITLE, SITE_SETTINGS_KEY } from '../utils/constants';
 import { sanitizeNetworkRouteRules } from '../utils/linkRoutes';
+import { CONTENT_WIDTH_DEFAULT, normalizeContentMaxWidth } from '../utils/pageWidth';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
 
 export const DEFAULT_AI_CONFIG: AIConfig = {
@@ -17,6 +18,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     favicon: '',
     cardStyle: 'detailed',
     navigationLayout: 'stream',
+    contentMaxWidth: CONTENT_WIDTH_DEFAULT,
     siteMode: 'personal',
     accentColor: '99 102 241',
     grayScale: 'slate',
@@ -70,6 +72,7 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         favicon: typeof incoming.favicon === 'string' ? incoming.favicon : DEFAULT_SITE_SETTINGS.favicon,
         cardStyle,
         navigationLayout,
+        contentMaxWidth: normalizeContentMaxWidth(incoming.contentMaxWidth),
         siteMode: incoming.siteMode === 'webmaster' ? 'webmaster' : 'personal',
         accentColor: typeof incoming.accentColor === 'string' && incoming.accentColor.trim() ? incoming.accentColor : DEFAULT_SITE_SETTINGS.accentColor,
         grayScale: incoming.grayScale === 'zinc' || incoming.grayScale === 'neutral' ? incoming.grayScale : 'slate',

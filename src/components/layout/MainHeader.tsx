@@ -14,14 +14,32 @@ import {
   Network,
   ChevronDown,
   Check,
-  CheckCircle
+  CheckCircle,
+  MoveHorizontal,
+  RotateCcw
 } from 'lucide-react';
 import { CardStyle, ExternalSearchSource, SearchMode } from '../../types';
 import { buildFaviconProxyUrlFromLink } from '../../utils/iconUrl';
+import {
+  CONTENT_WIDTH_DEFAULT,
+  CONTENT_WIDTH_MIN,
+  CONTENT_WIDTH_PRESETS,
+  CONTENT_WIDTH_SLIDER_MAX,
+  CONTENT_WIDTH_STEP,
+  applyContentMaxWidthCssVar,
+  contentWidthToSliderValue,
+  estimateGridColumns,
+  formatContentWidthLabel,
+  getEffectiveRenderedWidth,
+  measureAvailableContentWidth,
+  normalizeContentMaxWidth,
+  sliderValueToContentWidth
+} from '../../utils/pageWidth';
 
 interface MainHeaderProps {
   navTitleText: string;
   siteCardStyle: CardStyle;
+  contentMaxWidth?: number;
   themeMode: 'light' | 'dark' | 'system';
   darkMode: boolean;
   isMobileSearchOpen: boolean;
@@ -42,6 +60,7 @@ interface MainHeaderProps {
   onOpenSidebar: () => void;
   onSetTheme: (mode: 'light' | 'dark' | 'system') => void;
   onViewModeChange: (mode: CardStyle) => void;
+  onContentWidthChange?: (width: number) => void;
   onRouteModeChange?: (mode: string) => void;
   onSearchModeChange: (mode: SearchMode) => void;
   onOpenSearchConfig: () => void;
@@ -62,6 +81,7 @@ interface MainHeaderProps {
 const MainHeader: React.FC<MainHeaderProps> = ({
   navTitleText,
   siteCardStyle,
+  contentMaxWidth = CONTENT_WIDTH_DEFAULT,
   themeMode,
   darkMode,
   isMobileSearchOpen,
@@ -82,6 +102,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onOpenSidebar,
   onSetTheme,
   onViewModeChange,
+  onContentWidthChange,
   onRouteModeChange,
   onSearchModeChange,
   onOpenSearchConfig,
@@ -113,6 +134,49 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   const [showRouteMenu, setShowRouteMenu] = useState(false);
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const showRouteSwitcher = availableRoutes.length > 0 || routeRulesCount > 0;
+
+  // Page width live popover state (updates CSS variable directly without re-rendering App while dragging)
+  const normalizedPropWidth = normalizeContentMaxWidth(contentMaxWidth);
+  const [showWidthMenu, setShowWidthMenu] = useState(false);
+  const [draftWidth, setDraftWidth] = useState<number>(normalizedPropWidth);
+  const draftWidthRef = React.useRef<number>(normalizedPropWidth);
+  const [availableWidth, setAvailableWidth] = useState<number | null>(null);
+
+  const setDraftWidthSync = React.useCallback((next: number) => {
+    draftWidthRef.current = next;
+    setDraftWidth(next);
+  }, []);
+
+  React.useEffect(() => {
+    if (!showWidthMenu) {
+      setDraftWidthSync(normalizedPropWidth);
+    }
+  }, [normalizedPropWidth, showWidthMenu, setDraftWidthSync]);
+
+  React.useEffect(() => {
+    if (!showWidthMenu) return;
+    const syncAvailable = () => setAvailableWidth(measureAvailableContentWidth());
+    syncAvailable();
+    window.addEventListener('resize', syncAvailable);
+    return () => window.removeEventListener('resize', syncAvailable);
+  }, [showWidthMenu]);
+
+  const commitWidth = React.useCallback((nextWidth: number) => {
+    const normalized = normalizeContentMaxWidth(nextWidth);
+    applyContentMaxWidthCssVar(normalized);
+    if (normalized !== normalizedPropWidth) {
+      onContentWidthChange?.(normalized);
+    }
+  }, [normalizedPropWidth, onContentWidthChange]);
+
+  const closeWidthMenu = React.useCallback(() => {
+    setShowWidthMenu(false);
+    commitWidth(draftWidthRef.current);
+  }, [commitWidth]);
+
+  const displayWidth = showWidthMenu ? draftWidth : normalizedPropWidth;
+  const effectiveWidth = getEffectiveRenderedWidth(displayWidth, availableWidth);
+  const estimatedCols = effectiveWidth !== null ? estimateGridColumns(effectiveWidth, siteCardStyle) : null;
   const routeButtonLabel = activeRouteMode === 'auto'
     ? (effectiveRouteName ? `自动·${effectiveRouteName}` : '自动')
     : activeRouteMode === 'default'
@@ -393,6 +457,126 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               <Grid3X3 size={16} />
             </button>
           </div>
+
+          {/* Live Page Width Control (Desktop) */}
+          {onContentWidthChange && (
+            <div className="hidden md:block relative mr-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (showWidthMenu) {
+                    closeWidthMenu();
+                  } else {
+                    setDraftWidthSync(normalizedPropWidth);
+                    setAvailableWidth(measureAvailableContentWidth());
+                    setShowWidthMenu(true);
+                  }
+                }}
+                className={`p-2 rounded-xl border transition-colors ${
+                  showWidthMenu || normalizedPropWidth !== CONTENT_WIDTH_DEFAULT
+                    ? 'bg-accent/10 border-accent/30 text-accent'
+                    : 'bg-slate-100/80 dark:bg-slate-800 border-slate-200/70 dark:border-slate-700/70 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/40'
+                }`}
+                title={`页面宽度：${formatContentWidthLabel(displayWidth)}`}
+                aria-label="调节主页面宽度"
+                aria-expanded={showWidthMenu}
+              >
+                <MoveHorizontal size={16} />
+              </button>
+
+              {showWidthMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={closeWidthMenu}
+                  />
+                  <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-4 z-50">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">主页面宽度</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-md bg-accent/10 text-accent font-mono text-xs font-semibold">
+                          {formatContentWidthLabel(draftWidth)}
+                        </span>
+                        {draftWidth !== CONTENT_WIDTH_DEFAULT && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraftWidthSync(CONTENT_WIDTH_DEFAULT);
+                              commitWidth(CONTENT_WIDTH_DEFAULT);
+                            }}
+                            className="inline-flex items-center gap-0.5 text-[11px] text-slate-500 hover:text-accent transition-colors"
+                            title="恢复默认 1600px"
+                          >
+                            <RotateCcw size={11} />
+                            <span>默认</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
+                      {estimatedCols !== null && availableWidth !== null ? (
+                        draftWidth !== 0 && draftWidth > availableWidth
+                          ? `已达当前屏宽 ${availableWidth}px · 每行约 ${estimatedCols} 列（收起侧栏可更宽）`
+                          : `当前每行约 ${estimatedCols} 列（可用宽 ${availableWidth}px）`
+                      ) : estimatedCols !== null ? (
+                        `当前每行约 ${estimatedCols} 列`
+                      ) : (
+                        '卡片列数将随页面宽度实时自适应'
+                      )}
+                    </div>
+
+                    <input
+                      type="range"
+                      min={CONTENT_WIDTH_MIN}
+                      max={CONTENT_WIDTH_SLIDER_MAX}
+                      step={CONTENT_WIDTH_STEP}
+                      value={contentWidthToSliderValue(draftWidth)}
+                      onChange={(e) => {
+                        const next = sliderValueToContentWidth(Number(e.target.value));
+                        setDraftWidthSync(next);
+                        applyContentMaxWidthCssVar(next);
+                      }}
+                      onPointerUp={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
+                      onKeyUp={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
+                      onBlur={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
+                      className="w-full accent-accent cursor-pointer"
+                      aria-label="主页面宽度滑块"
+                    />
+                    <div className="flex justify-between text-[10px] text-slate-400 dark:text-slate-500 mt-1 mb-3">
+                      <span>960px</span>
+                      <span>1600px</span>
+                      <span>铺满</span>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {CONTENT_WIDTH_PRESETS.map((preset) => {
+                        const isActive = draftWidth === preset.value;
+                        return (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => {
+                              setDraftWidthSync(preset.value);
+                              commitWidth(preset.value);
+                            }}
+                            className={`py-1.5 px-1 rounded-lg text-[11px] font-medium border transition-colors ${
+                              isActive
+                                ? 'bg-accent text-white border-accent'
+                                : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent'
+                            }`}
+                            title={preset.label}
+                          >
+                            {preset.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Multi-Route Switcher */}
           {showRouteSwitcher && onRouteModeChange && (
