@@ -417,15 +417,12 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const scrollToStreamTarget = React.useCallback((targetId: string, waitTwoFrames = false) => {
     const container = scrollContainerRef.current;
     if (!container) return;
-    const prefersReducedMotion = typeof window !== 'undefined'
-      && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : 'smooth';
 
     const performScroll = () => {
       const activeContainer = scrollContainerRef.current;
       if (!activeContainer) return;
       if (targetId === 'all') {
-        activeContainer.scrollTo({ top: 0, behavior });
+        activeContainer.scrollTo({ top: 0, behavior: 'auto' });
         return;
       }
       const targetEl = document.getElementById(getStreamSectionDomId(targetId));
@@ -433,7 +430,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       const containerRect = activeContainer.getBoundingClientRect();
       const targetRect = targetEl.getBoundingClientRect();
       const nextTop = Math.max(0, activeContainer.scrollTop + (targetRect.top - containerRect.top) - 16);
-      activeContainer.scrollTo({ top: nextTop, behavior });
+      activeContainer.scrollTo({ top: nextTop, behavior: 'auto' });
     };
 
     requestAnimationFrame(() => {
