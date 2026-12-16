@@ -2,6 +2,13 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.2.5] - 2026-12-16
+
+### 体验优化
+- 点击左侧分类卡片时，主内容区瞬间定位到对应区块，不再有平滑滚动过渡动画；底部「回到顶部」按钮同步改为瞬间定位。
+
+完整提交记录：[v0.2.4...v0.2.5 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.2.4...v0.2.5)
+
 ## [v0.2.4] - 2026-12-12
 
 ### 多源第三方图标库检索与浏览
