@@ -26,6 +26,7 @@ interface SyncStatusCardProps {
     remoteError: string | null;
     localMeta: LocalSyncMeta | null;
     syncStatus: SyncStatus;
+    syncError?: string | null;
     lastSyncTime: number | null;
     onRefreshRemote: () => void;
     onRefreshAuth: () => Promise<RemoteAuthInfo | null>;
@@ -48,6 +49,7 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
     remoteError,
     localMeta,
     syncStatus,
+    syncError = null,
     lastSyncTime,
     onRefreshRemote,
     onRefreshAuth,
@@ -79,7 +81,7 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                     站点模式：{isWebmaster ? '站长模式(只读)' : '个人模式'}
                 </span>
                 <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    写权限：{canWrite ? '有' : '无'}{passwordRequired ? '' : '（未设置密码）'}
+                    写权限：{canWrite ? '有' : '无'}{passwordRequired ? '' : '（未配置同步密码，线上已禁用写入）'}
                 </span>
                 {isWebmaster && (
                     <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
@@ -91,6 +93,12 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                 )}
             </div>
 
+            {syncError && (
+                <div role="alert" className="mt-3 rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300 break-all">
+                    最近同步错误：{syncError}
+                </div>
+            )}
+
             {isWebmaster && !isAdmin && (
                 <div className="mt-3 text-xs text-amber-700 dark:text-amber-300">
                     当前为站长模式：访客只读。输入站长密码并验证后可编辑/同步。
@@ -99,7 +107,7 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
 
             {isWebmaster && passwordRequired === false && (
                 <div className="mt-2 text-xs text-red-600 dark:text-red-400">
-                    警告：未配置 Cloudflare 环境变量 <code>SYNC_PASSWORD</code> 时，站长模式无法从服务端阻止写入（建议立即配置）。
+                    警告：未配置 Cloudflare 环境变量 <code>SYNC_PASSWORD</code>，线上写入与同步已被禁用（仅 localhost 本地开发可写）。请在 Worker 设置 Secret 后刷新鉴权。
                 </div>
             )}
 

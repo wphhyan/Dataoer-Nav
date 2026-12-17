@@ -16,7 +16,7 @@
     "check": "npm run typecheck && npm test && npm run build",
     "deploy:workers": "npm run check && wrangler deploy",
     "kv:create": "wrangler kv namespace create YNAV_WORKER_KV",
-    "dev:workers": "npm run build && wrangler dev"
+    "dev:workers": "npm run build && wrangler dev --infer-origin-from-routes=false"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",

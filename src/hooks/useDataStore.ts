@@ -20,6 +20,7 @@ export const useDataStore = () => {
     const [links, setLinks] = useState<LinkItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [isLoaded, setIsLoaded] = useState(false);
+    const [hasPersistedData, setHasPersistedData] = useState(false);
     const { notify } = useDialog();
 
     // 加载本地图标缓存
@@ -51,6 +52,7 @@ export const useDataStore = () => {
 
     useEffect(() => {
         const stored = safeGetStorage(LOCAL_STORAGE_KEY);
+        setHasPersistedData(Boolean(stored));
         if (stored) {
             try {
                 const parsed = JSON.parse(stored);
@@ -92,6 +94,7 @@ export const useDataStore = () => {
             } catch (e) {
                 setLinks(INITIAL_LINKS);
                 setCategories(DEFAULT_CATEGORIES);
+                setHasPersistedData(false);
             }
         } else {
             setLinks(INITIAL_LINKS);
@@ -352,6 +355,7 @@ export const useDataStore = () => {
         setCategories,
         updateData,
         isLoaded,
+        hasPersistedData,
         addLink,
         updateLink,
         deleteLink,

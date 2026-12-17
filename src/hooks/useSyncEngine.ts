@@ -44,6 +44,7 @@ interface UseSyncEngineReturn {
     // 状态
     syncStatus: SyncStatus;
     lastSyncTime: number | null;
+    lastError: string | null;
 
     // 操作
     pullFromCloud: () => Promise<YNavSyncData | null>;
@@ -60,6 +61,7 @@ interface UseSyncEngineReturn {
 
     // 工具
     cancelPendingSync: () => void;
+    getLastPullStatus: () => number | null;
 }
 
 // 获取当前本地的 sync meta
@@ -82,6 +84,14 @@ const getAuthHeaders = (): HeadersInit => {
     };
 };
 
+const getNetworkErrorMessage = (error: unknown): string => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return '当前处于离线状态，网络恢复后将自动重试';
+    }
+    if (error instanceof Error && error.message) return error.message;
+    return '网络错误';
+};
+
 export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngineReturn {
     const { onConflict, onSyncComplete, onError } = options;
 
@@ -89,11 +99,18 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
     const [lastSyncTime, setLastSyncTime] = useState<number | null>(null);
     const [currentConflict, setCurrentConflict] = useState<SyncConflict | null>(null);
+    const [lastError, setLastError] = useState<string | null>(null);
 
     // Refs for debounce and serialized pushes
     const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pendingData = useRef<Omit<YNavSyncData, 'meta'> | null>(null);
     const isPushingRef = useRef(false);
+    // 最近一次拉取结果：null=成功（含云端无数据），0=网络异常，其余为 HTTP 状态码
+    const lastPullStatusRef = useRef<number | null>(null);
+    const failedPushRef = useRef<{
+        data: Omit<YNavSyncData, 'meta'>;
+        force: boolean;
+    } | null>(null);
     const queuedPushRef = useRef<{
         data: Omit<YNavSyncData, 'meta'>;
         force: boolean;
@@ -106,6 +123,8 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         onConflict?.(conflict);
     }, [onConflict]);
 
+    const getLastPullStatus = useCallback(() => lastPullStatusRef.current, []);
+
     // 从云端拉取数据
     const pullFromCloud = useCallback(async (): Promise<YNavSyncData | null> => {
         setSyncStatus('syncing');
@@ -117,10 +136,18 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             const result = await response.json();
 
             if (!result.success) {
+                lastPullStatusRef.current = response.status;
+                const message = response.status === 401
+                    ? '同步密码不正确或未填写'
+                    : (result.error || '拉取失败');
+                setLastError(message);
                 setSyncStatus('error');
-                onError?.(result.error || '拉取失败');
+                onError?.(message);
                 return null;
             }
+
+            lastPullStatusRef.current = null;
+            setLastError(null);
 
             if (!result.data) {
                 // 云端无数据
@@ -142,8 +169,10 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
 
             return result.data;
         } catch (error: any) {
+            lastPullStatusRef.current = 0;
+            setLastError(getNetworkErrorMessage(error));
             setSyncStatus('error');
-            onError?.(error.message || '网络错误');
+            onError?.(getNetworkErrorMessage(error));
             return null;
         }
     }, [onError]);
@@ -174,7 +203,9 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
 
         const bodyStr = JSON.stringify({
             data: syncData,
-            expectedVersion: force ? undefined : localMeta?.version
+            // 没有本地 meta 时以 0 作为基线，避免服务端把“缺省”当成跳过冲突检查
+            expectedVersion: force ? undefined : (localMeta?.version ?? 0),
+            force: force ? true : undefined
         });
         // Fetch 规范要求 keepalive 请求体不超过 64 KiB
         const canUseKeepalive = preferKeepalive && new TextEncoder().encode(bodyStr).length <= 60 * 1024;
@@ -191,6 +222,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
 
             // 处理冲突
             if (result.conflict && result.data) {
+                setLastError(null);
                 reportConflict({
                     localData: syncData,
                     remoteData: result.data
@@ -199,12 +231,17 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             }
 
             if (!result.success) {
+                const message = response.status === 401
+                    ? '同步密码不正确或未填写'
+                    : (result.error || '推送失败');
+                setLastError(message);
                 setSyncStatus('error');
-                onError?.(result.error || '推送失败');
+                onError?.(message);
                 return 'error';
             }
 
             // 成功，更新本地 meta
+            setLastError(null);
             if (result.data?.meta) {
                 saveLocalSyncMeta(result.data.meta);
                 setLastSyncTime(result.data.meta.updatedAt);
@@ -219,8 +256,9 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             }
             return 'synced';
         } catch (error: any) {
+            setLastError(getNetworkErrorMessage(error));
             setSyncStatus('error');
-            onError?.(error.message || '网络错误');
+            onError?.(getNetworkErrorMessage(error));
             return 'error';
         }
     }, [reportConflict, onSyncComplete, onError]);
@@ -256,10 +294,19 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
                     current.preferKeepalive
                 );
                 if (outcome !== 'synced') {
+                    if (outcome === 'error') {
+                        const latest = queuedPushRef.current;
+                        failedPushRef.current = latest
+                            ? { data: latest.data, force: latest.force }
+                            : { data: current.data, force: current.force };
+                    } else {
+                        failedPushRef.current = null;
+                    }
                     queuedPushRef.current = null;
                     allSynced = false;
                     break;
                 }
+                failedPushRef.current = null;
                 current = queuedPushRef.current;
                 queuedPushRef.current = null;
             }
@@ -315,6 +362,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         }
         pendingData.current = null;
         queuedPushRef.current = null;
+        failedPushRef.current = null;
         setSyncStatus('idle');
     }, []);
 
@@ -347,16 +395,22 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             const result = await response.json();
 
             if (!result.success) {
+                const message = response.status === 401
+                    ? '同步密码不正确或未填写'
+                    : (result.error || '备份失败');
+                setLastError(message);
                 setSyncStatus('error');
-                onError?.(result.error || '备份失败');
+                onError?.(message);
                 return false;
             }
 
+            setLastError(null);
             setSyncStatus('synced');
             return true;
         } catch (error: any) {
+            setLastError(getNetworkErrorMessage(error));
             setSyncStatus('error');
-            onError?.(error.message || '网络错误');
+            onError?.(getNetworkErrorMessage(error));
             return false;
         }
     }, [onError]);
@@ -374,19 +428,25 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             const result = await response.json();
 
             if (!result.success || !result.data) {
+                const message = response.status === 401
+                    ? '同步密码不正确或未填写'
+                    : (result.error || '恢复失败');
+                setLastError(message);
                 setSyncStatus('error');
-                onError?.(result.error || '恢复失败');
+                onError?.(message);
                 return null;
             }
 
             saveLocalSyncMeta(result.data.meta);
             setLastSyncTime(result.data.meta.updatedAt);
+            setLastError(null);
             setSyncStatus('synced');
 
             return result.data;
         } catch (error: any) {
+            setLastError(getNetworkErrorMessage(error));
             setSyncStatus('error');
-            onError?.(error.message || '网络错误');
+            onError?.(getNetworkErrorMessage(error));
             return null;
         }
     }, [onError]);
@@ -402,13 +462,17 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             const result = await response.json();
 
             if (!result.success) {
-                onError?.(result.error || '删除失败');
+                const message = result.error || '删除失败';
+                setLastError(message);
+                onError?.(message);
                 return false;
             }
 
+            setLastError(null);
             return true;
         } catch (error: any) {
-            onError?.(error.message || '网络错误');
+            setLastError(getNetworkErrorMessage(error));
+            onError?.(getNetworkErrorMessage(error));
             return false;
         }
     }, [onError]);
@@ -462,6 +526,19 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         };
     }, [pushToCloudInternal]);
 
+    // 网络恢复后自动重试最近一次失败的推送
+    useEffect(() => {
+        const handleOnline = () => {
+            const failed = failedPushRef.current;
+            if (!failed) return;
+            failedPushRef.current = null;
+            void pushToCloudInternal(failed.data, failed.force, false);
+        };
+
+        window.addEventListener('online', handleOnline);
+        return () => window.removeEventListener('online', handleOnline);
+    }, [pushToCloudInternal]);
+
     // 清理定时器
     useEffect(() => {
         return () => {
@@ -474,6 +551,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     return {
         syncStatus,
         lastSyncTime,
+        lastError,
         pullFromCloud,
         pushToCloud,
         schedulePush,
@@ -483,7 +561,8 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         resolveConflict,
         reportConflict,
         currentConflict,
-        cancelPendingSync
+        cancelPendingSync,
+        getLastPullStatus
     };
 }
 

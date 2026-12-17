@@ -46,6 +46,7 @@ interface SettingsModalProps {
   privacyAutoUnlockEnabled: boolean;
   onTogglePrivacyAutoUnlock: (enabled: boolean) => void;
   syncStatus?: SyncStatus;
+  syncError?: string | null;
   lastSyncTime?: number | null;
   webmasterUnlocked?: boolean;
   onWebmasterUnlockedChange?: (unlocked: boolean) => void;
@@ -76,6 +77,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   privacyAutoUnlockEnabled,
   onTogglePrivacyAutoUnlock,
   syncStatus,
+  syncError,
   lastSyncTime,
   webmasterUnlocked,
   onWebmasterUnlockedChange,
@@ -279,6 +281,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               privacyAutoUnlockEnabled={privacyAutoUnlockEnabled}
               onTogglePrivacyAutoUnlock={onTogglePrivacyAutoUnlock}
               syncStatus={syncStatus}
+              syncError={syncError}
               lastSyncTime={lastSyncTime}
               siteSettings={localSiteSettings}
               onSiteSettingChange={handleSiteChange}

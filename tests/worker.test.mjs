@@ -271,6 +271,147 @@ test('sync GET recursively hides hidden category descendants, prevents cycle han
     assert.equal(personalAnon.status, 401);
 });
 
+test('sync API fails closed without configured password, keeps localhost dev bypass, and never leaks secrets or device info', async () => {
+    const seed = {
+        links: [{ id: 'l1', title: 'GitHub', url: 'https://github.com', categoryId: 'dev', createdAt: 1 }],
+        categories: [{ id: 'dev', name: 'Dev', icon: 'Code' }],
+        siteSettings: { siteMode: 'webmaster' },
+        privateVault: 'encrypted-vault-blob',
+        aiConfig: { provider: 'openai', apiKey: 'sk-secret', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o' },
+        meta: { updatedAt: 1, deviceId: 'dev-1', version: 5, browser: 'Chrome', os: 'macOS' },
+    };
+    const env = makeEnv({
+        kvEntries: { 'ynav:data:v1': { value: JSON.stringify(seed) } },
+        syncPassword: '',
+    });
+
+    // whoami: password not configured -> write disabled on production hosts
+    const who = await worker.fetch(new Request('https://nav.example.com/api/v1/sync?action=whoami'), env, mockCtx);
+    const whoJson = await who.json();
+    assert.equal(whoJson.passwordRequired, false);
+    assert.equal(whoJson.canWrite, false);
+    assert.equal(whoJson.canView, false);
+
+    // Production host: POST must be rejected when no password is configured
+    const post = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: seed, expectedVersion: 5 }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(post.status, 401);
+
+    // Webmaster public GET still works, but strips secrets and device metadata
+    const pub = await worker.fetch(new Request('https://nav.example.com/api/v1/sync'), env, mockCtx);
+    assert.equal(pub.status, 200);
+    const pubJson = await pub.json();
+    assert.equal(pubJson.data.aiConfig, undefined);
+    assert.equal(pubJson.data.privateVault, undefined);
+    assert.equal(pubJson.data.meta.version, 5);
+    assert.equal(pubJson.data.meta.deviceId, '');
+    assert.equal(pubJson.data.meta.browser, undefined);
+    assert.equal(pubJson.data.meta.os, undefined);
+    assert.equal(pub.headers.get('Access-Control-Allow-Origin'), null);
+
+    // View-password holder also receives sanitized meta only
+    const viewEnv = makeEnv({
+        kvEntries: { 'ynav:data:v1': { value: JSON.stringify(seed) } },
+        syncPassword: '',
+    });
+    const viewRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', { headers: { 'X-View-Password': 'view-pass' } }),
+        viewEnv,
+        mockCtx
+    );
+    const viewJson = await viewRes.json();
+    assert.equal(viewJson.data.aiConfig, undefined);
+    assert.equal(viewJson.data.privateVault, undefined);
+    assert.equal(viewJson.data.meta.deviceId, '');
+    assert.equal(viewJson.data.meta.browser, undefined);
+
+    // Local dev host keeps the no-password write bypass
+    const devPost = await worker.fetch(
+        new Request('http://localhost:8787/api/v1/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: seed, expectedVersion: 5 }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(devPost.status, 200);
+
+    // Missing / stale expectedVersion must not overwrite a v5 cloud
+    const zeroVersion = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' },
+            body: JSON.stringify({ data: seed, expectedVersion: 0 }),
+        }),
+        makeEnv({ kvEntries: { 'ynav:data:v1': { value: JSON.stringify(seed) } } }),
+        mockCtx
+    );
+    assert.equal(zeroVersion.status, 409);
+
+    // Missing expectedVersion is also a conflict; explicit force is the only bypass
+    const seededEnv = makeEnv({
+        kvEntries: { 'ynav:data:v1': { value: JSON.stringify(seed) } },
+    });
+    const missingVersion = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' },
+            body: JSON.stringify({ data: seed }),
+        }),
+        seededEnv,
+        mockCtx
+    );
+    assert.equal(missingVersion.status, 409);
+
+    const forcedPost = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' },
+            body: JSON.stringify({ data: seed, force: true }),
+        }),
+        seededEnv,
+        mockCtx
+    );
+    assert.equal(forcedPost.status, 200);
+    assert.equal((await forcedPost.json()).data.meta.version, 6);
+
+    // Empty cloud with no auth is 401 (drives unlock screen); auth/localhost can read null
+    const emptyProtectedEnv = makeEnv();
+    const emptyAnon = await worker.fetch(new Request('https://nav.example.com/api/v1/sync'), emptyProtectedEnv, mockCtx);
+    assert.equal(emptyAnon.status, 401);
+    const emptyAuth = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', {
+            headers: { 'X-Sync-Password': 'sync-pass' },
+        }),
+        emptyProtectedEnv,
+        mockCtx
+    );
+    assert.equal(emptyAuth.status, 200);
+    assert.equal((await emptyAuth.json()).data, null);
+    const emptyProdNoPasswordEnv = makeEnv({ syncPassword: '' });
+    const emptyProdNoPassword = await worker.fetch(new Request('https://nav.example.com/api/v1/sync'), emptyProdNoPasswordEnv, mockCtx);
+    assert.equal(emptyProdNoPassword.status, 401);
+    const emptyLocalDev = await worker.fetch(new Request('http://localhost:8787/api/v1/sync'), emptyProdNoPasswordEnv, mockCtx);
+    assert.equal(emptyLocalDev.status, 200);
+
+    // OPTIONS no longer advertises wildcard CORS
+    const optionsRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', { method: 'OPTIONS' }),
+        env,
+        mockCtx
+    );
+    assert.equal(optionsRes.headers.get('Access-Control-Allow-Origin'), null);
+    assert.equal(optionsRes.status, 204);
+});
+
 test('AI proxy enforces same-origin auth, blocks SSRF targets, filters headers, and guards redirects', async () => {
     const env = makeEnv();
 

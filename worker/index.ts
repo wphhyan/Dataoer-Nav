@@ -113,20 +113,13 @@ const ICON_LIB_MAX_REDIRECTS = 3;
 // 辅助函数
 // ============================================
 
-const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Sync-Password, X-View-Password',
-};
-
 function jsonResponse(data: any, status = 200): Response {
     return new Response(JSON.stringify(data), {
         status,
         headers: {
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store',
-            'X-Content-Type-Options': 'nosniff',
-            ...corsHeaders
+            'X-Content-Type-Options': 'nosniff'
         }
     });
 }
@@ -164,18 +157,36 @@ async function parseJsonBody<T>(request: Request): Promise<T | null> {
     }
 }
 
+function isWriteAuthConfigured(env: Env): boolean {
+    return !!(env.SYNC_PASSWORD && env.SYNC_PASSWORD.trim() !== '');
+}
+
+/**
+ * 本地开发（wrangler dev / vite 代理到 localhost）且未配置密码时允许写入，
+ * 线上域名一律 fail-closed，避免漏配 Secret 时整个站点对任何人可写。
+ */
+function isLocalDevHost(request: Request): boolean {
+    try {
+        const hostname = new URL(request.url).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+        return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+    } catch {
+        return false;
+    }
+}
+
 async function isWriteAuthenticated(request: Request, env: Env): Promise<boolean> {
-    if (!env.SYNC_PASSWORD || env.SYNC_PASSWORD.trim() === '') {
-        return true;
+    if (!isWriteAuthConfigured(env)) {
+        return isLocalDevHost(request);
     }
     const authHeader = request.headers.get('X-Sync-Password');
-    if (authHeader === null) return false;
-    return timingSafeEqualStrings(authHeader, env.SYNC_PASSWORD);
+    const configuredPassword = env.SYNC_PASSWORD;
+    if (authHeader === null || configuredPassword === undefined) return false;
+    return timingSafeEqualStrings(authHeader, configuredPassword);
 }
 
 async function getWriteAuthStatus(request: Request, env: Env) {
-    const passwordRequired = !!(env.SYNC_PASSWORD && env.SYNC_PASSWORD.trim() !== '');
-    const canWrite = !passwordRequired || await isWriteAuthenticated(request, env);
+    const passwordRequired = isWriteAuthConfigured(env);
+    const canWrite = passwordRequired ? await isWriteAuthenticated(request, env) : isLocalDevHost(request);
     return { passwordRequired, canWrite };
 }
 
@@ -194,6 +205,17 @@ async function getViewAuthStatus(request: Request, env: Env) {
     return { viewPasswordRequired, canView };
 }
 
+/**
+ * 公开/只读响应只保留同步所需的版本与时间，不暴露站长设备的 deviceId / 浏览器 / 系统。
+ */
+function buildPublicMeta(meta: Partial<SyncMetadata> | undefined | null): SyncMetadata {
+    return {
+        updatedAt: typeof meta?.updatedAt === 'number' ? meta.updatedAt : 0,
+        version: typeof meta?.version === 'number' ? meta.version : 0,
+        deviceId: ''
+    };
+}
+
 function buildSafeData(data: YNavSyncData, includeHidden: boolean): YNavSyncData {
     if (includeHidden) {
         return {
@@ -204,7 +226,7 @@ function buildSafeData(data: YNavSyncData, includeHidden: boolean): YNavSyncData
             schemaVersion: data.schemaVersion,
             privateVault: undefined,
             aiConfig: undefined,
-            meta: data.meta
+            meta: buildPublicMeta(data.meta)
         };
     }
 
@@ -243,7 +265,7 @@ function buildSafeData(data: YNavSyncData, includeHidden: boolean): YNavSyncData
         schemaVersion: data.schemaVersion,
         privateVault: undefined,
         aiConfig: undefined,
-        meta: data.meta
+        meta: buildPublicMeta(data.meta)
     };
 }
 
@@ -278,7 +300,14 @@ async function handleApiSync(request: Request, env: Env): Promise<Response> {
 
     // CORS 预检
     if (request.method === 'OPTIONS') {
-        return new Response(null, { headers: corsHeaders });
+        return new Response(null, {
+            status: 204,
+            headers: {
+                Allow: 'GET, POST, DELETE, OPTIONS',
+                'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff'
+            }
+        });
     }
 
     try {
@@ -337,6 +366,10 @@ async function handleApiSync(request: Request, env: Env): Promise<Response> {
 async function handleGet(request: Request, env: Env): Promise<Response> {
     const data = await loadCurrentData(env);
     if (!data) {
+        const auth = await getWriteAuthStatus(request, env);
+        if (!auth.canWrite) {
+            return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
+        }
         return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data: null, message: '云端暂无数据' });
     }
     const [auth, view] = await Promise.all([
@@ -365,7 +398,7 @@ async function handleGet(request: Request, env: Env): Promise<Response> {
 }
 
 async function handlePost(request: Request, env: Env): Promise<Response> {
-    const body = await parseJsonBody<{ data?: YNavSyncData; expectedVersion?: number }>(request);
+    const body = await parseJsonBody<{ data?: YNavSyncData; expectedVersion?: number; force?: boolean }>(request);
 
     if (!body || !body.data) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: body ? '缺少 data 字段' : '请求体不是有效的 JSON' }, 400);
@@ -373,9 +406,10 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
 
     const existingData = await loadCurrentData(env);
 
-    // 版本冲突检测
-    if (existingData && body.expectedVersion !== undefined) {
-        if (existingData.meta.version !== body.expectedVersion) {
+    // 版本冲突检测：缺少 expectedVersion 不再跳过检查，只有显式 force: true 才允许覆盖
+    if (existingData && body.force !== true) {
+        const currentVersion = existingData.meta?.version ?? 0;
+        if (body.expectedVersion !== currentVersion) {
             return jsonResponse({
                 success: false,
                 apiVersion: SYNC_API_VERSION,
@@ -386,7 +420,7 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
         }
     }
 
-    const newVersion = existingData ? existingData.meta.version + 1 : 1;
+    const newVersion = existingData ? (existingData.meta?.version ?? 0) + 1 : 1;
     const dataToSave: YNavSyncData = {
         ...body.data,
         meta: {

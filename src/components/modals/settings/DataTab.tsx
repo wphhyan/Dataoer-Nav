@@ -25,6 +25,7 @@ interface DataTabProps {
     privacyAutoUnlockEnabled: boolean;
     onTogglePrivacyAutoUnlock: (enabled: boolean) => void;
     syncStatus?: SyncStatus;
+    syncError?: string | null;
     lastSyncTime?: number | null;
     siteSettings: SiteSettings;
     onSiteSettingChange: (key: keyof SiteSettings, value: any) => void;
@@ -48,6 +49,7 @@ const DataTab: React.FC<DataTabProps> = ({
     privacyAutoUnlockEnabled,
     onTogglePrivacyAutoUnlock,
     syncStatus = 'idle' as SyncStatus,
+    syncError = null,
     lastSyncTime = null,
     siteSettings,
     onSiteSettingChange,
@@ -237,6 +239,7 @@ const DataTab: React.FC<DataTabProps> = ({
                     remoteError={remoteError}
                     localMeta={localMeta}
                     syncStatus={syncStatus}
+                    syncError={syncError}
                     lastSyncTime={lastSyncTime}
                     onRefreshRemote={fetchRemoteInfo}
                     onRefreshAuth={fetchAuthInfo}

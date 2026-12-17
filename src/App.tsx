@@ -25,6 +25,7 @@ import Sidebar from './components/layout/Sidebar';
 import MainHeader from './components/layout/MainHeader';
 import LinkSections from './components/layout/LinkSections';
 import SyncStatusIndicator from './components/ui/SyncStatusIndicator';
+import UnlockScreen from './components/ui/UnlockScreen';
 import { useDialog } from './components/ui/DialogProvider';
 
 import {
@@ -71,7 +72,8 @@ function App() {
     deleteCategory: deleteCategoryStore,
     deleteCategories: deleteCategoriesStore,
     importData,
-    isLoaded
+    isLoaded,
+    hasPersistedData
   } = useDataStore();
   const { notify, confirm } = useDialog();
 
@@ -174,6 +176,7 @@ function App() {
 
   // === Webmaster Auth & Read-Only Guard ===
   const {
+    remoteAuth,
     remoteSiteMode,
     setRemoteSiteMode,
     webmasterUnlocked,
@@ -495,11 +498,14 @@ function App() {
   // === Cloud Sync ===
   const {
     syncStatus,
+    syncError,
     lastSyncTime,
     syncConflictOpen,
     setSyncConflictOpen,
     currentConflict,
     initialCloudCheckDone,
+    needsUnlock,
+    unlockWithPassword,
     handleResolveConflict,
     handleManualSync,
     handleManualPull,
@@ -510,6 +516,7 @@ function App() {
     handleViewPasswordChange
   } = useCloudSync({
     isLoaded,
+    hasPersistedData,
     isReadOnly,
     isSortingMode,
     isSortingPinned,
@@ -827,6 +834,17 @@ function App() {
   const backgroundMaskLight = effectiveSiteSettings.backgroundMaskLight ?? 15;
   const backgroundMaskDark = effectiveSiteSettings.backgroundMaskDark ?? 55;
 
+  // 新设备访问受保护的站点：先解锁，避免展示示例数据并误报“同步失败”
+  if (needsUnlock) {
+    return (
+      <UnlockScreen
+        siteTitle={siteSettings.title}
+        passwordConfigured={remoteAuth ? remoteAuth.passwordRequired : null}
+        onUnlock={unlockWithPassword}
+      />
+    );
+  }
+
   // === Render ===
   return (
     <div className={`flex h-screen overflow-hidden ${toneClasses.text}`}>
@@ -910,6 +928,7 @@ function App() {
             privacyAutoUnlockEnabled={privacyAutoUnlockEnabled}
             onTogglePrivacyAutoUnlock={handleTogglePrivacyAutoUnlock}
             syncStatus={syncStatus}
+            syncError={syncError}
             lastSyncTime={lastSyncTime}
             webmasterUnlocked={webmasterUnlocked}
             onWebmasterUnlockedChange={setWebmasterUnlockedPersist}
@@ -944,6 +963,7 @@ function App() {
       <div className="fixed bottom-4 right-4 z-30">
         <SyncStatusIndicator
           status={isReadOnly && (syncStatus === 'error' || syncStatus === 'pending') ? 'idle' : syncStatus}
+          errorMessage={syncError}
           lastSyncTime={lastSyncTime}
           onManualSync={isReadOnly ? undefined : () => {
             if (!ensureEditable('同步')) return;

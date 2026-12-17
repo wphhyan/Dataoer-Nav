@@ -11,6 +11,7 @@ import { SyncStatus } from '../../types';
 interface SyncStatusIndicatorProps {
     status: SyncStatus;
     lastSyncTime: number | null;
+    errorMessage?: string | null;
     onManualSync?: () => void;
     onManualPull?: () => void;
     className?: string;
@@ -22,6 +23,7 @@ const AUTO_HIDE_DELAY = 2500;
 const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
     status,
     lastSyncTime,
+    errorMessage = null,
     onManualSync,
     onManualPull,
     className = ''
@@ -180,12 +182,19 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
         ${className}
       `}
             disabled={status === 'syncing'}
-            title={status === 'error' ? '点击重试' : '点击刷新'}
+            title={status === 'error' ? `${errorMessage || '同步失败'}（点击重试）` : '点击刷新'}
         >
             <Icon
                 className={`w-4 h-4 ${config.color} ${config.animate ? 'animate-spin' : ''}`}
             />
-            <span className={config.color}>{config.label}</span>
+            <span className="flex flex-col items-start min-w-0 text-left">
+                <span className={config.color}>{config.label}</span>
+                {status === 'error' && errorMessage && (
+                    <span className="max-w-[220px] truncate text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                        {errorMessage}
+                    </span>
+                )}
+            </span>
         </button>
     );
 };

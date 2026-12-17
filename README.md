@@ -20,7 +20,8 @@ flowchart LR
   * 每次同步携带设备指纹与单调递增版本号，遇到版本冲突时保留现场并弹出本地/云端仲裁弹窗；备份快照利用 KV 原生 `metadata` 存储元信息，列表读取不再产生 N+1 次额外查询。
 * **分层鉴权与隐私隔离**
   * 支持个人模式与公开只读的站长模式；写接口密码 `SYNC_PASSWORD` 与只读解锁隐藏内容密码 `VIEW_PASSWORD` 均在服务端通过 SHA-256 摘要常量时间比对校验。
-  * 站长只读模式下服务端自动剥离 `aiConfig`、`privateVault` 及隐藏分类的整条子孙链路；隐私分组采用浏览器端 PBKDF2-SHA256（100,000 次迭代）派生密钥与 AES-256-GCM 加密后同步。
+  * 写鉴权采用 fail-closed：未配置 `SYNC_PASSWORD` 时线上写入与同步一律拒绝，仅 localhost 本地开发保留免密码写入；个人模式未解锁时显示同步密码引导页，而不是示例数据。
+  * 站长只读模式下服务端自动剥离 `aiConfig`、`privateVault`、`meta.deviceId` / `browser` / `os` 及隐藏分类的整条子孙链路；隐私分组采用浏览器端 PBKDF2-SHA256（100,000 次迭代）派生密钥与 AES-256-GCM 加密后同步。
 * **按需拆包与全链路安全边界**
   * 首屏仅预加载业务入口与 React 运行时，拖拽排序（`@dnd-kit`）、全量图标选择器（`lucide-react`）与管理弹窗均按需懒加载；字体资源仅保留 `.woff2` 格式。
   * 上传自定义图标时前端自动按最长边 128px 等比缩放并择优压缩为 WebP 或 PNG；站内外链接、书签导入与重定向在全链路拦截危险协议并保留内网裸端口地址；同源 `/favicon/<host>` 代理强制 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: sandbox`。
@@ -40,6 +41,7 @@ npm install
 npm run dev
 
 # 构建静态资源并在本地模拟 Worker 环境（需先登录 wrangler）
+# 脚本固定 --infer-origin-from-routes=false，确保本地请求仍以 localhost 免密写入
 npm run dev:workers
 ```
 
@@ -51,9 +53,10 @@ npm run dev:workers
 npm run kv:create
 ```
 
-2. 按需在 Cloudflare Dashboard 为 Worker 添加密钥，然后执行构建与发布：
+2. 配置 Worker Secret 并发布。`SYNC_PASSWORD` 为线上必填，未配置时线上写入与同步会被拒绝（仅 localhost 本地开发可写）：
 
 ```bash
+npx wrangler secret put SYNC_PASSWORD
 npm run deploy:workers
 ```
 
@@ -64,16 +67,19 @@ npm run deploy:workers
 | 名称 | 类型 | 作用与说明 |
 | :--- | :--- | :--- |
 | `YNAV_WORKER_KV` | KV Namespace | 必填，存放主数据 `ynav:data:v1` 及 30 天自动过期备份快照 |
-| `SYNC_PASSWORD` | Secret Text | 推荐配置，控制写入同步、备份管理与站长模式解锁编辑权限 |
+| `SYNC_PASSWORD` | Secret Text | 线上必填，控制写入同步、备份管理与站长模式解锁编辑权限；未配置时线上 fail-closed |
 | `VIEW_PASSWORD` | Secret Text | 可选配置，用于在站长只读模式下供访客只读解锁隐藏分类与链接 |
 
 ## 目录结构
 
 ```text
 Dataoer-Nav/
-├── index.html                  # 页面入口与首屏防闪烁主题脚本
+├── index.html                  # 页面入口
 ├── public/
-│   └── _headers                # 静态资源长期缓存与全站安全响应头
+│   ├── theme-init.js           # 首屏防闪烁主题初始化（满足 CSP script-src 'self'）
+│   └── _headers                # 静态资源长期缓存与全站安全响应头（CSP / HSTS 等）
+├── docs/
+│   └── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
 ├── worker/
 │   ├── index.ts                # Worker 路由：/api/v1/sync、/favicon/* 与 SPA 回退
 │   └── tsconfig.json           # Worker 独立严格 TypeScript 编译配置
@@ -90,7 +96,7 @@ Dataoer-Nav/
 ## 缓存与路由约定
 
 * **防资源误回退**：`wrangler.toml` 设置 `not_found_handling = "none"`，由 Worker 仅对带 `text/html` 请求头的浏览器导航请求回退 `index.html`，确保 `/assets/*`、`/favicon/*`、`/api/*` 下缺失路径直接返回带有 `Cache-Control: no-store` 的 404。
-* **缓存分级**：`public/_headers` 对带内容哈希的 `/assets/*` 启用一年 `immutable` 强缓存，同时为全站补充 `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN` 与 `Referrer-Policy`；所有 `/api/sync` 与 `/api/v1/sync` 接口精确匹配并返回 `Cache-Control: no-store`。
+* **缓存与安全响应头**：`public/_headers` 对带内容哈希的 `/assets/*` 启用一年 `immutable` 强缓存，同时为全站补充 CSP、HSTS、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN` 与 `Referrer-Policy`；所有 `/api/sync` 与 `/api/v1/sync` 接口精确匹配并返回 `Cache-Control: no-store`。
 
 ## 开源协议与来源
 

@@ -19,10 +19,11 @@ import {
   VIEW_PASSWORD_KEY,
   getDeviceId
 } from '../utils/constants';
-import { safeGetJsonStorage, safeGetStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetStorage } from '../utils/storage';
 
 interface UseCloudSyncOptions {
   isLoaded: boolean;
+  hasPersistedData: boolean;
   isReadOnly: boolean;
   isSortingMode: string | null;
   isSortingPinned: boolean;
@@ -48,6 +49,7 @@ interface UseCloudSyncOptions {
 
 export function useCloudSync({
   isLoaded,
+  hasPersistedData,
   isReadOnly,
   isSortingMode,
   isSortingPinned,
@@ -72,6 +74,7 @@ export function useCloudSync({
 }: UseCloudSyncOptions) {
   const [syncConflictOpen, setSyncConflictOpen] = useState(false);
   const [initialCloudCheckDone, setInitialCloudCheckDone] = useState(false);
+  const [needsUnlock, setNeedsUnlock] = useState(false);
 
   const hasInitialSyncRun = useRef(false);
   const hasInitialCloudCheckCompletedRef = useRef(false);
@@ -166,6 +169,7 @@ export function useCloudSync({
   const {
     syncStatus,
     lastSyncTime,
+    lastError,
     pullFromCloud,
     pushToCloud,
     schedulePush,
@@ -175,7 +179,8 @@ export function useCloudSync({
     resolveConflict: resolveSyncConflict,
     reportConflict,
     currentConflict,
-    cancelPendingSync
+    cancelPendingSync,
+    getLastPullStatus
   } = useSyncEngine({
     onConflict: handleSyncConflict,
     onSyncComplete: handleSyncComplete,
@@ -194,6 +199,12 @@ export function useCloudSync({
       const localUpdatedAt = typeof localMeta?.updatedAt === 'number' ? localMeta.updatedAt : 0;
       const localDeviceId = localMeta?.deviceId || getDeviceId();
       const cloudData = await pullFromCloud();
+
+      // 新设备（本地没有任何数据）遇到 401：进入同步密码解锁引导，而不是展示示例数据
+      if (!cloudData && !hasPersistedData && getLastPullStatus() === 401) {
+        setNeedsUnlock(true);
+        return;
+      }
 
       if (cloudData && cloudData.links && cloudData.categories) {
         // Webmaster mode: always use remote data for visitors (read-only public site)
@@ -216,7 +227,37 @@ export function useCloudSync({
       hasInitialCloudCheckCompletedRef.current = true;
       setInitialCloudCheckDone(true);
     });
-  }, [isLoaded, pullFromCloud, buildCurrentSyncData, reportConflict, getLocalSyncMeta, handleSyncComplete]);
+  }, [isLoaded, hasPersistedData, pullFromCloud, buildCurrentSyncData, reportConflict, getLocalSyncMeta, handleSyncComplete, getLastPullStatus]);
+
+  const unlockWithPassword = useCallback(async (password: string): Promise<{ ok: boolean; error?: string }> => {
+    const trimmed = password.trim();
+    if (!trimmed) return { ok: false, error: '请输入同步密码' };
+
+    safeSetStorage(SYNC_PASSWORD_KEY, trimmed);
+    lastSyncPasswordRef.current = trimmed;
+
+    const cloudData = await pullFromCloud();
+    if (cloudData && cloudData.links && cloudData.categories) {
+      handleSyncComplete(cloudData);
+      setNeedsUnlock(false);
+      void refreshRemoteAuth();
+      return { ok: true };
+    }
+
+    const status = getLastPullStatus();
+    if (status === null) {
+      // 请求成功但云端还没有数据：密码正确，以空白站点开始
+      setNeedsUnlock(false);
+      void refreshRemoteAuth();
+      return { ok: true };
+    }
+
+    safeRemoveStorage(SYNC_PASSWORD_KEY);
+    lastSyncPasswordRef.current = '';
+    if (status === 401) return { ok: false, error: '密码不正确，请重新输入' };
+    if (status === 0) return { ok: false, error: '无法连接到服务器，请检查网络后重试' };
+    return { ok: false, error: `解锁失败（HTTP ${status}），请稍后重试` };
+  }, [pullFromCloud, handleSyncComplete, getLastPullStatus, refreshRemoteAuth]);
 
   // Auto-sync on data change
   useEffect(() => {
@@ -224,6 +265,7 @@ export function useCloudSync({
     if (!isLoaded || !hasInitialSyncRun.current || currentConflict) return;
     if (!hasInitialCloudCheckCompletedRef.current) return;
     if (isSyncPasswordRefreshingRef.current) return;
+    if (needsUnlock) return;
     if (isReadOnly || isSortingMode || isSortingPinned) return;
 
     const syncData = buildCurrentSyncData();
@@ -239,7 +281,7 @@ export function useCloudSync({
       prevSyncDataRef.current = serialized;
       schedulePush(syncData);
     }
-  }, [isLoaded, buildCurrentSyncData, schedulePush, currentConflict, isReadOnly, isSortingMode, isSortingPinned]);
+  }, [isLoaded, buildCurrentSyncData, schedulePush, currentConflict, isReadOnly, isSortingMode, isSortingPinned, needsUnlock]);
 
   useEffect(() => {
     return () => {
@@ -396,11 +438,14 @@ export function useCloudSync({
 
   return {
     syncStatus,
+    syncError: lastError,
     lastSyncTime,
     syncConflictOpen,
     setSyncConflictOpen,
     currentConflict,
     initialCloudCheckDone,
+    needsUnlock,
+    unlockWithPassword,
     handleResolveConflict,
     handleManualSync,
     handleManualPull,
