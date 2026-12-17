@@ -13,4 +13,5 @@ export { useWebmasterAuth } from './useWebmasterAuth';
 export { usePrivateVault } from './usePrivateVault';
 export { useCloudSync } from './useCloudSync';
 export { useHealthCheck } from './useHealthCheck';
+export { useGlobalShortcuts } from './useGlobalShortcuts';
 

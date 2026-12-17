@@ -17,6 +17,9 @@ export const SYNC_PASSWORD_KEY = 'ynav_sync_password';
 export const VIEW_PASSWORD_KEY = 'ynav_view_password';
 export const LAST_SYNC_KEY = 'ynav_last_sync';
 export const WEBMASTER_UNLOCKED_KEY = 'ynav_webmaster_unlocked';
+export const ONBOARDING_DONE_KEY = 'ynav_onboarding_done';
+export const ACTIVE_WORKSPACE_KEY = 'ynav_active_workspace';
+export const WEATHER_CACHE_KEY = 'ynav_weather_cache';
 
 // Privacy Vault Keys
 export const PRIVATE_VAULT_KEY = 'ynav_private_vault_v1';

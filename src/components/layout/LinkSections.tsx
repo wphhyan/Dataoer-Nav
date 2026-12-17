@@ -12,7 +12,6 @@ import {
   ChevronRight,
   Plus,
   ArrowUpDown,
-  ArrowUp,
   CheckCircle,
   ArrowLeft,
   Activity
@@ -49,6 +48,9 @@ import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
 import { useDialog } from '../ui/DialogProvider';
 import { HealthResult } from '../../utils/healthCheck';
+import ClockWidget from './ClockWidget';
+import StreamBackToTopButton from './StreamBackToTopButton';
+import { useI18n } from '../../i18n';
 
 const SortableLinkGrid = React.lazy(() => import('../ui/SortableLinkGrid'));
 
@@ -132,73 +134,8 @@ interface LinkSectionsProps {
   onToggleTag?: (tag: string) => void;
   onClearTags?: () => void;
   onTagFilterModeChange?: (mode: 'and' | 'or') => void;
+  widgetsSlot?: React.ReactNode;
 }
-
-const ClockWidget: React.FC = React.memo(() => {
-  const [time, setTime] = React.useState(() => new Date());
-
-  React.useEffect(() => {
-    let intervalId: ReturnType<typeof setInterval> | null = null;
-    const now = new Date();
-    const msUntilNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 20;
-    const timeoutId = setTimeout(() => {
-      setTime(new Date());
-      intervalId = setInterval(() => setTime(new Date()), 60_000);
-    }, Math.max(50, msUntilNextMinute));
-
-    return () => {
-      clearTimeout(timeoutId);
-      if (intervalId !== null) clearInterval(intervalId);
-    };
-  }, []);
-
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
-  };
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
-  };
-
-  return (
-    <div className="flex flex-col items-end pointer-events-none select-none">
-      <div className="text-4xl font-mono font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-none bg-clip-text text-transparent bg-gradient-to-br from-slate-700 to-slate-900 dark:from-white dark:to-slate-400">
-        {formatTime(time)}
-      </div>
-      <div className="text-xs font-medium text-accent mt-1 opacity-80">
-        {formatDate(time)}
-      </div>
-    </div>
-  );
-});
-
-const StreamBackToTopButton: React.FC<{
-  visibleRef: React.MutableRefObject<((visible: boolean) => void) | null>;
-  onBackToTop: () => void;
-}> = React.memo(({ visibleRef, onBackToTop }) => {
-  const [visible, setVisible] = React.useState(false);
-
-  React.useEffect(() => {
-    visibleRef.current = setVisible;
-    return () => {
-      visibleRef.current = null;
-    };
-  }, [visibleRef]);
-
-  if (!visible) return null;
-
-  return (
-    <button
-      type="button"
-      onClick={onBackToTop}
-      className="fixed bottom-16 right-4 z-30 h-9 w-9 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 flex items-center justify-center transition-colors duration-150"
-      title="回到顶部"
-      aria-label="回到顶部"
-    >
-      <ArrowUp size={16} />
-    </button>
-  );
-});
 
 const LinkSections: React.FC<LinkSectionsProps> = ({
   linksCount,
@@ -267,8 +204,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   onClearHealthResults,
   onToggleTag,
   onClearTags,
-  onTagFilterModeChange
+  onTagFilterModeChange,
+  widgetsSlot
 }) => {
+  const { t } = useI18n();
   const tagCounts: Array<{ tag: string; count: number }> = availableTags ?? [];
   const selectedTagList: string[] = selectedTags ?? [];
   const tagMode: 'and' | 'or' = tagFilterMode ?? 'and';
@@ -650,11 +589,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
   const getGreeting = () => {
     const hour = new Date().getHours();
-    if (hour < 6) return '凌晨好';
-    if (hour < 11) return '上午好';
-    if (hour < 14) return '中午好';
-    if (hour < 19) return '下午好';
-    return '晚上好';
+    if (hour < 11) return t('dashboard.greetingMorning');
+    if (hour < 14) return t('dashboard.greetingNoon');
+    if (hour < 19) return t('dashboard.greetingAfternoon');
+    return t('dashboard.greetingEvening');
   };
 
   const readHitokotoCache = () => {
@@ -895,7 +833,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   {getGreeting()}，<span className="text-accent">{siteTitle}</span>
                 </h1>
                 <p className="text-slate-500 dark:text-slate-400 text-sm">
-                  准备开始高效的一天了吗？
+                  {t('dashboard.readyForDay')}
                 </p>
               </div>
             ) : <div />}
@@ -908,18 +846,21 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
           </div>
         )}
 
+        {widgetsSlot}
+
         {/* 链接巡检栏 */}
         {!isPrivateCategory && !readOnly && !isBatchEditMode && totalHealthLinks > 0 && (
           <div className="flex flex-wrap items-center gap-2 pt-3 pb-1 text-[11px] text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1 font-semibold text-slate-400 dark:text-slate-500">
               <Activity size={12} />
-              链接巡检
+              {t('dashboard.healthCheck')}
             </span>
             {isHealthChecking && healthProgress ? (
-              <span>正在检查 {healthProgress.done} / {healthProgress.total}…</span>
+              <span>{t('dashboard.checkingHealth', { done: healthProgress.done, total: healthProgress.total })}</span>
             ) : (
               <span>
-                已检查 {checkedHealthLinks} 条{problemHealthLinks > 0 ? `，发现 ${problemHealthLinks} 条异常` : ''}
+                {t('dashboard.checkedCount', { count: checkedHealthLinks })}
+                {problemHealthLinks > 0 ? t('dashboard.problemCount', { count: problemHealthLinks }) : ''}
               </span>
             )}
             <button
@@ -929,7 +870,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               className="rounded-full border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-medium hover:text-accent hover:border-accent/50 disabled:opacity-50 transition-colors"
               title="检查当前筛选结果中的链接"
             >
-              巡检当前视图
+              {t('dashboard.checkCurrent')}
             </button>
             <button
               type="button"
@@ -938,7 +879,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               className="rounded-full border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-medium hover:text-accent hover:border-accent/50 disabled:opacity-50 transition-colors"
               title="检查全部可见链接"
             >
-              巡检全部
+              {t('dashboard.checkAll')}
             </button>
             {checkedHealthLinks > 0 && !isHealthChecking && (
               <button
@@ -946,7 +887,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 onClick={onClearHealthResults}
                 className="px-1.5 py-0.5 text-slate-400 hover:text-red-500 transition-colors"
               >
-                清除结果
+                {t('dashboard.clearResults')}
               </button>
             )}
           </div>
@@ -960,7 +901,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         {/* 标签筛选栏 */}
         {!isPrivateCategory && !isBatchEditMode && tagCounts.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-3 pb-1" role="group" aria-label="按标签筛选">
-            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">标签</span>
+            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">{t('dashboard.tags')}</span>
             {tagCounts.slice(0, 24).map(({ tag, count }) => {
               const active = selectedTagList.some(item => item.toLowerCase() === tag.toLowerCase());
               return (
@@ -988,14 +929,14 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 transition-colors"
                   title="切换多个标签的匹配方式"
                 >
-                  {tagMode === 'and' ? '同时满足全部标签' : '满足任一标签'}
+                  {tagMode === 'and' ? t('dashboard.matchAllTags') : t('dashboard.matchAnyTag')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onClearTags?.()}
                   className="px-2 py-0.5 rounded-full text-[11px] text-slate-400 hover:text-red-500 transition-colors"
                 >
-                  清空
+                  {t('dashboard.clear')}
                 </button>
               </>
             )}
@@ -1028,15 +969,15 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                       <Pin size={16} className="text-accent" />
                     </div>
                     <h2 className="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-700 to-slate-900 dark:from-slate-100 dark:to-slate-400">
-                      置顶 / 常用
+                      {t('dashboard.pinnedFrequent')}
                     </h2>
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
                     <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-                      <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{linksCount} 站点</span>
-                      <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{categories.length} 分类</span>
-                      <span className="px-2 py-1 rounded-full bg-accent/10 dark:bg-accent/20 text-accent">{pinnedLinks.length} 置顶</span>
+                      <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{linksCount} {t('dashboard.sites')}</span>
+                      <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{categories.length} {t('dashboard.categories')}</span>
+                      <span className="px-2 py-1 rounded-full bg-accent/10 dark:bg-accent/20 text-accent">{pinnedLinks.length} {t('dashboard.pinned')}</span>
                     </div>
 
                     {!readOnly && pinnedLinks.length > 1 && !isBatchEditMode && (
@@ -1048,7 +989,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                             className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
                           >
                             <CheckCircle size={13} />
-                            <span>保存排序</span>
+                            <span>{t('dashboard.saveSort')}</span>
                           </button>
                           <button
                             type="button"
@@ -1067,7 +1008,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                           title="排序置顶链接"
                         >
                           <ArrowUpDown size={12} />
-                          <span>排序</span>
+                          <span>{t('dashboard.sort')}</span>
                         </button>
                       )
                     )}

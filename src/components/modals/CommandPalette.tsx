@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, CornerDownLeft, Command as CommandIcon, Keyboard } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 
 export interface PaletteCommand {
     id: string;
@@ -31,13 +32,13 @@ interface RowItem {
     run: () => void;
 }
 
-const SHORTCUTS: Array<{ keys: string; desc: string }> = [
-    { keys: '⌘ / Ctrl + K', desc: '打开命令面板' },
-    { keys: '/', desc: '聚焦搜索框' },
-    { keys: 'N', desc: '新建链接' },
-    { keys: '1 – 9', desc: '跳转到第 N 个分类' },
-    { keys: '?', desc: '查看快捷键帮助' },
-    { keys: 'Esc', desc: '清空搜索 / 关闭弹窗' }
+const SHORTCUTS: Array<{ keys: string; id: string }> = [
+    { keys: '⌘ / Ctrl + K', id: 'shortcut.commandPalette' },
+    { keys: '/', id: 'shortcut.focusSearch' },
+    { keys: 'N', id: 'shortcut.newLink' },
+    { keys: '1 – 9', id: 'shortcut.jumpCategory' },
+    { keys: '?', id: 'shortcut.help' },
+    { keys: 'Esc', id: 'shortcut.escape' }
 ];
 
 const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -49,6 +50,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     onSearchInternal,
     onSearchExternal
 }) => {
+    const { t } = useI18n();
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
     const [showHelp, setShowHelp] = useState(false);
@@ -80,9 +82,9 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         if (trimmed) {
             items.push({
                 key: 'search-internal',
-                group: '搜索',
-                title: `站内搜索「${trimmed}」`,
-                subtitle: '按相关度筛选站内链接（支持拼音 / 首字母）',
+                group: t('palette.searchGroup'),
+                title: t('palette.searchInternal', { query: trimmed }),
+                subtitle: t('palette.searchInternalHint'),
                 icon: Search,
                 run: () => {
                     onSearchInternal(trimmed);
@@ -91,9 +93,11 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             });
             items.push({
                 key: 'search-external',
-                group: '搜索',
-                title: `站外搜索「${trimmed}」`,
-                subtitle: selectedSourceName ? `使用 ${selectedSourceName}` : '使用当前默认搜索源',
+                group: t('palette.searchGroup'),
+                title: t('palette.searchExternal', { query: trimmed }),
+                subtitle: selectedSourceName
+                    ? t('palette.searchExternalHint', { source: selectedSourceName })
+                    : t('palette.searchExternalDefault'),
                 icon: Search,
                 run: () => {
                     onSearchExternal(trimmed);
@@ -123,13 +127,13 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         items.push({
             key: 'show-help',
-            group: '帮助',
-            title: '查看键盘快捷键',
+            group: t('palette.helpGroup'),
+            title: t('palette.help'),
             icon: Keyboard,
             run: () => setShowHelp(true)
         });
         return items;
-    }, [commands, trimmed, showHelp, selectedSourceName, onSearchInternal, onSearchExternal, onClose]);
+    }, [commands, trimmed, showHelp, selectedSourceName, onSearchInternal, onSearchExternal, onClose, t]);
 
     useEffect(() => {
         setActiveIndex(0);
@@ -173,7 +177,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
-                aria-label="命令面板"
+                aria-label={t('palette.title')}
                 tabIndex={-1}
                 className="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden outline-none"
                 onClick={(e) => e.stopPropagation()}
@@ -183,20 +187,20 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                         <div className="flex items-center justify-between mb-4">
                             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                                 <Keyboard size={18} className="text-accent" />
-                                键盘快捷键
+                                {t('palette.shortcuts')}
                             </h3>
                             <button
                                 type="button"
                                 onClick={() => setShowHelp(false)}
                                 className="text-xs text-slate-500 hover:text-accent"
                             >
-                                返回命令面板
+                                {t('palette.back')}
                             </button>
                         </div>
                         <ul className="space-y-2">
                             {SHORTCUTS.map(item => (
                                 <li key={item.keys} className="flex items-center justify-between gap-4 text-sm">
-                                    <span className="text-slate-600 dark:text-slate-300">{item.desc}</span>
+                                    <span className="text-slate-600 dark:text-slate-300">{t(item.id)}</span>
                                     <kbd className="shrink-0 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono text-xs text-slate-600 dark:text-slate-300">
                                         {item.keys}
                                     </kbd>
@@ -204,7 +208,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                             ))}
                         </ul>
                         <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">
-                            在输入框内打字或弹窗打开时，单字母 / 数字快捷键不会触发。
+                            {t('palette.shortcutHelpHint')}
                         </p>
                     </div>
                 ) : (
@@ -217,9 +221,9 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                                 type="text"
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
-                                placeholder="输入命令、分类或搜索词…"
+                                placeholder={t('palette.placeholder')}
                                 className="flex-1 bg-transparent outline-none text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
-                                aria-label="命令面板输入框"
+                                aria-label={t('palette.title')}
                             />
                             <kbd className="hidden sm:inline-flex px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-400">
                                 Esc
@@ -228,7 +232,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                         <div ref={listRef} className="max-h-[52vh] overflow-y-auto py-2 scrollbar-stable">
                             {rows.length === 0 ? (
                                 <div className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
-                                    没有匹配的命令
+                                    {t('palette.empty')}
                                 </div>
                             ) : rows.map((row, index) => {
                                 const showGroup = row.group !== lastGroup;
@@ -274,8 +278,8 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                             })}
                         </div>
                         <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
-                            <span>↑↓ 选择 · Enter 执行 · Esc 关闭</span>
-                            <span>⌘K 打开命令面板 · ? 查看快捷键</span>
+                            <span>{t('palette.footer')}</span>
+                            <span>{t('palette.shortcutHint')}</span>
                         </div>
                     </>
                 )}

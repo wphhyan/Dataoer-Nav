@@ -3,7 +3,7 @@
 > 评估日期：2026-12-17
 > 评估基线：v0.2.5（`main` @ `f89599b`）
 > 评估范围：仓库全部源码（`worker/` 约 1.6k 行、`src/` 约 24k 行、10 个测试文件 58 项单测）、线上站点实测（桌面与窄屏）、同类开源项目调研
-> 文档状态：第一批与第二批主体已完成；未实施的增强项在对应条目中单独注明
+> 文档状态：第一批、第二批与第三批主体已完成；更深层重构和后续增强项在对应条目中单独注明
 
 ## 1. 总体判断
 
@@ -304,11 +304,11 @@
 
 ### 第三批（P2，灵活排期）
 
-- [ ] AI 批量整理 + Ollama / LM Studio 本地模型预设
-- [ ] 可选组件与多工作区；只读分享链接
-- [ ] 国际化（先英文）与首次使用向导
-- [ ] 大组件拆分、`ErrorBoundary`、Playwright 端到端测试
-- [ ] 开放 API（受限 token / JSON feed）
+- [x] AI 批量整理 + Ollama / LM Studio 本地模型预设
+- [x] 可选组件（便签 / 倒计时 / 天气）与多工作区；只读分享链接
+- [x] 中英文界面（主导航、设置外壳、共享页与新增模块；历史设置文案后续继续补齐）与首次使用向导、帮助页
+- [x] 组件拆分（背景、时钟、回到顶部、批量粘贴、全局快捷键等）、`ErrorBoundary`、3 条 Playwright 端到端测试并接入 CI
+- [x] 开放 API（SHA-256 哈希存储的只读 / 写入 Token、密码管理的分享管理、受限 JSON Feed）
 
 ## 11. 附：本次评估的验证方式
 
@@ -318,3 +318,5 @@
 - 对比 Homepage、Dashy、Homarr、Linkding、Karakeep、iTab、OneNav 的 README 与公开评测，核对功能与用户反馈；坏链数据来自 Pew Research Center 2024 年报告《When Online Content Disappears》。
 
 第二批完成后验证：`npm run check` 通过（类型检查、68 项单元测试、Vite 构建）；`wrangler deploy --dry-run` 通过；本地 Worker 实测 manifest / service worker 响应头、`/api/v1/health-check` 鉴权与 SSRF 拦截；无头浏览器实测命令面板、设置焦点陷阱、批量粘贴、标签筛选、删除撤销与 Web Share Target 预填。
+
+第三批完成后验证：`npm run check` 通过（类型检查、74 项单元/Worker 测试、Vite 构建）；`npm run test:e2e` 的 3 条 Playwright 流程通过；`npm audit` 0 漏洞；`wrangler deploy --dry-run` 通过；本地 Worker 实测 Token/分享/Feed 的鉴权、作用域、脱敏与撤销行为。

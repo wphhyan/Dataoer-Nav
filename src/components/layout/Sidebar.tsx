@@ -1,12 +1,13 @@
 import React from 'react';
-import { Settings, ChevronLeft, ChevronDown, ChevronRight } from 'lucide-react';
-import { Category } from '../../types';
+import { Settings, ChevronLeft, ChevronDown, ChevronRight, HelpCircle } from 'lucide-react';
+import { Category, Workspace } from '../../types';
 import Icon from '../ui/Icon';
 import { DEFAULT_NAV_TITLE, FOOTER_BRAND_NAME, PRIVATE_CATEGORY_ID, SIDEBAR_COLLAPSED_CATEGORIES_KEY } from '../../utils/constants';
 import { flattenCategoryTree } from '../../utils/categoryTree';
 import { resolveSidebarHighlightId } from '../../utils/streamLayout';
 import { StreamAnchorStore } from '../../utils/streamAnchorStore';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
+import { useI18n } from '../../i18n';
 
 const NOOP_SUBSCRIBE = () => () => {};
 
@@ -22,6 +23,9 @@ interface SidebarProps {
   activeAnchorId?: string;
   categories: Category[];
   linkCounts: Record<string, number>;
+  workspaces?: Workspace[];
+  activeWorkspaceId?: string;
+  onSelectWorkspace?: (workspaceId: string) => void;
   privacyGroupEnabled: boolean;
   isPrivateUnlocked: boolean;
   privateCount: number;
@@ -33,6 +37,7 @@ interface SidebarProps {
   onToggleCollapsed: () => void;
   onOpenCategoryManager: () => void;
   onOpenSettings: () => void;
+  onOpenHelp?: () => void;
 }
 
 const SidebarBrand = React.memo<{ navTitleText: string }>(({ navTitleText }) => {
@@ -61,6 +66,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   activeAnchorId = 'all',
   categories,
   linkCounts,
+  workspaces = [],
+  activeWorkspaceId = 'all',
+  onSelectWorkspace,
   privacyGroupEnabled,
   isPrivateUnlocked,
   privateCount,
@@ -71,8 +79,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   onSelectPrivate,
   onToggleCollapsed,
   onOpenCategoryManager,
-  onOpenSettings
-}) => {
+  onOpenSettings,
+  onOpenHelp
+}: SidebarProps) => {
+  const { t } = useI18n();
 
   // 被手动折叠的父分类（默认全部展开，折叠状态记在本地）
   const [collapsedCategoryIds, setCollapsedCategoryIds] = React.useState<Set<string>>(() => {
@@ -142,7 +152,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   }, [isStreamMode, selectedCategory, highlightedId]);
 
   const pinnedCount = linkCounts['pinned'] || 0;
-  const topButtonLabel = isStreamMode && pinnedCount === 0 ? '回到顶部' : '置顶网站';
+  const topButtonLabel = isStreamMode && pinnedCount === 0 ? t('sidebar.backToTop') : t('sidebar.pinnedSites');
   const isTopHighlighted = highlightedId === 'all';
 
   return (
@@ -160,7 +170,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             <button
               onClick={onToggleCollapsed}
               className="h-9 w-9 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center transition-colors cursor-pointer shadow-sm hover:border-accent/40 hover:bg-white dark:hover:bg-slate-800 group"
-              title="展开侧边栏"
+              title={t('sidebar.expand')}
             >
               <span className="font-mono font-black text-xl text-slate-700 dark:text-slate-200 group-hover:text-accent transition-colors">{navTitleShort || '大'}</span>
             </button>
@@ -173,8 +183,8 @@ const Sidebar: React.FC<SidebarProps> = ({
           <button
             onClick={onToggleCollapsed}
             className="hidden lg:inline-flex absolute right-2 p-1.5 text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent/50 transition-colors"
-            title="收起侧边栏"
-            aria-label="收起侧边栏"
+            title={t('sidebar.collapse')}
+            aria-label={t('sidebar.collapse')}
           >
             <ChevronLeft size={16} />
           </button>
@@ -214,16 +224,38 @@ const Sidebar: React.FC<SidebarProps> = ({
           )}
         </button>
 
+        {!isSidebarCollapsed && workspaces.length > 0 && (
+          <div className="mb-3 px-1">
+            <label
+              htmlFor="ynav-sidebar-workspace"
+              className="block px-2 mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500"
+            >
+              {t('sidebar.workspace')}
+            </label>
+            <select
+              id="ynav-sidebar-workspace"
+              value={activeWorkspaceId || 'all'}
+              onChange={(event) => onSelectWorkspace?.(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none focus:border-accent"
+            >
+              <option value="all">{t('sidebar.allSites')}</option>
+              {workspaces.map(workspace => (
+                <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Category Header */}
         <div className={`flex items-center mt-4 mb-2 ${isSidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'}`}>
           {!isSidebarCollapsed && (
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                分类目录
+                {t('sidebar.categories')}
               </span>
               {isStreamMode && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-400">
-                  定位
+                  {t('sidebar.locate')}
                 </span>
               )}
             </div>
@@ -232,7 +264,8 @@ const Sidebar: React.FC<SidebarProps> = ({
             <button
               onClick={onOpenCategoryManager}
               className="p-1 text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-accent/50 transition-colors"
-              title="管理分类"
+              title={t('sidebar.manageCategories')}
+              aria-label={t('sidebar.manageCategories')}
             >
               <Settings size={13} />
             </button>
@@ -269,8 +302,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                       toggleCategoryCollapsed(cat.id);
                     }}
                     className="absolute left-1 z-10 p-0.5 rounded text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                    title={isCollapsed ? '展开子分类' : '收起子分类'}
-                    aria-label={isCollapsed ? '展开子分类' : '收起子分类'}
+                    title={isCollapsed ? t('sidebar.expandSub') : t('sidebar.collapseSub')}
+                    aria-label={isCollapsed ? t('sidebar.expandSub') : t('sidebar.collapseSub')}
                     aria-expanded={!isCollapsed}
                   >
                     {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -320,7 +353,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           <div className={`${isSidebarCollapsed ? 'px-2' : 'px-3'} pb-3`}>
             <button
               onClick={onSelectPrivate}
-              title="隐私分组"
+              title={t('sidebar.privacyGroup')}
               className={`relative w-full rounded-xl transition-colors duration-150 group ${isSidebarCollapsed ? 'flex items-center justify-center p-2.5' : 'flex items-center gap-3 px-3 py-2.5'} ${selectedCategory === PRIVATE_CATEGORY_ID
                 ? 'bg-gradient-to-r from-accent/20 via-accent/5 to-transparent text-accent shadow-sm border border-accent/10'
                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
@@ -334,7 +367,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               </div>
               {!isSidebarCollapsed && (
                 <>
-                  <span className="font-medium flex-1 text-left">隐私分组</span>
+                  <span className="font-medium flex-1 text-left">{t('sidebar.privacyGroup')}</span>
                   {isPrivateUnlocked && privateCount > 0 && (
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedCategory === PRIVATE_CATEGORY_ID ? 'bg-accent/20 text-accent' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400 border border-slate-200/50 dark:border-slate-700/50'}`}>
                       {privateCount}
@@ -348,6 +381,16 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         {!isSidebarCollapsed && (
           <div className="px-3 pb-4">
+            {onOpenHelp && (
+              <button
+                type="button"
+                onClick={onOpenHelp}
+                className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-accent dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+              >
+                <HelpCircle size={12} />
+                {t('sidebar.help')}
+              </button>
+            )}
             <div className="flex w-full items-center justify-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="font-mono font-semibold truncate max-w-[140px]" title={`${FOOTER_BRAND_NAME} v${__APP_VERSION__}`}>{FOOTER_BRAND_NAME} v{__APP_VERSION__}</span>
               <span className="text-slate-300 dark:text-slate-600">·</span>

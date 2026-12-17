@@ -35,6 +35,7 @@ import {
   normalizeContentMaxWidth,
   sliderValueToContentWidth
 } from '../../utils/pageWidth';
+import { useI18n } from '../../i18n';
 
 interface MainHeaderProps {
   navTitleText: string;
@@ -121,8 +122,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onOpenSettings,
   onOpenCommandPalette
 }) => {
+  const { t, language } = useI18n();
   const showSortControls = canSortPinned || canSortCategory || isSortingPinned || isSortingCategory;
-  const sortLabel = canSortPinned ? '排序置顶' : '排序分类';
+  const sortLabel = canSortPinned ? t('header.sortPinned') : t('header.sortCategory');
   const isSorting = isSortingPinned || isSortingCategory;
 
   // Search source popup hover state (kept local so hover never re-renders App)
@@ -214,7 +216,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
         e.preventDefault();
         onOpenCommandPalette();
@@ -296,9 +298,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               ? 'bg-white dark:bg-slate-800 text-accent shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
               : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50'
               }`}
-            title="站内搜索"
+            title={t('header.searchInternal')}
           >
-            站内
+            {t('header.internal')}
           </button>
           <button
             onClick={() => onSearchModeChange('external')}
@@ -306,9 +308,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               ? 'bg-white dark:bg-slate-800 text-accent shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
               : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50'
               }`}
-            title="站外搜索"
+            title={t('header.external')}
           >
-            站外
+            {t('header.external')}
           </button>
         </div>
 
@@ -326,8 +328,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                 setShowSearchSourcePopup(prev => !prev);
               }
             }}
-            title={searchMode === 'external' ? '选择搜索源' : '站内搜索'}
-            aria-label={searchMode === 'external' ? '选择搜索源' : '站内搜索'}
+            title={searchMode === 'external' ? t('header.chooseSearchSource') : t('header.searchInternal')}
+            aria-label={searchMode === 'external' ? t('header.chooseSearchSource') : t('header.searchInternal')}
           >
             {searchMode === 'internal' ? (
               <Search size={15} />
@@ -349,13 +351,13 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           <input
             ref={searchInputRef}
             type="text"
-            aria-label="搜索站内链接或全网内容"
+            aria-label={t('header.searchAria')}
             placeholder={
               searchMode === 'internal'
-                ? '搜索站内资源...'
+                ? t('header.searchPlaceholder')
                 : selectedSearchSource
-                  ? `在 ${selectedSearchSource.name} 搜索`
-                  : '搜索全网内容...'
+                  ? `${selectedSearchSource.name} · ${t('header.searchPlaceholder')}`
+                  : t('header.searchWebPlaceholder')
             }
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
@@ -397,8 +399,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           <button
             onClick={onOpenSearchConfig}
             className="px-3 text-slate-400 hover:text-accent transition-colors"
-            title="管理搜索源"
-            aria-label="管理搜索源"
+            title={t('header.manageSearchSources')}
+            aria-label={t('header.manageSearchSources')}
           >
             <Settings size={14} />
           </button>
@@ -411,7 +413,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
     <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-950">
       <div className="h-14 px-4 lg:px-8 flex items-center gap-4">
         <div className="flex items-center gap-2">
-          <button onClick={onOpenSidebar} aria-label="打开侧边栏" className="lg:hidden p-2 -ml-2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+          <button onClick={onOpenSidebar} aria-label={t('header.openSidebar')} className="lg:hidden p-2 -ml-2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
             <Menu size={20} />
           </button>
         </div>
@@ -427,8 +429,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           <button
             onClick={onToggleMobileSearch}
             className="md:hidden p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-accent/50"
-            title="搜索"
-            aria-label="搜索"
+            title={t('common.search')}
+            aria-label={t('common.search')}
           >
             <Search size={18} />
           </button>
@@ -441,8 +443,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                 ? 'bg-white dark:bg-slate-700 text-accent shadow-sm ring-1 ring-black/5 dark:ring-white/10'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/50 dark:hover:bg-slate-700/50'
                 }`}
-              title="详情视图（大图标）"
-              aria-label="详情视图（大图标）"
+              title={t('header.detailedView')}
+              aria-label={t('header.detailedView')}
             >
               <LayoutGrid size={16} />
             </button>
@@ -452,8 +454,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                 ? 'bg-white dark:bg-slate-700 text-accent shadow-sm ring-1 ring-black/5 dark:ring-white/10'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/50 dark:hover:bg-slate-700/50'
                 }`}
-              title="简约视图"
-              aria-label="简约视图"
+              title={t('header.simpleView')}
+              aria-label={t('header.simpleView')}
             >
               <List size={16} />
             </button>
@@ -463,8 +465,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                 ? 'bg-white dark:bg-slate-700 text-accent shadow-sm ring-1 ring-black/5 dark:ring-white/10'
                 : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/50 dark:hover:bg-slate-700/50'
                 }`}
-              title="小图标宫格"
-              aria-label="小图标宫格"
+              title={t('header.compactView')}
+              aria-label={t('header.compactView')}
             >
               <Grid3X3 size={16} />
             </button>
@@ -490,7 +492,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                     : 'bg-slate-100/80 dark:bg-slate-800 border-slate-200/70 dark:border-slate-700/70 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/40'
                 }`}
                 title={`页面宽度：${formatContentWidthLabel(displayWidth)}`}
-                aria-label="调节主页面宽度"
+                aria-label={t('header.adjustWidth')}
                 aria-expanded={showWidthMenu}
               >
                 <MoveHorizontal size={16} />
@@ -703,16 +705,16 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                 <button
                   onClick={isSortingPinned ? onSavePinnedSorting : onSaveCategorySorting}
                   className="p-1 rounded-full text-green-600 hover:bg-green-50 dark:hover:bg-green-900/30 hover:scale-105 transition-all"
-                  title="保存排序"
-                  aria-label="保存排序"
+                  title={t('dashboard.saveSort')}
+                  aria-label={t('dashboard.saveSort')}
                 >
                   <CheckCircle size={16} />
                 </button>
                 <button
                   onClick={isSortingPinned ? onCancelPinnedSorting : onCancelCategorySorting}
                   className="p-1 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 hover:scale-105 transition-all"
-                  title="取消"
-                  aria-label="取消排序"
+                  title={t('common.cancel')}
+                  aria-label={t('common.cancel')}
                 >
                   <X size={16} />
                 </button>
@@ -737,8 +739,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               <button
                 onClick={() => setShowThemeMenu(!showThemeMenu)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-700 transition-all"
-                title="切换主题"
-                aria-label="切换主题"
+                title={language === 'en' ? 'Theme' : '切换主题'}
+                aria-label={language === 'en' ? 'Theme' : '切换主题'}
               >
                 {themeMode === 'system' ? <Monitor size={16} /> : darkMode ? <Moon size={16} /> : <Sun size={16} />}
               </button>
@@ -789,8 +791,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             <button
               onClick={onOpenSettings}
               className="p-1.5 rounded-lg text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-700 transition-all"
-              title="系统设置"
-              aria-label="系统设置"
+              title={t('header.openSettings')}
+              aria-label={t('header.openSettings')}
             >
               <Settings size={16} />
             </button>
@@ -801,11 +803,11 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             <button
               onClick={onAddLink}
               className="group flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-accent to-accent/80 hover:from-accent hover:to-accent/90 text-white shadow-md shadow-accent/20 active:scale-95 transition-colors duration-150"
-              title="添加链接"
-              aria-label="添加链接"
+              title={t('header.addLink')}
+              aria-label={t('header.addLink')}
             >
               <span className="flex items-center gap-0.5">
-                <span className="text-lg leading-none">+</span> <span className="hidden sm:inline">添加</span>
+                <span className="text-lg leading-none">+</span> <span className="hidden sm:inline">{t('common.add')}</span>
               </span>
             </button>
           )}

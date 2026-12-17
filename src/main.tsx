@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import SharedView from './components/SharedView';
+import ErrorBoundary from './components/ui/ErrorBoundary';
 import { DialogProvider } from './components/ui/DialogProvider';
 import './index.css';
 
@@ -10,11 +12,18 @@ if (!rootElement) {
 }
 
 const root = ReactDOM.createRoot(rootElement);
+const shareToken = new URLSearchParams(window.location.search).get('share');
 root.render(
   <React.StrictMode>
-    <DialogProvider>
-      <App />
-    </DialogProvider>
+    <ErrorBoundary>
+      {shareToken ? (
+        <SharedView token={shareToken} />
+      ) : (
+        <DialogProvider>
+          <App />
+        </DialogProvider>
+      )}
+    </ErrorBoundary>
   </React.StrictMode>
 );
 

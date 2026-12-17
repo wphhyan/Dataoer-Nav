@@ -5,7 +5,7 @@
     "url": "https://github.com/wphhyan/Dataoer-Nav.git"
   },
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p worker/tsconfig.json --noEmit",
     "test": "node --test tests/*.test.mjs",
+    "test:e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build",
     "deploy:workers": "npm run check && wrangler deploy",
     "kv:create": "wrangler kv namespace create YNAV_WORKER_KV",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241230.0",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.1.18",
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",

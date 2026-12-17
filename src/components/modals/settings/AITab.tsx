@@ -31,9 +31,10 @@ interface AITabProps {
     onChange: (key: keyof AIConfig, value: string) => void;
     links: LinkItem[];
     onUpdateLinks: (links: LinkItem[]) => void;
+    onOpenBatchOrganize?: () => void;
 }
 
-const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks }) => {
+const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, onOpenBatchOrganize }) => {
     const [testingConnection, setTestingConnection] = useState(false);
     const [connectionStatus, setConnectionStatus] = useState<'idle' | 'success' | 'error'>('idle');
     const [connectionMessage, setConnectionMessage] = useState<string>('');
@@ -246,7 +247,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks })
                         <Sparkles size={18} />
                     </div>
                     <div className="text-sm text-blue-800 dark:text-blue-200 leading-relaxed">
-                        <p>配置 AI 助手后，可自动为链接生成智能描述与分类建议。公网 HTTPS 接口自动经由您自己的 Cloudflare Worker 同源转发，避免浏览器跨域拦截；API Key 仅保存在本地缓存并随您的 Cloudflare KV 同步，不会下发给公开访客。</p>
+                        <p>配置 AI 助手后，可自动为链接生成描述、标签与分类建议。公网 HTTPS 接口会经由您自己的 Cloudflare Worker 同源转发；发送给 AI 服务的内容取决于当前配置的服务商，请勿向不可信服务发送敏感数据。本地 Ollama / LM Studio 预设会直接访问本机接口。</p>
                     </div>
                 </div>
                 <div className="flex items-center justify-between gap-3 mt-1">
@@ -300,6 +301,33 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks })
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
                             <Layers size={14} />
                         </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">本地模型预设：</span>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onChange('provider', 'openai');
+                                onChange('baseUrl', 'http://localhost:11434/v1');
+                                onChange('model', 'qwen2.5:7b');
+                            }}
+                            className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent hover:bg-accent/10 transition-colors"
+                            title="使用本机 Ollama（需允许浏览器访问 localhost）"
+                        >
+                            Ollama
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onChange('provider', 'openai');
+                                onChange('baseUrl', 'http://localhost:1234/v1');
+                                onChange('model', 'local-model');
+                            }}
+                            className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent hover:bg-accent/10 transition-colors"
+                            title="使用本机 LM Studio（需允许浏览器访问 localhost）"
+                        >
+                            LM Studio
+                        </button>
                     </div>
                 </div>
 
@@ -462,6 +490,16 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks })
 
             <div className="pt-6 border-t border-slate-100 dark:border-slate-700/50">
                 <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-3">批量操作</h4>
+                {onOpenBatchOrganize && (
+                    <button
+                        type="button"
+                        onClick={onOpenBatchOrganize}
+                        className="w-full mb-2 flex items-center justify-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 hover:border-accent/50 hover:text-accent transition-all text-slate-700 dark:text-slate-200"
+                    >
+                        <Sparkles size={16} />
+                        <span className="text-sm font-medium">AI 批量整理（描述 / 标签 / 分类，先预览再确认）</span>
+                    </button>
+                )}
                 {isProcessing ? (
                     <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
                         <div className="flex justify-between items-center mb-2">

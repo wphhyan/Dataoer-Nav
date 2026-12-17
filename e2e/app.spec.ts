@@ -1,0 +1,240 @@
+import { expect, Page, test } from '@playwright/test';
+import {
+  ACTIVE_WORKSPACE_KEY,
+  LOCAL_STORAGE_KEY,
+  ONBOARDING_DONE_KEY,
+  SITE_SETTINGS_KEY,
+} from '../src/utils/constants';
+
+const seedData = {
+  links: [
+    {
+      id: 'react-docs',
+      title: 'React Docs',
+      url: 'https://react.dev',
+      categoryId: 'dev',
+      description: 'UI library documentation',
+      tags: ['frontend', 'React'],
+      createdAt: 1,
+      order: 0,
+    },
+    {
+      id: 'vite-guide',
+      title: 'Vite Guide',
+      url: 'https://vite.dev',
+      categoryId: 'dev',
+      description: 'Frontend build tooling',
+      tags: ['frontend', 'Vite'],
+      createdAt: 2,
+      order: 1,
+    },
+    {
+      id: 'reading-list',
+      title: 'Reading List',
+      url: 'https://example.com/reading',
+      categoryId: 'reading',
+      description: 'Articles to read later',
+      tags: ['reading'],
+      createdAt: 3,
+      order: 0,
+    },
+  ],
+  categories: [
+    { id: 'dev', name: 'Development', icon: 'Code' },
+    { id: 'reading', name: 'Reading', icon: 'BookOpen' },
+  ],
+};
+
+const seedSettings = {
+  title: 'Dataoer Test',
+  navTitle: 'Test',
+  siteMode: 'personal',
+  language: 'zh',
+  navigationLayout: 'stream',
+  cardStyle: 'simple',
+  contentMaxWidth: 1200,
+  workspaces: [
+    { id: 'frontend', name: 'Frontend', categoryIds: ['dev'] },
+  ],
+  widgets: {
+    note: { enabled: true, text: 'A quick test note' },
+    countdown: { enabled: false, title: '', targetDate: '' },
+    weather: { enabled: false },
+  },
+};
+
+const mockApi = async (page: Page) => {
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/sync')) {
+      if (url.searchParams.get('action') === 'whoami') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: true,
+            apiVersion: 'v1',
+            passwordRequired: false,
+            canWrite: false,
+            viewPasswordRequired: false,
+            canView: false,
+          }),
+        });
+      }
+      if (request.method() === 'POST') {
+        const payload = request.postDataJSON();
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: true,
+            apiVersion: 'v1',
+            data: {
+              ...payload.data,
+              meta: {
+                ...payload.data.meta,
+                updatedAt: Date.now(),
+                version: (payload.expectedVersion || 0) + 1,
+              },
+            },
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, apiVersion: 'v1', data: null }),
+      });
+    }
+    if (url.pathname.endsWith('/shares')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, shares: [] }),
+      });
+    }
+    if (url.pathname.endsWith('/tokens')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, tokens: [] }),
+      });
+    }
+    if (url.pathname.includes('/share/')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          site: { title: 'Shared Nav', language: 'en', accentColor: '99 102 241' },
+          categories: [{ id: 'shared', name: 'Shared', icon: 'Folder' }],
+          links: [
+            {
+              id: 'shared-link',
+              title: 'Shared React',
+              url: 'https://react.dev',
+              categoryId: 'shared',
+              createdAt: 1,
+              tags: ['react'],
+            },
+          ],
+        }),
+      });
+    }
+    return route.fulfill({ status: 404, body: '' });
+  });
+};
+
+const seedLocalState = async (page: Page) => {
+  await page.addInitScript(({ storageKey, settingsKey, workspaceKey, onboardingKey, data, settings }) => {
+    localStorage.setItem(storageKey, JSON.stringify(data));
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+    localStorage.setItem(workspaceKey, 'all');
+    localStorage.setItem(onboardingKey, '1');
+    localStorage.setItem('theme', 'light');
+  }, {
+    storageKey: LOCAL_STORAGE_KEY,
+    settingsKey: SITE_SETTINGS_KEY,
+    workspaceKey: ACTIVE_WORKSPACE_KEY,
+    onboardingKey: ONBOARDING_DONE_KEY,
+    data: seedData,
+    settings: seedSettings,
+  });
+};
+
+const commandPaletteShortcut = 'Control+K';
+
+test('desktop dashboard supports search, workspace switching, command palette and adding a link', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.goto('/');
+
+  await expect(page.getByText('A quick test note')).toBeVisible();
+  await expect(page.getByText('React Docs')).toBeVisible();
+  await expect(page.getByText('Reading List')).toBeVisible();
+
+  const search = page.getByLabel('搜索站内链接或全网内容');
+  await search.fill('react');
+  await expect(page.getByText('React Docs')).toBeVisible();
+  await expect(page.getByText('Reading List')).toHaveCount(0);
+  await search.fill('');
+
+  await page.keyboard.press(commandPaletteShortcut);
+  await expect(page.getByRole('dialog', { name: '命令面板' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '命令面板' })).toHaveCount(0);
+
+  await page.locator('#ynav-sidebar-workspace').selectOption('frontend');
+  await expect(page.getByText('React Docs')).toBeVisible();
+  await expect(page.getByText('Reading List')).toHaveCount(0);
+
+  await page.locator('body').click({ position: { x: 20, y: 300 } });
+  await page.keyboard.press('n');
+  const addDialog = page.getByRole('dialog', { name: '添加新链接' });
+  await expect(addDialog).toBeVisible();
+  await addDialog.getByPlaceholder('https://example.com').fill('https://playwright.dev');
+  await addDialog.getByPlaceholder('网站标题').fill('Playwright Guide');
+  await addDialog.getByRole('button', { name: '保存链接' }).click();
+
+  await expect(page.getByText('Playwright Guide')).toBeVisible();
+});
+
+test('first-run wizard switches to English and completes without reopening', async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    localStorage.clear();
+    localStorage.setItem('theme', 'light');
+  });
+  await page.goto('/');
+
+  const wizard = page.locator('[role="dialog"][aria-modal="true"]');
+  await expect(wizard).toBeVisible();
+  await expect(wizard.getByText('欢迎使用 Dataoer Nav')).toBeVisible();
+  await wizard.getByRole('button', { name: 'English' }).click();
+  await expect(wizard.getByText('Welcome to Dataoer Nav')).toBeVisible();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Get started' }).click();
+
+  await expect(wizard).toHaveCount(0);
+  await expect(page.getByLabel('Search links or the web')).toBeVisible();
+  await expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+});
+
+test('mobile sidebar navigation and read-only shared view work', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  await page.getByRole('button', { name: '打开侧边栏' }).click();
+  await expect(page.locator('aside')).toContainText('分类目录');
+  await page.locator('aside').getByRole('button', { name: /Development/ }).click();
+  await expect(page.locator('div.fixed.inset-0.z-20')).toHaveCount(0);
+
+  await page.goto('/?share=share-token-123456');
+  await expect(page.getByRole('heading', { name: 'Shared Nav' })).toBeVisible();
+  await expect(page.getByText('Shared React')).toBeVisible();
+  await expect(page.getByText('Read-only share', { exact: true })).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback } from 'react';
-import { Activity, Download, Folder, Grid3X3, LayoutGrid, List, Monitor, Moon, Plus, Settings, Sun, Trash2, Upload } from 'lucide-react';
+import { Activity, Download, Folder, Grid3X3, LayoutGrid, List, Monitor, Moon, Plus, Settings, Sun, Trash2, Upload, Sparkles, HelpCircle, Compass } from 'lucide-react';
 import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySource } from './types';
 import type { PaletteCommand } from './components/modals/CommandPalette';
 
@@ -12,6 +12,10 @@ const SettingsModal = lazy(() => import('./components/modals/SettingsModal'));
 const SearchConfigModal = lazy(() => import('./components/modals/SearchConfigModal'));
 const SyncConflictModal = lazy(() => import('./components/modals/SyncConflictModal'));
 const CommandPalette = lazy(() => import('./components/modals/CommandPalette'));
+const AIBatchOrganizeModal = lazy(() => import('./components/modals/AIBatchOrganizeModal'));
+const WelcomeWizard = lazy(() => import('./components/modals/WelcomeWizard'));
+const HelpModal = lazy(() => import('./components/modals/HelpModal'));
+const WidgetsBar = lazy(() => import('./components/layout/WidgetsBar'));
 
 /**
  * 空闲预取用到的浏览器 API（`requestIdleCallback` 不一定在 TS 的 DOM 类型里，
@@ -27,6 +31,7 @@ import ContextMenu from './components/layout/ContextMenu';
 import Sidebar from './components/layout/Sidebar';
 import MainHeader from './components/layout/MainHeader';
 import LinkSections from './components/layout/LinkSections';
+import AtmosphereBackground from './components/layout/AtmosphereBackground';
 import SyncStatusIndicator from './components/ui/SyncStatusIndicator';
 import UnlockScreen from './components/ui/UnlockScreen';
 import { useDialog } from './components/ui/DialogProvider';
@@ -44,12 +49,15 @@ import {
   useWebmasterAuth,
   usePrivateVault,
   useCloudSync,
-  useHealthCheck
+  useHealthCheck,
+  useGlobalShortcuts
 } from './hooks';
 
 import {
   ACTIVE_ROUTE_MODE_KEY,
+  ACTIVE_WORKSPACE_KEY,
   GITHUB_REPO_URL,
+  ONBOARDING_DONE_KEY,
   PRIVATE_CATEGORY_ID
 } from './utils/constants';
 import { getCategoryScopeIds, getChildCategories, groupLinksBySubcategory, isTopLevelCategory } from './utils/categoryTree';
@@ -63,6 +71,7 @@ import { collectAllTags, filterLinksByTags } from './utils/tags';
 import { ensurePinyinLoaded, searchLinks } from './utils/search';
 import { extractUrlsFromText } from './utils/batchUrls';
 import { isProblemHealthState } from './utils/healthCheck';
+import { LinkOrganizeSuggestion, applyOrganizeSuggestions } from './utils/aiOrganize';
 
 const NOOP = () => {};
 
@@ -105,6 +114,11 @@ function App() {
   const [pinyinReady, setPinyinReady] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [commandPaletteStartHelp, setCommandPaletteStartHelp] = useState(false);
+  const [aiBatchOpen, setAiBatchOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [onboardingDone, setOnboardingDone] = useState(() => safeGetStorage(ONBOARDING_DONE_KEY) === '1');
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => safeGetStorage(ACTIVE_WORKSPACE_KEY) || 'all');
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
   const [isPageDragActive, setIsPageDragActive] = useState(false);
 
@@ -269,22 +283,51 @@ function App() {
     return ids;
   }, [categories]);
 
-  const visibleCategories = useMemo(() => {
+  const allVisibleCategories = useMemo(() => {
     return canRevealHidden ? categories : categories.filter(c => !hiddenCategoryIds.has(c.id));
   }, [categories, canRevealHidden, hiddenCategoryIds]);
 
-  const visibleLinks = useMemo(() => {
+  const allVisibleLinks = useMemo(() => {
     if (canRevealHidden) return links;
     return links.filter(l => !l.hidden && !hiddenCategoryIds.has(l.categoryId));
   }, [links, canRevealHidden, hiddenCategoryIds]);
 
+  const workspaces = siteSettings.workspaces || [];
+  const activeWorkspace = useMemo(
+    () => workspaces.find(workspace => workspace.id === activeWorkspaceId) || null,
+    [workspaces, activeWorkspaceId]
+  );
+
+  useEffect(() => {
+    if (activeWorkspaceId !== 'all' && !workspaces.some(workspace => workspace.id === activeWorkspaceId)) {
+      setActiveWorkspaceId('all');
+      safeSetStorage(ACTIVE_WORKSPACE_KEY, 'all');
+    }
+  }, [activeWorkspaceId, workspaces]);
+
+  const visibleCategories = useMemo(() => {
+    if (!activeWorkspace) return allVisibleCategories;
+    const scope = new Set<string>();
+    activeWorkspace.categoryIds.forEach(categoryId => {
+      if (!allVisibleCategories.some(cat => cat.id === categoryId)) return;
+      getCategoryScopeIds(allVisibleCategories, categoryId).forEach(id => scope.add(id));
+    });
+    return allVisibleCategories.filter(cat => scope.has(cat.id));
+  }, [allVisibleCategories, activeWorkspace]);
+
+  const visibleLinks = useMemo(() => {
+    if (!activeWorkspace) return allVisibleLinks;
+    const allowedCategoryIds = new Set(visibleCategories.map(cat => cat.id));
+    return allVisibleLinks.filter(link => allowedCategoryIds.has(link.categoryId));
+  }, [allVisibleLinks, activeWorkspace, visibleCategories]);
+
   useEffect(() => {
     if (canRevealHidden) return;
     if (selectedCategory === 'all' || selectedCategory === PRIVATE_CATEGORY_ID) return;
-    if (hiddenCategoryIds.has(selectedCategory)) {
+    if (hiddenCategoryIds.has(selectedCategory) || (activeWorkspace && !visibleCategories.some(cat => cat.id === selectedCategory))) {
       setSelectedCategory('all');
     }
-  }, [canRevealHidden, selectedCategory, hiddenCategoryIds, setSelectedCategory]);
+  }, [canRevealHidden, selectedCategory, hiddenCategoryIds, activeWorkspace, visibleCategories, setSelectedCategory]);
 
   // === Multi-Route Network Switching ===
   const [activeRouteMode, setActiveRouteMode] = useState<string>(() => (
@@ -636,6 +679,22 @@ function App() {
     notify,
     confirm
   });
+
+  useEffect(() => {
+    if (
+      isLoaded
+      && initialCloudCheckDone
+      && !needsUnlock
+      && !isReadOnly
+      && !hasPersistedData
+      && !onboardingDone
+      && !syncConflictOpen
+      && !welcomeOpen
+    ) {
+      setWelcomeOpen(true);
+    }
+  }, [isLoaded, initialCloudCheckDone, needsUnlock, isReadOnly, hasPersistedData, onboardingDone, syncConflictOpen, welcomeOpen]);
+
   // === Idle Modal Prefetch (skipped for read-only visitors) ===
   useEffect(() => {
     if (!isLoaded || !initialCloudCheckDone || isReadOnly || (siteSettings.siteMode === 'webmaster' && !webmasterUnlocked)) {
@@ -790,57 +849,57 @@ function App() {
     setSearchQuery('');
   }, [setSearchQuery]);
 
-  // 全局键盘快捷键：弹窗打开或正在输入时不抢占按键
-  useEffect(() => {
-    const handleGlobalKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (commandPaletteOpen) return;
-      const target = event.target as HTMLElement | null;
-      const tagName = target?.tagName;
-      if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || target?.isContentEditable) {
-        return;
-      }
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+  const handleSelectWorkspace = useCallback((workspaceId: string) => {
+    setActiveWorkspaceId(workspaceId);
+    safeSetStorage(ACTIVE_WORKSPACE_KEY, workspaceId);
+    setSelectedCategory('all');
+    if (isStreamMode) {
+      streamAnchorStore.setAnchor('all');
+      requestStreamScroll('all');
+    }
+  }, [isStreamMode, streamAnchorStore, requestStreamScroll, setSelectedCategory]);
 
-      if (event.key === '?' || event.key === '？') {
-        event.preventDefault();
-        setCommandPaletteStartHelp(true);
-        setCommandPaletteOpen(true);
-        return;
-      }
-      if (event.key === 'n' || event.key === 'N') {
-        event.preventDefault();
-        handleAddLinkRequest();
-        return;
-      }
-      if (/^[1-9]$/.test(event.key)) {
-        const targetCategory = visibleCategories[Number(event.key) - 1];
-        if (!targetCategory) return;
-        event.preventDefault();
-        handleSidebarSelectCategory(targetCategory);
-        return;
-      }
-      if (event.key === 'Escape') {
-        if (searchQuery) {
-          event.preventDefault();
-          setSearchQuery('');
-        } else if (selectedTags.length > 0) {
-          event.preventDefault();
-          setSelectedTags([]);
-        }
-      }
-    };
-    document.addEventListener('keydown', handleGlobalKeyDown);
-    return () => document.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [
+  const handleOpenHelp = useCallback(() => setHelpOpen(true), []);
+
+  const handleOpenAIBatch = useCallback(() => {
+    if (!ensureEditable('AI 批量整理')) return;
+    setIsSettingsModalOpen(false);
+    setAiBatchOpen(true);
+  }, [ensureEditable, setIsSettingsModalOpen]);
+
+  const handleApplyOrganize = useCallback((accepted: Record<string, LinkOrganizeSuggestion>) => {
+    if (!ensureEditable('AI 批量整理')) return;
+    const nextLinks = applyOrganizeSuggestions(links, accepted);
+    updateDataForMutations(nextLinks, categories);
+    notify(`已应用 ${Object.keys(accepted).length} 条 AI 建议`, 'success');
+  }, [ensureEditable, links, categories, updateDataForMutations, notify]);
+
+  const handleWelcomeFinish = useCallback((action: 'add' | 'import' | null) => {
+    setWelcomeOpen(false);
+    setOnboardingDone(true);
+    safeSetStorage(ONBOARDING_DONE_KEY, '1');
+    if (action === 'add') {
+      handleAddLinkRequest();
+    } else if (action === 'import') {
+      if (!ensureEditable('导入')) return;
+      setIsImportModalOpen(true);
+    }
+  }, [handleAddLinkRequest, ensureEditable, setIsImportModalOpen]);
+
+  useGlobalShortcuts({
     commandPaletteOpen,
-    handleAddLinkRequest,
-    handleSidebarSelectCategory,
-    visibleCategories,
+    categories: visibleCategories,
     searchQuery,
-    selectedTags.length,
-    setSearchQuery
-  ]);
+    selectedTags,
+    onOpenCommandPaletteHelp: () => {
+      setCommandPaletteStartHelp(true);
+      setCommandPaletteOpen(true);
+    },
+    onAddLink: handleAddLinkRequest,
+    onJumpCategory: handleSidebarSelectCategory,
+    onClearSearch: handleClearSearch,
+    onClearTags: () => setSelectedTags([])
+  });
 
   const handleOpenCategoryManager = useCallback(() => {
     if (!ensureEditable('管理分类')) return;
@@ -1058,6 +1117,61 @@ function App() {
       });
     }
 
+    if (!isReadOnly && !isPrivateView) {
+      commands.push({
+        id: 'ai-batch-organize',
+        group: 'AI',
+        title: 'AI 批量整理链接',
+        subtitle: '生成描述、标签与分类建议，先预览再应用',
+        keywords: 'ai 整理 标签 描述 分类 ollama lm studio',
+        icon: Sparkles,
+        run: handleOpenAIBatch
+      });
+    }
+
+    workspaces.forEach(workspace => {
+      commands.push({
+        id: `workspace-${workspace.id}`,
+        group: '工作区',
+        title: `切换到工作区「${workspace.name}」`,
+        subtitle: activeWorkspaceId === workspace.id ? '当前已启用' : undefined,
+        keywords: `工作区 看板 ${workspace.name}`,
+        icon: Folder,
+        run: () => handleSelectWorkspace(workspace.id)
+      });
+    });
+
+    if (activeWorkspaceId !== 'all') {
+      commands.push({
+        id: 'workspace-all',
+        group: '工作区',
+        title: '切换回全部网站',
+        keywords: '工作区 全部',
+        icon: Folder,
+        run: () => handleSelectWorkspace('all')
+      });
+    }
+
+    commands.push(
+      {
+        id: 'open-help',
+        group: '帮助',
+        title: '打开帮助与快捷键',
+        subtitle: '快捷键、书签脚本与 API 说明',
+        keywords: '帮助 快捷键 书签脚本 api',
+        icon: HelpCircle,
+        run: handleOpenHelp
+      },
+      {
+        id: 'open-welcome',
+        group: '帮助',
+        title: '打开首次使用向导',
+        keywords: '欢迎 向导 引导 设置',
+        icon: Compass,
+        run: () => setWelcomeOpen(true)
+      }
+    );
+
     return commands;
   }, [
     visibleCategories,
@@ -1078,7 +1192,12 @@ function App() {
     ensureEditable,
     handleRunHealthForLinks,
     clearHealthResults,
-    notify
+    notify,
+    handleOpenAIBatch,
+    handleOpenHelp,
+    handleSelectWorkspace,
+    workspaces,
+    activeWorkspaceId
   ]);
 
   const handleUpdateCategories = (newCats: Category[]) => {
@@ -1349,6 +1468,8 @@ function App() {
             }}
             onPreviewSiteSettings={setPreviewSiteSettings}
             links={links}
+            categories={visibleCategories}
+            onOpenAIBatchOrganize={handleOpenAIBatch}
             onUpdateLinks={(newLinks) => updateDataForMutations(newLinks, categories)}
             onOpenImport={() => {
               if (!ensureEditable('导入')) return;
@@ -1460,6 +1581,9 @@ function App() {
         streamAnchorStore={streamAnchorStore}
         categories={visibleCategories}
         linkCounts={linkCounts}
+        workspaces={workspaces}
+        activeWorkspaceId={activeWorkspaceId}
+        onSelectWorkspace={handleSelectWorkspace}
         privacyGroupEnabled={privacyGroupEnabled}
         isPrivateUnlocked={isPrivateUnlocked}
         privateCount={privateCount}
@@ -1471,68 +1595,19 @@ function App() {
         onToggleCollapsed={toggleSidebarCollapsed}
         onOpenCategoryManager={handleOpenCategoryManager}
         onOpenSettings={handleOpenSettings}
+        onOpenHelp={handleOpenHelp}
       />
 
       {/* Main Content */}
       <main className={`flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}>
-        <div
-          className="absolute inset-0 pointer-events-none overflow-hidden"
-          style={{ contain: 'strict' }}
-        >
-          {useCustomBackground && (
-            <>
-              <div
-                className="absolute bg-center bg-cover transition-[filter] duration-200"
-                style={{
-                  inset: backgroundBlur > 0 ? `-${Math.min(48, backgroundBlur * 2)}px` : '0px',
-                  backgroundImage: `url("${safeBackgroundImage}")`,
-                  filter: backgroundBlur > 0 ? `blur(${backgroundBlur}px)` : undefined,
-                  transform: 'translateZ(0)'
-                }}
-              />
-              <div
-                className="absolute inset-0 dark:hidden"
-                style={{ backgroundColor: `rgba(248, 250, 252, ${backgroundMaskLight / 100})` }}
-              />
-              <div
-                className="absolute inset-0 hidden dark:block"
-                style={{ backgroundColor: `rgba(5, 7, 15, ${backgroundMaskDark / 100})` }}
-              />
-            </>
-          )}
-
-          {/* Light Mode Background */}
-          <div className={`absolute inset-0 dark:hidden ${useCustomBackground ? 'bg-transparent' : 'bg-[#f8fafc]'}`}>
-            {backgroundMotion && (
-              <>
-                <div
-                  className="absolute left-[4%] top-[6%] w-[520px] h-[520px] rounded-full animate-glow-drift"
-                  style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.16) 0%, rgb(var(--accent-color) / 0.05) 45%, transparent 72%)' }}
-                ></div>
-                <div
-                  className="absolute right-[6%] top-[16%] w-[440px] h-[440px] rounded-full animate-glow-drift-alt"
-                  style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.10) 0%, rgb(var(--accent-color) / 0.03) 45%, transparent 72%)' }}
-                ></div>
-                <div
-                  className="absolute left-[28%] bottom-[6%] w-[560px] h-[560px] rounded-full opacity-70 animate-glow-drift-slow"
-                  style={{ background: 'radial-gradient(circle, rgb(var(--accent-color) / 0.14) 0%, rgb(var(--accent-color) / 0.04) 45%, transparent 72%)' }}
-                ></div>
-              </>
-            )}
-          </div>
-
-          {/* Dark Mode Atmosphere */}
-          <div className={`absolute inset-0 hidden dark:block ${useCustomBackground ? 'bg-transparent' : 'bg-[#0b1120]'}`}></div>
-          {backgroundMotion && (
-            <div
-              className="absolute -inset-[8%] hidden dark:block animate-aurora-shift"
-              style={{
-                backgroundImage:
-                  'radial-gradient(680px 420px at 14% 22%, rgb(var(--accent-color) / 0.15), transparent 62%), radial-gradient(560px 360px at 82% 18%, rgba(56,189,248,0.18), transparent 60%), radial-gradient(520px 320px at 54% 58%, rgb(var(--accent-color) / 0.08), transparent 70%), radial-gradient(820px 520px at 50% 88%, rgb(var(--accent-color) / 0.10), transparent 70%)'
-              }}
-            ></div>
-          )}
-        </div>
+        <AtmosphereBackground
+          useCustomBackground={useCustomBackground}
+          backgroundImage={safeBackgroundImage}
+          backgroundBlur={backgroundBlur}
+          backgroundMaskLight={backgroundMaskLight}
+          backgroundMaskDark={backgroundMaskDark}
+          backgroundMotion={backgroundMotion}
+        />
 
         <div className="relative z-10 flex flex-col h-full">
           <MainHeader
@@ -1647,6 +1722,19 @@ function App() {
             onToggleTag={handleToggleTag}
             onClearTags={() => setSelectedTags([])}
             onTagFilterModeChange={setTagFilterMode}
+            widgetsSlot={
+              (siteSettings.widgets?.note?.enabled
+                || siteSettings.widgets?.countdown?.enabled
+                || siteSettings.widgets?.weather?.enabled) ? (
+                <Suspense fallback={null}>
+                  <WidgetsBar
+                    widgets={siteSettings.widgets}
+                    onChange={(widgets) => updateSiteSettings({ widgets })}
+                    readOnly={isReadOnly}
+                  />
+                </Suspense>
+              ) : undefined
+            }
           />
         </div>
       </main>
@@ -1726,6 +1814,39 @@ function App() {
         onTogglePin={togglePinFromContextMenu}
         onToggleHidden={toggleHiddenFromContextMenu}
       />
+
+      <Suspense fallback={null}>
+        {aiBatchOpen && (
+          <AIBatchOrganizeModal
+            isOpen={aiBatchOpen}
+            onClose={() => setAiBatchOpen(false)}
+            config={aiConfig}
+            links={visibleLinks}
+            categories={visibleCategories}
+            onApply={handleApplyOrganize}
+            closeOnBackdrop={closeOnBackdrop}
+          />
+        )}
+        {helpOpen && (
+          <HelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
+        )}
+        {welcomeOpen && (
+          <WelcomeWizard
+            isOpen={welcomeOpen}
+            onClose={() => {
+              setWelcomeOpen(false);
+              setOnboardingDone(true);
+              safeSetStorage(ONBOARDING_DONE_KEY, '1');
+            }}
+            siteMode={siteSettings.siteMode || 'personal'}
+            themeMode={themeMode}
+            onChangeLanguage={(language) => updateSiteSettings({ language })}
+            onChangeSiteMode={(siteMode) => updateSiteSettings({ siteMode })}
+            onSetTheme={setThemeAndApply}
+            onFinish={handleWelcomeFinish}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

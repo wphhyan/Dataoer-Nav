@@ -25,6 +25,30 @@ export interface LinkRoute {
   url: string;
 }
 
+export interface Workspace {
+  id: string;
+  name: string;
+  categoryIds: string[];
+}
+
+export interface SiteWidgets {
+  note?: {
+    enabled: boolean;
+    text: string;
+  };
+  countdown?: {
+    enabled: boolean;
+    title: string;
+    targetDate: string;
+  };
+  weather?: {
+    enabled: boolean;
+    latitude?: number;
+    longitude?: number;
+    locationName?: string;
+  };
+}
+
 export interface NetworkRouteRule {
   id: string;
   hostPattern: string;
@@ -62,6 +86,9 @@ export interface SiteSettings {
   navTitle: string;
   favicon: string;
   cardStyle: CardStyle;
+  language?: 'zh' | 'en';
+  workspaces?: Workspace[];
+  widgets?: SiteWidgets;
   navigationLayout?: NavigationLayout;
   contentMaxWidth?: number; // 主内容区最大宽度 (px)，0 代表铺满 (100%)
   siteMode?: 'personal' | 'webmaster'; // 'webmaster' = public read-only site

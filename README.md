@@ -27,12 +27,20 @@ flowchart LR
   * 上传自定义图标时前端自动按最长边 128px 等比缩放并择优压缩为 WebP 或 PNG；站内外链接、书签导入与重定向在全链路拦截危险协议并保留内网裸端口地址；同源 `/favicon/<host>` 代理强制 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: sandbox`。
 * **检索与原生 AI 简介补全**
   * 链接支持标签（最多 20 个/条）与 AND/OR 筛选；站内搜索按标题、标签、描述、备注、URL、线路分级计算相关度，并支持全拼 / 首字母匹配（拼音表按需加载）。
-  * `⌘K` / `Ctrl+K` 打开命令面板，可跳转分类、切换主题与视图、导入导出、执行巡检或直接站内/站外搜索；同时支持 `/`、`N`、`1–9`、`?`、`Esc` 快捷键。AI 模块通过原生 `fetch` 直连 Gemini 或 OpenAI 兼容接口批量生成站点描述。
+  * `⌘K` / `Ctrl+K` 打开命令面板，可跳转分类、切换主题与视图、导入导出、执行巡检或直接站内/站外搜索；同时支持 `/`、`N`、`1–9`、`?`、`Esc` 快捷键。
+  * AI 模块通过原生 `fetch` 连接 Gemini 或 OpenAI 兼容接口；AI 批量整理先生成描述、标签、分类建议，预览确认后才写入，并提供 Ollama / LM Studio 本机模型预设。
+* **工作区、可选组件与国际化**
+  * 可把常用分类组合成最多 12 个工作区并在侧边栏一键切换；便签、倒计时与天气组件默认关闭、按需加载，个人组件数据不会同步给公开访客。
+  * 支持中文 / English 界面切换（优先覆盖主导航、命令面板、设置外壳、只读分享页与新增模块）、首次使用向导和快捷键/书签脚本帮助页。
+* **只读分享与开放 API**
+  * 可创建全站或指定分类（含子分类）的只读分享链接，支持 7/30/90 天或永久有效，并可随时撤销；公开结果会过滤隐藏分类、隐藏链接、备注、隐私金库、AI 配置与个人组件。
+  * 可在「设置 → 扩展」创建只读或写入 API Token；Token 仅以 SHA-256 哈希保存，明文只在创建时显示一次，创建/撤销 Token 与分享链接需要同步密码。只读 Token 可访问 `GET /api/v1/feed`（支持 `category`、`tag`、`q`、`limit`），写入 Token 可调用同步与备份写接口，但不能读取完整同步数据/备份，也不能使用 AI、元信息、图标库、巡检等站长代理端点。
 * **采集入口与数据安全网**
   * 支持批量粘贴 URL、页面拖拽导入书签 HTML / JSON、PWA Web Share Target 与 `extension/` 下的 MV3 浏览器扩展（扩展仅保存你填写的站点地址与当前页网址/标题）。
   * 删除公开链接进入 30 天回收站并支持 toast 撤销；同步冲突提供差异摘要、两侧对比、合并与自动备份；导出支持 JSON 与浏览器书签 HTML。
   * 链接巡检通过站长密码鉴权的 `POST /api/v1/health-check` 手动触发，只返回状态不写 KV；使用逐跳重定向校验与私网/回环拦截，并限制 URL 数量、超时与并发。
   * PWA 缓存应用壳与静态资源、排除 `/api/*` 与 `/favicon/*`；同步 outbox 持久化失败快照，恢复在线后自动指数退避重试。
+  * 全局 ErrorBoundary 在渲染异常时提供本地数据复制/下载与重新加载入口；Playwright 端到端测试覆盖桌面搜索/工作区/命令面板/添加链接、首次使用向导和移动端侧栏/只读分享页。
 
 ## 快速上手与部署
 
@@ -49,6 +57,9 @@ npm run dev
 # 构建静态资源并在本地模拟 Worker 环境（需先登录 wrangler）
 # 脚本固定 --infer-origin-from-routes=false，确保本地请求仍以 localhost 免密写入
 npm run dev:workers
+
+# Playwright 端到端测试（本机使用已安装的 Chrome；CI 使用 Chromium）
+npm run test:e2e
 ```
 
 ### 发布到 Cloudflare Workers
@@ -87,6 +98,7 @@ Dataoer-Nav/
 │   ├── sw.js                   # 应用壳 / 静态资源离线缓存
 │   └── _headers                # 静态资源长期缓存与全站安全响应头（CSP / HSTS 等）
 ├── extension/                  # MV3 浏览器扩展（安装说明见 extension/README.md）
+├── e2e/                        # Playwright 端到端测试
 ├── docs/
 │   └── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
 ├── worker/
@@ -96,8 +108,10 @@ Dataoer-Nav/
 │   ├── App.tsx                 # 主界面编排与全局视图状态
 │   ├── components/             # 布局组件、弹窗面板（按需懒加载）与基础 UI
 │   ├── hooks/                  # useCloudSync、useWebmasterAuth、usePrivateVault 等状态钩子
+│   ├── i18n/                   # 中英文界面消息与语言状态
 │   ├── services/               # 书签 HTML 解析与 Gemini / OpenAI REST 请求封装
 │   └── utils/                  # 协议安全校验、图标压缩、加密保险箱、存储容错等工具
+├── playwright.config.ts        # E2E 开发服务器与浏览器配置
 ├── vite.config.ts              # Vite 构建与分包策略
 └── wrangler.toml               # Cloudflare Workers 与 Static Assets 配置
 ```

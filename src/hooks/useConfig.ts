@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AIConfig, CardStyle, NavigationLayout, SiteSettings } from '../types';
+import { AIConfig, CardStyle, NavigationLayout, SiteSettings, SiteWidgets, Workspace } from '../types';
 import {
     sanitizeCustomIconLibraries,
     sanitizeCustomIcons,
@@ -9,6 +9,7 @@ import { AI_CONFIG_KEY, DEFAULT_NAV_TITLE, DEFAULT_SITE_TITLE, SITE_SETTINGS_KEY
 import { sanitizeNetworkRouteRules } from '../utils/linkRoutes';
 import { CONTENT_WIDTH_DEFAULT, normalizeContentMaxWidth } from '../utils/pageWidth';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
+import { setLanguage } from '../i18n';
 
 export const DEFAULT_AI_CONFIG: AIConfig = {
     provider: 'gemini',
@@ -22,6 +23,13 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     navTitle: DEFAULT_NAV_TITLE,
     favicon: '',
     cardStyle: 'detailed',
+    language: 'zh',
+    workspaces: [],
+    widgets: {
+        note: { enabled: false, text: '' },
+        countdown: { enabled: false, title: '', targetDate: '' },
+        weather: { enabled: false }
+    },
     navigationLayout: 'stream',
     contentMaxWidth: CONTENT_WIDTH_DEFAULT,
     siteMode: 'personal',
@@ -61,6 +69,55 @@ export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => {
     };
 };
 
+export const normalizeWorkspaces = (raw: unknown): Workspace[] => {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    const result: Workspace[] = [];
+    raw.forEach((item) => {
+        if (!item || typeof item !== 'object') return;
+        const candidate = item as Partial<Workspace>;
+        const id = typeof candidate.id === 'string' && candidate.id.trim() ? candidate.id.trim().slice(0, 64) : '';
+        const name = typeof candidate.name === 'string' ? candidate.name.trim().slice(0, 40) : '';
+        if (!id || !name || seen.has(id) || result.length >= 12) return;
+        seen.add(id);
+        const categoryIds = Array.isArray(candidate.categoryIds)
+            ? Array.from(new Set(candidate.categoryIds.filter((value): value is string => typeof value === 'string' && value.length > 0))).slice(0, 100)
+            : [];
+        result.push({ id, name, categoryIds });
+    });
+    return result;
+};
+
+export const normalizeWidgets = (raw: unknown): SiteWidgets => {
+    const incoming = raw && typeof raw === 'object' ? (raw as Partial<SiteWidgets>) : {};
+    const note = incoming.note && typeof incoming.note === 'object' ? incoming.note : null;
+    const countdown = incoming.countdown && typeof incoming.countdown === 'object' ? incoming.countdown : null;
+    const weather = incoming.weather && typeof incoming.weather === 'object' ? incoming.weather : null;
+    const latitude = typeof weather?.latitude === 'number' && Number.isFinite(weather.latitude)
+        ? Math.min(90, Math.max(-90, weather.latitude))
+        : undefined;
+    const longitude = typeof weather?.longitude === 'number' && Number.isFinite(weather.longitude)
+        ? Math.min(180, Math.max(-180, weather.longitude))
+        : undefined;
+    return {
+        note: {
+            enabled: Boolean(note?.enabled),
+            text: typeof note?.text === 'string' ? note.text.slice(0, 2000) : ''
+        },
+        countdown: {
+            enabled: Boolean(countdown?.enabled),
+            title: typeof countdown?.title === 'string' ? countdown.title.slice(0, 80) : '',
+            targetDate: typeof countdown?.targetDate === 'string' ? countdown.targetDate.slice(0, 32) : ''
+        },
+        weather: {
+            enabled: Boolean(weather?.enabled),
+            ...(latitude !== undefined ? { latitude } : {}),
+            ...(longitude !== undefined ? { longitude } : {}),
+            locationName: typeof weather?.locationName === 'string' ? weather.locationName.slice(0, 60) : undefined
+        }
+    };
+};
+
 export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteSettings => {
     const incoming = raw && typeof raw === 'object' ? raw : {};
     const cardStyle: CardStyle = incoming.cardStyle === 'simple'
@@ -79,6 +136,9 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         navTitle: typeof incoming.navTitle === 'string' && incoming.navTitle.trim() ? incoming.navTitle : DEFAULT_SITE_SETTINGS.navTitle,
         favicon: typeof incoming.favicon === 'string' ? incoming.favicon : DEFAULT_SITE_SETTINGS.favicon,
         cardStyle,
+        language: incoming.language === 'en' ? 'en' : 'zh',
+        workspaces: normalizeWorkspaces(incoming.workspaces),
+        widgets: normalizeWidgets(incoming.widgets),
         navigationLayout,
         contentMaxWidth: normalizeContentMaxWidth(incoming.contentMaxWidth),
         siteMode: incoming.siteMode === 'webmaster' ? 'webmaster' : 'personal',
@@ -168,7 +228,10 @@ export function useConfig() {
             favicon.href = siteSettings.favicon;
             document.head.appendChild(favicon);
         }
-    }, [siteSettings.title, siteSettings.favicon]);
+        const language = siteSettings.language === 'en' ? 'en' : 'zh';
+        document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+        setLanguage(language);
+    }, [siteSettings.title, siteSettings.favicon, siteSettings.language]);
 
     // Derived values
     const navTitleText = siteSettings.navTitle?.trim() || DEFAULT_NAV_TITLE;

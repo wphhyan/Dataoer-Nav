@@ -1,6 +1,7 @@
 import { AIConfig } from "../types";
 import { AI_PROXY_API_ENDPOINT, SYNC_PASSWORD_KEY } from "../utils/constants";
 import { safeGetStorage } from "../utils/storage";
+import { LinkOrganizeSuggestion, parseOrganizeResponse } from "../utils/aiOrganize";
 
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
@@ -463,6 +464,49 @@ export const generateLinkDescription = async (
         }
     } catch (error) {
         console.error("AI generation error:", error);
+        return null;
+    }
+};
+
+/**
+ * 为单条链接生成描述 / 标签 / 分类建议（用于批量整理预览）
+ */
+export const organizeLinkWithAI = async (
+    link: { title: string; url: string; description?: string; tags?: string[] },
+    categories: Array<{ id: string; name: string }>,
+    config: AIConfig
+): Promise<LinkOrganizeSuggestion | null> => {
+    if (!isAIConfigReady(config)) return null;
+    if (config.provider === 'openai' && !config.model.trim()) return null;
+
+    const categoryList = categories.map(category => `${category.id}: ${category.name}`).join('\n');
+    const prompt = `You organize website bookmarks.
+Bookmark: ${link.title}
+URL: ${link.url}
+Current description: ${link.description || '(empty)'}
+Current tags: ${(link.tags || []).join(', ') || '(empty)'}
+
+Available categories (id: name):
+${categoryList || '(none)'}
+
+Return ONLY a JSON object with this exact shape:
+{"description":"a concise description in the same language as the title, max 20 words","tags":["1-4 short tags in the same language"],"categoryId":"one id from the list above, or empty string"}.
+Do not include markdown code fences or extra text.`;
+
+    try {
+        let text = '';
+        if (config.provider === 'gemini') {
+            text = await callGemini(config, prompt);
+        } else {
+            text = await requestOpenAIChat(
+                config,
+                'You are a precise bookmark organization assistant. Reply with JSON only.',
+                prompt
+            );
+        }
+        return parseOrganizeResponse(text, categories.map(category => category.id));
+    } catch (error) {
+        console.error('AI organize error:', error);
         return null;
     }
 };

@@ -226,6 +226,35 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
             <div className="h-px bg-slate-100 dark:bg-slate-800" />
 
             <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">界面语言</label>
+                <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl gap-1">
+                    {([
+                        { value: 'zh' as const, label: '中文' },
+                        { value: 'en' as const, label: 'English' }
+                    ]).map(option => (
+                        <button
+                            key={option.value}
+                            type="button"
+                            onClick={() => onChange('language', option.value)}
+                            aria-pressed={(settings.language || 'zh') === option.value}
+                            className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
+                                (settings.language || 'zh') === option.value
+                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                            }`}
+                        >
+                            {option.label}
+                        </button>
+                    ))}
+                </div>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
+                    英文界面优先覆盖导航栏、侧边栏、命令面板、设置外壳与新增模块；其余设置文案会持续补齐。
+                </p>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-800" />
+
+            <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">弹窗交互</label>
                 <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
                     <div>

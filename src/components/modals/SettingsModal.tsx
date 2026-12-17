@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Save, Bot, Globe, Palette, Database, Shapes } from 'lucide-react';
-import { AIConfig, LinkItem, SiteSettings, SyncStatus } from '../../types';
+import { X, Save, Bot, Globe, Palette, Database, Shapes, Puzzle } from 'lucide-react';
+import { AIConfig, Category, LinkItem, SiteSettings, SyncStatus } from '../../types';
 import { normalizeAIConfig, normalizeSiteSettings } from '../../hooks/useConfig';
 import SiteTab from './settings/SiteTab';
 import AITab from './settings/AITab';
 import AppearanceTab from './settings/AppearanceTab';
 import IconLibraryTab from './settings/IconLibraryTab';
 import DataTab from './settings/DataTab';
+import ExtensionsTab from './settings/ExtensionsTab';
 import { RecycleBinEntry } from '../../utils/recycleBin';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 
 const VISUAL_PREVIEW_KEYS = new Set<keyof SiteSettings>([
   'cardStyle',
@@ -33,7 +35,9 @@ interface SettingsModalProps {
   onSave: (config: AIConfig, siteSettings: SiteSettings) => void;
   onPreviewSiteSettings?: (preview: Partial<SiteSettings> | null) => void;
   links: LinkItem[];
+  categories?: Category[];
   onUpdateLinks: (links: LinkItem[]) => void;
+  onOpenAIBatchOrganize?: () => void;
   onOpenImport: () => void;
   onOpenExport: () => void;
   onCreateBackup: () => Promise<boolean>;
@@ -74,7 +78,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onSave,
   onPreviewSiteSettings,
   links,
+  categories = [],
   onUpdateLinks,
+  onOpenAIBatchOrganize,
   onOpenImport,
   onOpenExport,
   onCreateBackup,
@@ -106,7 +112,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   readOnly = false,
   closeOnBackdrop = true
 }) => {
-  const [activeTab, setActiveTab] = useState<'site' | 'ai' | 'appearance' | 'icons' | 'data'>('site');
+  const { t } = useI18n();
+  const [activeTab, setActiveTab] = useState<'site' | 'ai' | 'appearance' | 'icons' | 'data' | 'extensions'>('site');
   const [localConfig, setLocalConfig] = useState<AIConfig>(() => normalizeAIConfig(config));
   const [localSiteSettings, setLocalSiteSettings] = useState<SiteSettings>(() => normalizeSiteSettings(siteSettings));
   const localSiteSettingsRef = useRef<SiteSettings>(localSiteSettings);
@@ -195,11 +202,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Header */}
         <div className="flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0">
           <h3 id="ynav-settings-title" className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-            设置
+            {t('settings.title')}
           </h3>
           <button
             onClick={onClose}
-            aria-label="关闭设置"
+            aria-label={`${t('common.close')} ${t('settings.title')}`}
             className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
           >
             <X size={20} strokeWidth={2} />
@@ -208,7 +215,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Tabs - Centered Segmented Control */}
         <div className="px-6 pt-6 shrink-0">
-          <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl gap-0.5">
+          <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl gap-0.5 overflow-x-auto scrollbar-hide">
             <button
               onClick={() => setActiveTab('site')}
               className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'site'
@@ -217,7 +224,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 }`}
             >
               <Globe size={15} />
-              <span>网站设置</span>
+              <span>{t('settings.tab.site')}</span>
             </button>
             <button
               onClick={() => setActiveTab('ai')}
@@ -227,7 +234,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 }`}
             >
               <Bot size={15} />
-              <span>AI 助手</span>
+              <span>{t('settings.tab.ai')}</span>
             </button>
             <button
               onClick={() => setActiveTab('appearance')}
@@ -237,7 +244,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 }`}
             >
               <Palette size={15} />
-              <span>外观</span>
+              <span>{t('settings.tab.appearance')}</span>
             </button>
             <button
               onClick={() => setActiveTab('icons')}
@@ -247,7 +254,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 }`}
             >
               <Shapes size={15} />
-              <span>图标库</span>
+              <span>{t('settings.tab.icons')}</span>
             </button>
             <button
               onClick={() => setActiveTab('data')}
@@ -257,7 +264,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 }`}
             >
               <Database size={15} />
-              <span>数据</span>
+              <span>{t('settings.tab.data')}</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('extensions')}
+              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'extensions'
+                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+            >
+              <Puzzle size={15} />
+              <span>{t('settings.tab.extensions')}</span>
             </button>
           </div>
         </div>
@@ -274,6 +291,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               onChange={handleChange}
               links={links}
               onUpdateLinks={onUpdateLinks}
+              onOpenBatchOrganize={onOpenAIBatchOrganize}
             />
           )}
 
@@ -329,6 +347,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               onWebmasterUnlockedChange={onWebmasterUnlockedChange}
             />
           )}
+
+          {activeTab === 'extensions' && (
+            <ExtensionsTab
+              settings={localSiteSettings}
+              categories={categories}
+              onChange={handleSiteChange}
+              readOnly={readOnly}
+            />
+          )}
         </div>
 
         {/* Footer */}
@@ -336,11 +363,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             onClick={handleSave}
             disabled={readOnly}
-            title={readOnly ? '站长模式：访客只读，需验证站长密码后才能保存' : undefined}
+            title={readOnly ? t('settings.readOnlySave') : undefined}
             className="w-full bg-slate-900 dark:bg-accent text-white font-bold py-3.5 px-4 rounded-xl hover:bg-slate-800 dark:hover:bg-accent/90 transition-all shadow-lg shadow-slate-200 dark:shadow-none active:scale-[0.99] text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save size={16} />
-            <span>保存设置</span>
+            <span>{t('settings.save')}</span>
           </button>
         </div>
       </div>

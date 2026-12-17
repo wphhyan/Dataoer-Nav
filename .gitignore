@@ -13,6 +13,9 @@ build/
 .env.development
 .dev.vars
 coverage/
+test-results/
+playwright-report/
+blob-report/
 logs/
 *.log
 npm-debug.log*
