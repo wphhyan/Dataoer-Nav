@@ -12,7 +12,6 @@
 - 同步失败原因在右下角状态条与设置页可见，浏览器恢复在线后自动重试最近一次失败的推送；新设备遇到 401 进入同步密码解锁引导页，不再展示示例数据。
 
 ### 部署与工程
-- 配置自定义域名 `nav.example.com`，同时保留 `workers.dev` 并关闭 `preview_urls`。
 - 升级 wrangler 至 4.175.0，清理 `npm audit` 漏洞（0 漏洞）；`dev:workers` 保留 localhost 免密开发语义（`--infer-origin-from-routes=false`）。
 - 新增 `docs/ROADMAP.md` 优化评估与分阶段实施清单；自动化测试增至 59 项。
 
