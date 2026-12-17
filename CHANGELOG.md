@@ -2,6 +2,22 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.2.6] - 2026-12-17
+
+### 安全与同步可靠性
+- 云端写鉴权改为 fail-closed：未配置同步密码时，线上写入与同步一律拒绝，仅 localhost 本地开发保留免密写入。
+- 站长模式公开只读响应不再下发 `aiConfig`、`privateVault`，并移除 `meta.deviceId` / `browser` / `os`。
+- 修复 `expectedVersion` 缺省绕过冲突检查的问题：客户端无本地版本时以 `0` 为基线，Worker 对缺失或过期版本返回 409，只有显式 `force: true` 才允许覆盖。
+- 新增 CSP / HSTS，移除 `user-scalable=no`，写接口 CORS 收紧为同源；主题初始化脚本移至 `public/theme-init.js` 以满足 `script-src 'self'`。
+- 同步失败原因在右下角状态条与设置页可见，浏览器恢复在线后自动重试最近一次失败的推送；新设备遇到 401 进入同步密码解锁引导页，不再展示示例数据。
+
+### 部署与工程
+- 配置自定义域名 `nav.example.com`，同时保留 `workers.dev` 并关闭 `preview_urls`。
+- 升级 wrangler 至 4.175.0，清理 `npm audit` 漏洞（0 漏洞）；`dev:workers` 保留 localhost 免密开发语义（`--infer-origin-from-routes=false`）。
+- 新增 `docs/ROADMAP.md` 优化评估与分阶段实施清单；自动化测试增至 59 项。
+
+完整提交记录：[v0.2.5...v0.2.6 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.2.5...v0.2.6)
+
 ## [v0.2.5] - 2026-12-16
 
 ### 体验优化
