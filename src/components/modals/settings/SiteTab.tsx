@@ -6,6 +6,7 @@ import { generateId } from '../../../utils/id';
 import { DEFAULT_ROUTE_PRESETS, MAX_ROUTE_RULES } from '../../../utils/linkRoutes';
 import { compressIconFile, formatByteSize } from '../../../utils/imageCompress';
 import { useDialog } from '../../ui/DialogProvider';
+import { useI18n } from '../../../i18n';
 
 interface SiteTabProps {
     settings: SiteSettings;
@@ -52,6 +53,7 @@ const generateSvgIcon = (text: string, color1: string, color2: string) => {
 };
 
 const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
+    const { t } = useI18n();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [generatedIcons, setGeneratedIcons] = useState<string[]>([]);
     const closeOnBackdrop = !!settings.closeOnBackdrop;
@@ -63,7 +65,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
 
     const handleAddRouteRule = (hostPattern = '', routeName = '') => {
         if (routeRules.length >= MAX_ROUTE_RULES) {
-            notify(`最多添加 ${MAX_ROUTE_RULES} 条切线规则`, 'warning');
+            notify(t('settings.site.maxRules', { count: MAX_ROUTE_RULES }), 'warning');
             return;
         }
         onChange('routeRules', [
@@ -113,12 +115,15 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
             onChange('favicon', result.dataUrl);
             if (result.compressed && result.outputBytes < result.originalBytes) {
                 notify(
-                    `站点图标已自动压缩（${formatByteSize(result.originalBytes)} → ${formatByteSize(result.outputBytes)}）`,
+                    t('settings.site.iconCompressed', {
+                        from: formatByteSize(result.originalBytes),
+                        to: formatByteSize(result.outputBytes)
+                    }),
                     'info'
                 );
             }
         } catch (error) {
-            notify(error instanceof Error ? error.message : '图标处理失败', 'warning');
+            notify(error instanceof Error ? error.message : t('settings.site.iconProcessFailed'), 'warning');
         } finally {
             e.target.value = '';
         }
@@ -128,7 +133,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
             <div className="space-y-4">
                 <div>
-                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">网页标题</label>
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">{t('settings.site.title')}</label>
                     <input
                         type="text"
                         value={settings.title}
@@ -140,11 +145,11 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                 </div>
 
                 <div>
-                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">导航名称</label>
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">{t('settings.site.navTitle')}</label>
                     <input
                         type="text"
                         value={settings.navTitle}
-                        placeholder={DEFAULT_NAV_TITLE}
+                        placeholder={t('settings.site.navTitlePlaceholder')}
                         onChange={(e) => {
                             onChange('navTitle', e.target.value);
                         }}
@@ -153,7 +158,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                 </div>
 
                 <div>
-                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">网站图标</label>
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">{t('settings.site.favicon')}</label>
                     <div className="flex gap-3">
                         <div className="w-14 h-14 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 shadow-sm p-2 group relative">
                             {settings.favicon ? (
@@ -183,7 +188,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                                     onClick={() => fileInputRef.current?.click()}
                                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 text-xs font-medium transition-colors border border-slate-200 dark:border-slate-700"
                                 >
-                                    上传
+                                    {t('settings.site.upload')}
                                 </button>
                                 <input
                                     ref={fileInputRef}
@@ -196,13 +201,13 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
 
                             <div className="bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2 border border-slate-100 dark:border-slate-800">
                                 <div className="flex items-center justify-between mb-2 px-1">
-                                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">随机生成图标</span>
+                                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">{t('settings.site.randomIcons')}</span>
                                     <button
                                         type="button"
                                         onClick={() => updateGeneratedIcons(settings.title || DEFAULT_NAV_TITLE)}
                                         className="flex items-center gap-1 text-blue-600 hover:text-blue-700 text-[10px] font-medium bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/30 px-1.5 py-0.5 rounded transition-colors"
                                     >
-                                        <RefreshCw size={10} /> 换一批
+                                        <RefreshCw size={10} /> {t('settings.site.shuffleIcons')}
                                     </button>
                                 </div>
                                 <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
@@ -226,11 +231,11 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
             <div className="h-px bg-slate-100 dark:bg-slate-800" />
 
             <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">界面语言</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">{t('settings.site.language')}</label>
                 <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl gap-1">
                     {([
-                        { value: 'zh' as const, label: '中文' },
-                        { value: 'en' as const, label: 'English' }
+                        { value: 'zh' as const, label: t('settings.site.languageZh') },
+                        { value: 'en' as const, label: t('settings.site.languageEn') }
                     ]).map(option => (
                         <button
                             key={option.value}
@@ -248,18 +253,18 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                     ))}
                 </div>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
-                    英文界面优先覆盖导航栏、侧边栏、命令面板、设置外壳与新增模块；其余设置文案会持续补齐。
+                    {t('settings.site.languageHint')}
                 </p>
             </div>
 
             <div className="h-px bg-slate-100 dark:bg-slate-800" />
 
             <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">弹窗交互</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">{t('settings.site.dialog')}</label>
                 <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
                     <div>
-                        <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">点击遮罩关闭弹窗</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">关闭可避免误触</div>
+                        <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t('settings.site.closeOnBackdrop')}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.site.closeOnBackdropHint')}</div>
                     </div>
                     <button
                         type="button"
@@ -269,7 +274,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                             : 'bg-slate-300 dark:bg-slate-600'
                             }`}
                         aria-pressed={closeOnBackdrop}
-                        aria-label="点击遮罩关闭弹窗"
+                        aria-label={t('settings.site.closeOnBackdrop')}
                     >
                         <span
                             className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${closeOnBackdrop
@@ -289,10 +294,10 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                     <div>
                         <label className="text-sm font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                             <Network size={15} className="text-accent" />
-                            多线路自动切换规则
+                            {t('settings.site.routes')}
                         </label>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                            当顶栏切线设为「自动」时，按当前访问域名（<code className="font-mono text-slate-600 dark:text-slate-300">{currentHostname}</code>）自动匹配对应线路
+                            {t('settings.site.routesHintPrefix')}<code className="font-mono text-slate-600 dark:text-slate-300">{currentHostname}</code>{t('settings.site.routesHintSuffix')}
                         </p>
                     </div>
                     <button
@@ -302,38 +307,38 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                         className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40 transition-colors"
                     >
                         <Plus size={13} />
-                        添加规则
+                        {t('settings.site.addRule')}
                     </button>
                 </div>
 
                 <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500">常用模板：</span>
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500">{t('settings.site.templates')}</span>
                     <button
                         type="button"
                         onClick={() => handleAddRouteRule('lan', '内网')}
                         className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent transition-colors"
                     >
-                        内网 IP / .local → 内网
+                        {t('settings.site.templatePrivate')}
                     </button>
                     <button
                         type="button"
                         onClick={() => handleAddRouteRule('*.ts.net', 'Tailscale')}
                         className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent transition-colors"
                     >
-                        *.ts.net → Tailscale
+                        {t('settings.site.templateTailscale')}
                     </button>
                     <button
                         type="button"
                         onClick={() => handleAddRouteRule(currentHostname, '内网')}
                         className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent transition-colors"
                     >
-                        当前域名 → 内网
+                        {t('settings.site.templateCurrent')}
                     </button>
                 </div>
 
                 {routeRules.length === 0 ? (
                     <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
-                        暂无规则（从上往下优先匹配第一条）。也可不配规则，直接通过顶栏切线按钮手动切换。
+                        {t('settings.site.noRules')}
                     </div>
                 ) : (
                     <div className="space-y-2">
@@ -347,7 +352,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                                     value={rule.hostPattern}
                                     maxLength={120}
                                     onChange={(e) => handleUpdateRouteRule(rule.id, 'hostPattern', e.target.value)}
-                                    placeholder="如 lan / 192.168.* / *.ts.net"
+                                    placeholder={t('settings.site.rulePatternPlaceholder')}
                                     className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs font-mono text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
                                 />
                                 <span className="text-xs text-slate-400 shrink-0">→</span>
@@ -357,13 +362,13 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                                     value={rule.routeName}
                                     maxLength={24}
                                     onChange={(e) => handleUpdateRouteRule(rule.id, 'routeName', e.target.value)}
-                                    placeholder="线路名"
+                                    placeholder={t('settings.site.ruleRoutePlaceholder')}
                                     className="w-28 shrink-0 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => handleRemoveRouteRule(rule.id)}
-                                    title="删除规则"
+                                    title={t('settings.site.removeRule')}
                                     className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
                                 >
                                     <Trash2 size={14} />
@@ -374,7 +379,7 @@ const SiteTab: React.FC<SiteTabProps> = ({ settings, onChange }) => {
                             {DEFAULT_ROUTE_PRESETS.map((preset) => (
                                 <option key={preset} value={preset} />
                             ))}
-                            <option value="默认" />
+                            <option value={t('settings.site.defaultRoute')} />
                         </datalist>
                     </div>
                 )}

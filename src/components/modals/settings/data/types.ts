@@ -1,4 +1,5 @@
 import { SyncMetadata, SyncStatus } from '../../../../types';
+import { getLanguage, translate, type Language } from '../../../../i18n';
 
 export interface BackupItem {
     key: string;
@@ -28,9 +29,11 @@ export interface RemoteSyncInfo {
     meta?: LocalSyncMeta;
 }
 
-export const formatBackupTime = (backup: BackupItem) => {
+const localeForLanguage = (language: Language) => (language === 'en' ? 'en-US' : 'zh-CN');
+
+export const formatBackupTime = (backup: BackupItem, language: Language = getLanguage()) => {
     if (backup.updatedAt) {
-        return new Date(backup.updatedAt).toLocaleString('zh-CN', {
+        return new Date(backup.updatedAt).toLocaleString(localeForLanguage(language), {
             month: 'short',
             day: 'numeric',
             hour: '2-digit',
@@ -40,33 +43,40 @@ export const formatBackupTime = (backup: BackupItem) => {
     if (backup.timestamp) {
         return backup.timestamp.replace('T', ' ');
     }
-    return '未知时间';
+    return translate('settings.data.unknownTime', language);
 };
 
-export const formatDeviceLabel = (deviceId?: string, browser?: string, os?: string) => {
+export const formatDeviceLabel = (
+    deviceId?: string,
+    browser?: string,
+    os?: string,
+    language: Language = getLanguage()
+) => {
     if (browser && os) {
         return `${browser} • ${os}`;
     }
 
-    if (!deviceId) return '未知设备';
+    if (!deviceId) return translate('settings.data.unknownDevice', language);
     const parts = deviceId.split('_');
     if (parts.length >= 3 && parts[0] === 'device') {
         const timestamp = Number(parts[1]);
         if (!Number.isNaN(timestamp)) {
-            return `设备 ${new Date(timestamp).toLocaleString('zh-CN', {
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-            })}`;
+            return translate('settings.data.deviceAt', language, {
+                time: new Date(timestamp).toLocaleString(localeForLanguage(language), {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                })
+            });
         }
     }
     return deviceId;
 };
 
-export const formatSyncTime = (ts?: number | null) => {
-    if (!ts) return '未同步';
-    return new Date(ts).toLocaleString('zh-CN', {
+export const formatSyncTime = (ts?: number | null, language: Language = getLanguage()) => {
+    if (!ts) return translate('settings.data.notSynced', language);
+    return new Date(ts).toLocaleString(localeForLanguage(language), {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -76,11 +86,12 @@ export const formatSyncTime = (ts?: number | null) => {
     });
 };
 
-export const getStatusLabel = (status: SyncStatus) => {
-    if (status === 'synced') return { text: '已同步', cls: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' };
-    if (status === 'syncing') return { text: '同步中', cls: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' };
-    if (status === 'pending') return { text: '待同步', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' };
-    if (status === 'conflict') return { text: '冲突', cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' };
-    if (status === 'error') return { text: '错误', cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' };
-    return { text: '空闲', cls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' };
+export const getStatusLabel = (status: SyncStatus, language: Language = getLanguage()) => {
+    const text = translate(`settings.data.status.${status}`, language);
+    if (status === 'synced') return { text, cls: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300' };
+    if (status === 'syncing') return { text, cls: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' };
+    if (status === 'pending') return { text, cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' };
+    if (status === 'conflict') return { text, cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' };
+    if (status === 'error') return { text, cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' };
+    return { text: translate('settings.data.status.idle', language), cls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' };
 };

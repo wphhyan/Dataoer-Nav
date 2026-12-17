@@ -15,6 +15,7 @@ import { decryptPrivateVault, encryptPrivateVault } from '../utils/privateVault'
 import { sanitizeLinkRoutes } from '../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
+import { translate } from '../i18n';
 import {
   safeGetStorage,
   safeSetStorage,
@@ -298,7 +299,7 @@ export function usePrivateVault({
   }, [isPrivateUnlocked, notify]);
 
   const handlePrivateAddLink = useCallback(async (data: Omit<LinkItem, 'id' | 'createdAt'>) => {
-    if (!ensureEditable('添加')) return;
+    if (!ensureEditable(translate('actions.add'))) return;
     if (!isPrivateUnlocked) {
       notify('请先解锁隐私分组', 'warning');
       return;
@@ -328,7 +329,7 @@ export function usePrivateVault({
   }, [ensureEditable, isPrivateUnlocked, notify, persistPrivateVault, privateLinks]);
 
   const handlePrivateEditLink = useCallback(async (data: Omit<LinkItem, 'id' | 'createdAt'> & { id?: string }) => {
-    if (!ensureEditable('编辑')) return;
+    if (!ensureEditable(translate('actions.edit'))) return;
     if (!isPrivateUnlocked) {
       notify('请先解锁隐私分组', 'warning');
       return;
@@ -355,7 +356,7 @@ export function usePrivateVault({
   }, [editingPrivateLink, ensureEditable, isPrivateUnlocked, notify, persistPrivateVault, privateLinks]);
 
   const handlePrivateDeleteLink = useCallback(async (id: string) => {
-    if (!ensureEditable('删除')) return;
+    if (!ensureEditable(translate('actions.delete'))) return;
     if (!isPrivateUnlocked) {
       notify('请先解锁隐私分组', 'warning');
       return;

@@ -1,3 +1,5 @@
+import { translate } from '../i18n';
+
 export interface CompressedIconResult {
     dataUrl: string;
     originalBytes: number;
@@ -59,10 +61,10 @@ const readFileAsDataUrl = (file: File): Promise<string> => (
             if (typeof reader.result === 'string') {
                 resolve(reader.result);
             } else {
-                reject(new Error('读取图标文件失败'));
+                reject(new Error(translate('imageCompress.readFailed')));
             }
         };
-        reader.onerror = () => reject(new Error('读取图标文件失败'));
+        reader.onerror = () => reject(new Error(translate('imageCompress.readFailed')));
         reader.readAsDataURL(file);
     })
 );
@@ -76,7 +78,7 @@ const loadImageFromFile = (file: File): Promise<{ img: HTMLImageElement; cleanup
         img.onload = () => resolve({ img, cleanup });
         img.onerror = () => {
             cleanup();
-            reject(new Error('无法解析该图片文件'));
+            reject(new Error(translate('imageCompress.parseFailed')));
         };
         img.src = objectUrl;
     })
@@ -100,7 +102,7 @@ const renderScaledCanvasDataUrl = (
 
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-        throw new Error('当前浏览器不支持画布压缩图标');
+        throw new Error(translate('imageCompress.canvasUnsupported'));
     }
 
     ctx.imageSmoothingEnabled = true;
@@ -150,11 +152,11 @@ export async function compressIconFile(
     const mimeAllowed = file.type ? ALLOWED_MIME_TYPES.has(file.type.toLowerCase()) : false;
     const extAllowed = ALLOWED_EXTENSIONS.test(file.name || '');
     if (!mimeAllowed && !extAllowed) {
-        throw new Error('请上传 PNG、JPG、WebP、SVG、ICO 或 GIF 格式的图标');
+        throw new Error(translate('imageCompress.unsupportedFormat'));
     }
 
     if (file.size > maxRawBytes) {
-        throw new Error(`图标文件大小不能超过 ${formatByteSize(maxRawBytes)}`);
+        throw new Error(translate('imageCompress.tooLargeRaw', undefined, { size: formatByteSize(maxRawBytes) }));
     }
 
     if (isSvgFile(file)) {
@@ -174,7 +176,7 @@ export async function compressIconFile(
         try {
             const rendered = renderScaledCanvasDataUrl(img, maxDimension);
             if (rendered.dataUrl.length > maxOutputChars) {
-                throw new Error('图标压缩后仍过大，请更换更小的图片');
+                throw new Error(translate('imageCompress.tooLargeAfter'));
             }
             return {
                 dataUrl: rendered.dataUrl,
@@ -208,7 +210,7 @@ export async function compressIconFile(
                 const rendered = renderScaledCanvasDataUrl(img, maxDimension);
                 const chosen = rendered.dataUrl.length < rawDataUrl.length ? rendered.dataUrl : rawDataUrl;
                 if (chosen.length > maxOutputChars) {
-                    throw new Error('图标压缩后仍过大，请更换更小的图片');
+                    throw new Error(translate('imageCompress.tooLargeAfter'));
                 }
                 return {
                     dataUrl: chosen,
@@ -232,7 +234,7 @@ export async function compressIconFile(
                     compressed: false
                 };
             }
-            throw err instanceof Error ? err : new Error('图标压缩后仍过大，请更换更小的图片');
+            throw err instanceof Error ? err : new Error(translate('imageCompress.tooLargeAfter'));
         }
     }
 
@@ -253,7 +255,7 @@ export async function compressIconFile(
         }
 
         if (finalDataUrl.length > maxOutputChars) {
-            throw new Error('图标压缩后仍过大，请更换更小的图片');
+            throw new Error(translate('imageCompress.tooLargeAfter'));
         }
 
         return {

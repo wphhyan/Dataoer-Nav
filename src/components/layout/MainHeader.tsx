@@ -29,6 +29,8 @@ import {
   applyContentMaxWidthCssVar,
   contentWidthToSliderValue,
   estimateGridColumns,
+  formatContentWidthPresetLabel,
+  formatContentWidthPresetShortLabel,
   formatContentWidthLabel,
   getEffectiveRenderedWidth,
   measureAvailableContentWidth,
@@ -182,9 +184,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   const effectiveWidth = getEffectiveRenderedWidth(displayWidth, availableWidth);
   const estimatedCols = effectiveWidth !== null ? estimateGridColumns(effectiveWidth, siteCardStyle) : null;
   const routeButtonLabel = activeRouteMode === 'auto'
-    ? (effectiveRouteName ? `自动·${effectiveRouteName}` : '自动')
+    ? (effectiveRouteName ? t('header.autoRouteWith', { route: effectiveRouteName }) : t('header.autoRoute'))
     : activeRouteMode === 'default'
-      ? '默认'
+      ? t('header.defaultRoute')
       : activeRouteMode;
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
@@ -265,7 +267,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                   }}
                   onMouseEnter={() => setHoveredSearchSource(source)}
                   onMouseLeave={() => setHoveredSearchSource(null)}
-                  aria-label={`使用 ${source.name} 搜索`}
+                  aria-label={t('header.useSearchSource', { name: source.name })}
                   aria-pressed={selectedSearchSource?.id === source.id}
                   className={`px-2 py-2.5 text-sm rounded-lg transition-all flex flex-col items-center gap-1.5 ${selectedSearchSource?.id === source.id
                     ? 'bg-accent/15 text-accent'
@@ -491,7 +493,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                     ? 'bg-accent/10 border-accent/30 text-accent'
                     : 'bg-slate-100/80 dark:bg-slate-800 border-slate-200/70 dark:border-slate-700/70 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/40'
                 }`}
-                title={`页面宽度：${formatContentWidthLabel(displayWidth)}`}
+                title={t('header.widthTitle', { value: formatContentWidthLabel(displayWidth, language) })}
                 aria-label={t('header.adjustWidth')}
                 aria-expanded={showWidthMenu}
               >
@@ -506,10 +508,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                   />
                   <div className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-4 z-50">
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">主页面宽度</span>
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{t('settings.width.label')}</span>
                       <div className="flex items-center gap-1.5">
                         <span className="px-2 py-0.5 rounded-md bg-accent/10 text-accent font-mono text-xs font-semibold">
-                          {formatContentWidthLabel(draftWidth)}
+                          {formatContentWidthLabel(draftWidth, language)}
                         </span>
                         {draftWidth !== CONTENT_WIDTH_DEFAULT && (
                           <button
@@ -519,10 +521,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                               commitWidth(CONTENT_WIDTH_DEFAULT);
                             }}
                             className="inline-flex items-center gap-0.5 text-[11px] text-slate-500 hover:text-accent transition-colors"
-                            title="恢复默认 1600px"
+                            title={t('header.widthResetTitle')}
                           >
                             <RotateCcw size={11} />
-                            <span>默认</span>
+                            <span>{t('header.widthDefault')}</span>
                           </button>
                         )}
                       </div>
@@ -531,12 +533,12 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
                       {estimatedCols !== null && availableWidth !== null ? (
                         draftWidth !== 0 && draftWidth > availableWidth
-                          ? `已达当前屏宽 ${availableWidth}px · 每行约 ${estimatedCols} 列（收起侧栏可更宽）`
-                          : `当前每行约 ${estimatedCols} 列（可用宽 ${availableWidth}px）`
+                          ? t('header.widthColumnsCapped', { available: availableWidth, cols: estimatedCols })
+                          : t('header.widthColumns', { cols: estimatedCols, available: availableWidth })
                       ) : estimatedCols !== null ? (
-                        `当前每行约 ${estimatedCols} 列`
+                        t('header.widthColumnsNoWidth', { cols: estimatedCols })
                       ) : (
-                        '卡片列数将随页面宽度实时自适应'
+                        t('header.widthAuto')
                       )}
                     </div>
 
@@ -555,12 +557,12 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                       onKeyUp={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
                       onBlur={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
                       className="w-full accent-accent cursor-pointer"
-                      aria-label="主页面宽度滑块"
+                      aria-label={t('header.widthSliderAria')}
                     />
                     <div className="flex justify-between text-[10px] text-slate-400 dark:text-slate-500 mt-1 mb-3">
                       <span>960px</span>
                       <span>1600px</span>
-                      <span>铺满</span>
+                      <span>{t('header.widthFull')}</span>
                     </div>
 
                     <div className="grid grid-cols-5 gap-1.5">
@@ -579,9 +581,9 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                                 ? 'bg-accent text-white border-accent'
                                 : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent'
                             }`}
-                            title={preset.label}
+                            title={formatContentWidthPresetLabel(preset.value, language)}
                           >
-                            {preset.shortLabel}
+                            {formatContentWidthPresetShortLabel(preset.value, language)}
                           </button>
                         );
                       })}
@@ -603,7 +605,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                     ? 'bg-accent/10 border-accent/30 text-accent'
                     : 'bg-slate-100/80 dark:bg-slate-800 border-slate-200/70 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/40'
                 }`}
-                title={matchedRulePattern ? `自动匹配规则：${matchedRulePattern}` : '切换访问线路（内外网/Tailscale）'}
+                title={matchedRulePattern ? t('header.routeRuleTitle', { pattern: matchedRulePattern }) : t('header.routeSwitchTitle')}
               >
                 <Network size={14} />
                 <span className="max-w-[84px] truncate">{routeButtonLabel}</span>
@@ -631,12 +633,12 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                     >
                       <div className="text-left min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span>自动切换</span>
+                          <span>{t('header.routeAuto')}</span>
                         </div>
                         <div className="text-[10px] opacity-75 truncate">
                           {activeRouteMode === 'auto' && matchedRulePattern
-                            ? `命中规则 ${matchedRulePattern} → ${effectiveRouteName || '默认'}`
-                            : (routeRulesCount > 0 ? '按当前域名规则匹配' : '暂未配置规则 → 默认')}
+                            ? t('header.routeRuleHit', { pattern: matchedRulePattern, route: effectiveRouteName || t('header.defaultRoute') })
+                            : (routeRulesCount > 0 ? t('header.routeByRules') : t('header.routeNoRules'))}
                         </div>
                       </div>
                       {activeRouteMode === 'auto' && <Check size={14} className="shrink-0" />}
@@ -654,7 +656,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                           : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
                     >
-                      <span>默认（主地址）</span>
+                      <span>{t('header.routeDefaultMain')}</span>
                       {activeRouteMode === 'default' && <Check size={14} className="shrink-0" />}
                     </button>
 
@@ -699,7 +701,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             isSorting ? (
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm animate-in fade-in zoom-in-95 duration-200">
                 <span className="text-xs font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                  正在排序
+                  {t('header.sorting')}
                 </span>
                 <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-1"></div>
                 <button
@@ -739,8 +741,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               <button
                 onClick={() => setShowThemeMenu(!showThemeMenu)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-700 transition-all"
-                title={language === 'en' ? 'Theme' : '切换主题'}
-                aria-label={language === 'en' ? 'Theme' : '切换主题'}
+                title={t('header.theme')}
+                aria-label={t('header.theme')}
               >
                 {themeMode === 'system' ? <Monitor size={16} /> : darkMode ? <Moon size={16} /> : <Sun size={16} />}
               </button>
@@ -760,7 +762,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                         }`}
                     >
                       <Sun size={16} />
-                      <span>浅色模式</span>
+                      <span>{t('header.themeLight')}</span>
                     </button>
                     <button
                       onClick={() => { onSetTheme('dark'); setShowThemeMenu(false); }}
@@ -770,7 +772,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                         }`}
                     >
                       <Moon size={16} />
-                      <span>深色模式</span>
+                      <span>{t('header.themeDark')}</span>
                     </button>
                     <button
                       onClick={() => { onSetTheme('system'); setShowThemeMenu(false); }}
@@ -780,7 +782,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                         }`}
                     >
                       <Monitor size={16} />
-                      <span>跟随系统</span>
+                      <span>{t('header.themeSystem')}</span>
                     </button>
                   </div>
                 </>

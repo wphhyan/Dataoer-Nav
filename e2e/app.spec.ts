@@ -146,7 +146,7 @@ const mockApi = async (page: Page) => {
   });
 };
 
-const seedLocalState = async (page: Page) => {
+const seedLocalState = async (page: Page, settings = seedSettings) => {
   await page.addInitScript(({ storageKey, settingsKey, workspaceKey, onboardingKey, data, settings }) => {
     localStorage.setItem(storageKey, JSON.stringify(data));
     localStorage.setItem(settingsKey, JSON.stringify(settings));
@@ -159,7 +159,7 @@ const seedLocalState = async (page: Page) => {
     workspaceKey: ACTIVE_WORKSPACE_KEY,
     onboardingKey: ONBOARDING_DONE_KEY,
     data: seedData,
-    settings: seedSettings,
+    settings,
   });
 };
 
@@ -220,6 +220,46 @@ test('first-run wizard switches to English and completes without reopening', asy
   await expect(wizard).toHaveCount(0);
   await expect(page.getByLabel('Search links or the web')).toBeVisible();
   await expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+});
+
+test('English settings tabs have no untranslated Chinese copy', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'en' });
+  await page.goto('/');
+
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog).toBeVisible();
+
+  const tabChecks: Array<[string, string]> = [
+    ['Site', 'Page title'],
+    ['AI', 'AI provider type'],
+    ['Appearance', 'Layout mode'],
+    ['Icons', 'Built-in third-party icon libraries'],
+    ['Data', 'Data management'],
+    ['Extensions', 'Workspaces'],
+  ];
+
+  for (const [tab, expectedText] of tabChecks) {
+    await dialog.getByRole('button', { name: tab, exact: true }).click();
+    await expect(dialog.getByText(expectedText).first()).toBeVisible();
+    await expect.poll(async () => {
+      const text = await dialog.innerText();
+      return text.match(/[\u4e00-\u9fff]/g);
+    }).toBeNull();
+  }
+
+  await dialog.getByRole('button', { name: 'AI', exact: true }).click();
+  await dialog.getByRole('button', { name: /^AI batch organize/ }).click();
+  const batchDialog = page.getByRole('dialog', { name: 'AI batch organize links' });
+  await expect(batchDialog).toBeVisible();
+  await expect(batchDialog.getByText('AI batch organize', { exact: true })).toBeVisible();
+  await expect.poll(async () => {
+    const text = await batchDialog.innerText();
+    return text.match(/[\u4e00-\u9fff]/g);
+  }).toBeNull();
+  await batchDialog.getByRole('button', { name: 'Close AI batch organize' }).click();
+  await expect(batchDialog).toHaveCount(0);
 });
 
 test('mobile sidebar navigation and read-only shared view work', async ({ page }) => {

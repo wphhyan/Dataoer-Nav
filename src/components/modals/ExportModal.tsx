@@ -6,6 +6,7 @@ import { buildSelectiveExportPayload, formatExportFilename } from '../../utils/e
 import { buildBookmarksHtml, formatBookmarkFilename } from '../../utils/bookmarkExport';
 import { useDialog } from '../ui/DialogProvider';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 
 interface ExportModalProps {
     isOpen: boolean;
@@ -25,6 +26,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
     closeOnBackdrop = true
 }) => {
     const { notify } = useDialog();
+    const { t } = useI18n();
     const [selectedCategoryIds, setSelectedCategoryIds] = useState<Set<string>>(new Set());
     const [includeNotes, setIncludeNotes] = useState(false);
     const [includeHidden, setIncludeHidden] = useState(false);
@@ -144,9 +146,9 @@ const ExportModal: React.FC<ExportModalProps> = ({
         if (effectiveSelectedIds.length === 0) return;
         try {
             await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-            notify(`已复制 ${payload.links.length} 条链接到剪贴板`, 'success');
+            notify(t('exportModal.copied', { count: payload.links.length }), 'success');
         } catch {
-            notify('复制失败，请改用下载 JSON 文件', 'warning');
+            notify(t('exportModal.copyFailed'), 'warning');
         }
     };
 
@@ -162,7 +164,10 @@ const ExportModal: React.FC<ExportModalProps> = ({
         anchor.click();
         anchor.remove();
         URL.revokeObjectURL(url);
-        notify(`已导出 ${payload.categories.length} 个分类、${payload.links.length} 条链接`, 'success');
+        notify(t('exportModal.exported', {
+            categories: payload.categories.length,
+            links: payload.links.length
+        }), 'success');
     };
 
     const handleDownloadHtml = () => {
@@ -170,7 +175,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
         const html = buildBookmarksHtml({
             links: htmlLinks,
             categories: htmlCategories,
-            title: 'Dataoer Nav 书签',
+            title: t('exportModal.bookmarkTitle'),
             includeHidden: canRevealHidden && includeHidden,
             includeNotes
         });
@@ -183,7 +188,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
         anchor.click();
         anchor.remove();
         URL.revokeObjectURL(url);
-        notify(`已导出浏览器书签 HTML（${htmlLinks.length} 条链接）`, 'success');
+        notify(t('exportModal.exportedHtml', { count: htmlLinks.length }), 'success');
     };
 
     const handleExportAll = () => {
@@ -201,7 +206,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
-                aria-label="导出数据"
+                aria-label={t('exportModal.dialogLabel')}
                 tabIndex={-1}
                 className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[88vh] outline-none"
                 onClick={(e) => e.stopPropagation()}
@@ -209,12 +214,12 @@ const ExportModal: React.FC<ExportModalProps> = ({
                 <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 shrink-0">
                     <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
                         <Download size={18} className="text-accent" />
-                        按分类导出分享
+                        {t('exportModal.title')}
                     </h3>
                     <button
                         type="button"
                         onClick={onClose}
-                        aria-label="关闭导出对话框"
+                        aria-label={t('exportModal.close')}
                         className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors text-slate-500 dark:text-slate-400"
                     >
                         <X size={18} />
@@ -229,28 +234,28 @@ const ExportModal: React.FC<ExportModalProps> = ({
                                 onClick={() => setFormat('json')}
                                 className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${format === 'json' ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
                             >
-                                JSON 分享
+                                {t('exportModal.formatJson')}
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setFormat('html')}
                                 className={`px-3 py-1.5 rounded-lg font-medium transition-colors inline-flex items-center gap-1 ${format === 'html' ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
                             >
-                                <Globe size={12} /> 浏览器书签 HTML
+                                <Globe size={12} /> {t('exportModal.formatHtml')}
                             </button>
                         </div>
                         <button
                             type="button"
                             onClick={handleExportAll}
                             className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent transition-colors"
-                            title="选中全部分类，并包含隐藏内容与备注"
+                            title={t('exportModal.exportAllTitle')}
                         >
-                            一键导出全部
+                            {t('exportModal.exportAll')}
                         </button>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                         <div className="text-xs text-slate-500 dark:text-slate-400">
-                            仅导出所选分类与链接，不含 AI 密钥、隐私分组及同步密码。
+                            {t('exportModal.description')}
                         </div>
                         <button
                             type="button"
@@ -258,7 +263,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
                             className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
                         >
                             <CheckSquare size={13} />
-                            <span>{allSelected ? '清空' : '全选'}</span>
+                            <span>{allSelected ? t('exportModal.clear') : t('exportModal.selectAll')}</span>
                         </button>
                     </div>
 
@@ -286,7 +291,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
                                         </span>
                                         {cat.hidden && (
                                             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500">
-                                                <EyeOff size={10} /> 隐藏
+                                                <EyeOff size={10} /> {t('exportModal.hidden')}
                                             </span>
                                         )}
                                     </span>
@@ -308,10 +313,10 @@ const ExportModal: React.FC<ExportModalProps> = ({
                             />
                             <span>
                                 <span className="font-medium inline-flex items-center gap-1">
-                                    <StickyNote size={12} /> 包含卡片多行备注
+                                    <StickyNote size={12} /> {t('exportModal.includeNotes')}
                                 </span>
                                 <span className="block text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                                    分享给他人时建议保持关闭，以免带出个人使用笔记
+                                    {t('exportModal.includeNotesHint')}
                                 </span>
                             </span>
                         </label>
@@ -326,10 +331,10 @@ const ExportModal: React.FC<ExportModalProps> = ({
                                 />
                                 <span>
                                     <span className="font-medium inline-flex items-center gap-1">
-                                        <EyeOff size={12} /> 包含隐藏分类与隐藏链接
+                                        <EyeOff size={12} /> {t('exportModal.includeHidden')}
                                     </span>
                                     <span className="block text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                                        默认排除所有已隐藏内容
+                                        {t('exportModal.includeHiddenHint')}
                                     </span>
                                 </span>
                             </label>
@@ -339,7 +344,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
 
                 <div className="px-5 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3 shrink-0">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                        已选 <span className="font-semibold text-slate-700 dark:text-slate-200">{payload.categories.length}</span> 个分类 · 共 <span className="font-semibold text-accent">{payload.links.length}</span> 条链接
+                        {t('exportModal.selectedPrefix')} <span className="font-semibold text-slate-700 dark:text-slate-200">{payload.categories.length}</span> {t('exportModal.selectedMiddle')} <span className="font-semibold text-accent">{payload.links.length}</span> {t('exportModal.selectedSuffix')}
                     </div>
                     <div className="flex items-center gap-2">
                         {format === 'json' ? (
@@ -351,7 +356,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
                                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                                 >
                                     <Copy size={14} />
-                                    复制 JSON
+                                    {t('exportModal.copyJson')}
                                 </button>
                                 <button
                                     type="button"
@@ -360,7 +365,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
                                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-accent text-white hover:bg-slate-800 dark:hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                                 >
                                     <Download size={14} />
-                                    下载 JSON
+                                    {t('exportModal.downloadJson')}
                                 </button>
                             </>
                         ) : (
@@ -371,7 +376,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
                                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-accent text-white hover:bg-slate-800 dark:hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             >
                                 <FileCode2 size={14} />
-                                下载书签 HTML
+                                {t('exportModal.downloadHtml')}
                             </button>
                         )}
                     </div>

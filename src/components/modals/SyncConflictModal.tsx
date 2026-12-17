@@ -12,6 +12,7 @@ import { X, CloudOff, Smartphone, AlertTriangle, Clock, Link2, FolderOpen, Cpu, 
 import { SyncConflict } from '../../types';
 import { diffConflict } from '../../utils/syncDiff';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 
 interface SyncConflictModalProps {
     isOpen: boolean;
@@ -28,6 +29,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
     onClose,
     closeOnBackdrop = true
 }) => {
+    const { t, language } = useI18n();
     const dialogRef = useFocusTrap<HTMLDivElement>(isOpen && Boolean(conflict), onClose);
     const diff = useMemo(() => (conflict ? diffConflict(conflict) : null), [conflict]);
 
@@ -35,10 +37,11 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
 
     const localTime = conflict.localData.meta.updatedAt;
     const remoteTime = conflict.remoteData.meta.updatedAt;
+    const locale = language === 'en' ? 'en-US' : 'zh-CN';
 
     const formatTime = (timestamp?: number) => {
-        if (!timestamp) return '未知时间';
-        return new Date(timestamp).toLocaleString('zh-CN', {
+        if (!timestamp) return t('syncConflict.unknownTime');
+        return new Date(timestamp).toLocaleString(locale, {
             month: 'short',
             day: 'numeric',
             hour: '2-digit',
@@ -47,17 +50,19 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
     };
 
     const formatDeviceLabel = (deviceId?: string) => {
-        if (!deviceId) return '未知设备';
+        if (!deviceId) return t('syncConflict.unknownDevice');
         const parts = deviceId.split('_');
         if (parts.length >= 3 && parts[0] === 'device') {
             const timestamp = Number(parts[1]);
             if (!Number.isNaN(timestamp)) {
-                return `设备 ${new Date(timestamp).toLocaleString('zh-CN', {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                })}`;
+                return t('syncConflict.device', {
+                    time: new Date(timestamp).toLocaleString(locale, {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    })
+                });
             }
         }
         return deviceId;
@@ -70,9 +75,9 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
     const isLocalNewer = (localTime || 0) > (remoteTime || 0);
 
     const linkChangeList = diff ? [
-        ...diff.links.added.slice(0, 4).map(link => ({ id: `a-${link.id}`, tag: '本地新增', title: link.title })),
-        ...diff.links.removed.slice(0, 4).map(link => ({ id: `r-${link.id}`, tag: '本地删除', title: link.title })),
-        ...diff.links.changed.slice(0, 4).map(item => ({ id: `c-${item.after.id}`, tag: '本地修改', title: item.after.title }))
+        ...diff.links.added.slice(0, 4).map(link => ({ id: `a-${link.id}`, tag: t('syncConflict.localAdded'), title: link.title })),
+        ...diff.links.removed.slice(0, 4).map(link => ({ id: `r-${link.id}`, tag: t('syncConflict.localRemoved'), title: link.title })),
+        ...diff.links.changed.slice(0, 4).map(item => ({ id: `c-${item.after.id}`, tag: t('syncConflict.localChanged'), title: item.after.title }))
     ].slice(0, 8) : [];
 
     const hasAnyDiff = Boolean(diff && diff.totalChanges > 0);
@@ -98,16 +103,16 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                     </div>
                     <div className="flex-1 min-w-0">
                         <h3 id="ynav-conflict-title" className="text-lg font-semibold text-slate-900 dark:text-white">
-                            检测到数据冲突
+                            {t('syncConflict.title')}
                         </h3>
                         <p className="text-sm text-slate-600 dark:text-slate-400">
-                            云端数据已被其他设备更新，请选择要保留的版本
+                            {t('syncConflict.subtitle')}
                         </p>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        aria-label="关闭冲突对话框"
+                        aria-label={t('syncConflict.close')}
                         className="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors"
                     >
                         <X className="w-5 h-5 text-slate-500" />
@@ -119,26 +124,28 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                     <div className="px-5 pt-4">
                         <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-3">
                             <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
-                                与云端相比，本地变更
+                                {t('syncConflict.localChanges')}
                             </div>
                             {hasAnyDiff ? (
                                 <div className="flex flex-wrap gap-1.5 text-[11px]">
                                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                                        新增 {diff.links.added.length}
+                                        {t('syncConflict.added', { count: diff.links.added.length })}
                                     </span>
                                     <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
-                                        删除 {diff.links.removed.length}
+                                        {t('syncConflict.removed', { count: diff.links.removed.length })}
                                     </span>
                                     <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                                        修改 {diff.links.changed.length}
+                                        {t('syncConflict.changed', { count: diff.links.changed.length })}
                                     </span>
                                     <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                                        分类变化 {diff.categories.added.length + diff.categories.removed.length + diff.categories.changed.length}
+                                        {t('syncConflict.categoryChanges', {
+                                            count: diff.categories.added.length + diff.categories.removed.length + diff.categories.changed.length
+                                        })}
                                     </span>
                                 </div>
                             ) : (
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                    两个版本的链接与分类内容一致（可能仅设置或排序不同）。
+                                    {t('syncConflict.identical')}
                                 </div>
                             )}
                             {linkChangeList.length > 0 && (
@@ -153,7 +160,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                                     ))}
                                     {diff.totalChanges > linkChangeList.length && (
                                         <li className="text-slate-400 dark:text-slate-500">
-                                            还有 {diff.totalChanges - linkChangeList.length} 项变更…
+                                            {t('syncConflict.moreChanges', { count: diff.totalChanges - linkChangeList.length })}
                                         </li>
                                     )}
                                 </ul>
@@ -174,12 +181,12 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                     >
                         {isLocalNewer && (
                             <span className="absolute -top-2.5 left-4 px-2 py-0.5 text-xs font-medium bg-blue-500 text-white rounded-full">
-                                较新
+                                {t('syncConflict.newer')}
                             </span>
                         )}
                         <div className="flex items-center gap-2 mb-3">
                             <Smartphone className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                            <span className="font-medium text-slate-900 dark:text-white">本地版本</span>
+                            <span className="font-medium text-slate-900 dark:text-white">{t('syncConflict.localVersion')}</span>
                         </div>
 
                         <div className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
@@ -193,11 +200,11 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                             </div>
                             <div className="flex items-center gap-2">
                                 <Link2 className="w-4 h-4" />
-                                <span>{conflict.localData.links.length} 个链接</span>
+                                <span>{t('syncConflict.linkCount', { count: conflict.localData.links.length })}</span>
                             </div>
                             <div className="flex items-center gap-2">
                                 <FolderOpen className="w-4 h-4" />
-                                <span>{conflict.localData.categories.length} 个分类</span>
+                                <span>{t('syncConflict.categoryCount', { count: conflict.localData.categories.length })}</span>
                             </div>
                         </div>
 
@@ -209,7 +216,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                                 onResolve('local');
                             }}
                         >
-                            使用本地版本
+                            {t('syncConflict.useLocal')}
                         </button>
                     </div>
 
@@ -223,12 +230,12 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                     >
                         {!isLocalNewer && (
                             <span className="absolute -top-2.5 left-4 px-2 py-0.5 text-xs font-medium bg-purple-500 text-white rounded-full">
-                                较新
+                                {t('syncConflict.newer')}
                             </span>
                         )}
                         <div className="flex items-center gap-2 mb-3">
                             <CloudOff className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                            <span className="font-medium text-slate-900 dark:text-white">云端版本</span>
+                            <span className="font-medium text-slate-900 dark:text-white">{t('syncConflict.remoteVersion')}</span>
                         </div>
 
                         <div className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
@@ -242,11 +249,11 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                             </div>
                             <div className="flex items-center gap-2">
                                 <Link2 className="w-4 h-4" />
-                                <span>{conflict.remoteData.links.length} 个链接</span>
+                                <span>{t('syncConflict.linkCount', { count: conflict.remoteData.links.length })}</span>
                             </div>
                             <div className="flex items-center gap-2">
                                 <FolderOpen className="w-4 h-4" />
-                                <span>{conflict.remoteData.categories.length} 个分类</span>
+                                <span>{t('syncConflict.categoryCount', { count: conflict.remoteData.categories.length })}</span>
                             </div>
                         </div>
 
@@ -258,7 +265,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                                 onResolve('remote');
                             }}
                         >
-                            使用云端版本
+                            {t('syncConflict.useRemote')}
                         </button>
                     </div>
                 </div>
@@ -271,10 +278,10 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                         className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors"
                     >
                         <GitMerge className="w-4 h-4" />
-                        合并两版（同一链接以本地为准，云端独有内容会补入）
+                        {t('syncConflict.merge')}
                     </button>
                     <div className="p-3 rounded-lg bg-slate-100 dark:bg-slate-700/50 text-xs text-slate-500 dark:text-slate-400">
-                        <strong>提示：</strong>选择后，另一个版本将被覆盖；解决前会自动把被覆盖的一侧保存为云端备份，可在「设置 → 数据」中找回。
+                        <strong>{t('syncConflict.tipLabel')}</strong>{t('syncConflict.tipBody')}
                     </div>
                 </div>
             </div>

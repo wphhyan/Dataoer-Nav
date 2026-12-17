@@ -10,6 +10,7 @@ import {
     formatSyncTime,
     getStatusLabel
 } from './types';
+import { useI18n } from '../../../../i18n';
 
 interface SyncStatusCardProps {
     isWebmaster: boolean;
@@ -70,7 +71,8 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
     onWebmasterUnlockedChange,
     onSiteModeChange
 }) => {
-    const statusBadge = getStatusLabel(syncStatus);
+    const { t, language } = useI18n();
+    const statusBadge = getStatusLabel(syncStatus, language);
     const pendingCount = outboxPendingCount ?? 0;
     const retryAttempts = outboxAttempts ?? 0;
 
@@ -79,7 +81,7 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
                     <Cloud size={14} className="text-slate-500" />
-                    同步状态
+                    {t('settings.data.syncStatus')}
                 </div>
                 <button
                     type="button"
@@ -88,20 +90,26 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                     className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-accent transition-colors disabled:opacity-60"
                 >
                     <RefreshCw size={12} className={isLoadingRemote ? 'animate-spin' : ''} />
-                    刷新
+                    {t('common.refresh')}
                 </button>
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                 <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    站点模式：{isWebmaster ? '站长模式(只读)' : '个人模式'}
+                    {t('settings.data.siteMode', { mode: isWebmaster ? t('settings.data.modeWebmaster') : t('settings.data.modePersonal') })}
                 </span>
                 <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    写权限：{canWrite ? '有' : '无'}{passwordRequired ? '' : '（未配置同步密码，线上已禁用写入）'}
+                    {t('settings.data.writePermission', {
+                        value: canWrite ? t('settings.data.writeYes') : t('settings.data.writeNo'),
+                        note: passwordRequired ? '' : t('settings.data.noSyncPassword')
+                    })}
                 </span>
                 {isWebmaster && (
                     <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                        隐藏内容：{canViewHidden ? '已解锁' : '未解锁'}{viewPasswordRequired ? '' : '（未设置 VIEW_PASSWORD）'}
+                        {t('settings.data.hiddenContent', {
+                            value: canViewHidden ? t('settings.data.unlocked') : t('settings.data.locked'),
+                            note: viewPasswordRequired ? '' : t('settings.data.noViewPassword')
+                        })}
                     </span>
                 )}
                 {authError && (
@@ -111,23 +119,25 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
 
             {syncError && (
                 <div role="alert" className="mt-3 rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300 break-all">
-                    最近同步错误：{syncError}
+                    {t('settings.data.lastSyncError', { error: syncError })}
                 </div>
             )}
 
             <div className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 px-3 py-2.5 text-xs text-slate-600 dark:text-slate-300">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <span className={isOnline === false ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600 dark:text-emerald-400 font-semibold'}>
-                        网络：{isOnline === false ? '离线' : '在线'}
+                        {t('settings.data.network', { state: isOnline === false ? t('settings.data.offline') : t('settings.data.online') })}
                     </span>
                     <span>
-                        待推送：{pendingCount > 0 ? `${pendingCount} 份快照` : '无'}
+                        {t('settings.data.pending', {
+                            value: pendingCount > 0 ? t('settings.data.pendingSnapshots', { count: pendingCount }) : t('settings.data.pendingNone')
+                        })}
                     </span>
                     {pendingCount > 0 && retryAttempts > 0 && (
-                        <span>已尝试 {retryAttempts} 次</span>
+                        <span>{t('settings.data.attempts', { count: retryAttempts })}</span>
                     )}
                     {pendingCount > 0 && outboxSavedAt ? (
-                        <span>保存于 {formatSyncTime(outboxSavedAt)}</span>
+                        <span>{t('settings.data.savedAt', { time: formatSyncTime(outboxSavedAt, language) })}</span>
                     ) : null}
                 </div>
                 {pendingCount > 0 && canWrite && !readOnly && (
@@ -137,14 +147,14 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                             onClick={() => { void onRetryOutbox?.(); }}
                             className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-accent text-white hover:bg-accent/90 transition-colors"
                         >
-                            立即重试
+                            {t('settings.data.retryNow')}
                         </button>
                         <button
                             type="button"
                             onClick={() => onDiscardOutbox?.()}
                             className="px-2.5 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:text-red-500 hover:border-red-300 transition-colors"
                         >
-                            丢弃待同步快照
+                            {t('settings.data.discardPending')}
                         </button>
                     </div>
                 )}
@@ -152,13 +162,13 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
 
             {isWebmaster && !isAdmin && (
                 <div className="mt-3 text-xs text-amber-700 dark:text-amber-300">
-                    当前为站长模式：访客只读。输入站长密码并验证后可编辑/同步。
+                    {t('settings.data.webmasterReadOnlyNotice')}
                 </div>
             )}
 
             {isWebmaster && passwordRequired === false && (
                 <div className="mt-2 text-xs text-red-600 dark:text-red-400">
-                    警告：未配置 Cloudflare 环境变量 <code>SYNC_PASSWORD</code>，线上写入与同步已被禁用（仅 localhost 本地开发可写）。请在 Worker 设置 Secret 后刷新鉴权。
+                    {t('settings.data.missingPasswordWarningPrefix')}<code>SYNC_PASSWORD</code>{t('settings.data.missingPasswordWarningSuffix')}
                 </div>
             )}
 
@@ -173,7 +183,7 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                         disabled={isCheckingAuth}
                         className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent text-white hover:bg-accent/90 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                        {isCheckingAuth ? '验证中...' : '验证站长密码'}
+                        {isCheckingAuth ? t('settings.data.verifying') : t('settings.data.verifyWebmaster')}
                     </button>
                 )}
                 {isWebmaster && webmasterUnlocked && (
@@ -182,7 +192,7 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                         onClick={() => onWebmasterUnlockedChange?.(false)}
                         className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600"
                     >
-                        退出站长权限
+                        {t('settings.data.exitWebmaster')}
                     </button>
                 )}
                 <button
@@ -191,31 +201,31 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                     disabled={isCheckingAuth}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/40 hover:text-accent disabled:opacity-60"
                 >
-                    刷新鉴权
+                    {t('settings.data.refreshAuth')}
                 </button>
                 <div className="ml-auto text-[10px] text-slate-400">
-                    API：{SYNC_API_VERSION} / Schema：v{SYNC_DATA_SCHEMA_VERSION}
+                    API: {SYNC_API_VERSION} / Schema: v{SYNC_DATA_SCHEMA_VERSION}
                 </div>
             </div>
 
             <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-3">
                     <div className="flex items-center justify-between">
-                        <div className="text-slate-600 dark:text-slate-400">本地</div>
+                        <div className="text-slate-600 dark:text-slate-400">{t('settings.data.local')}</div>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBadge.cls}`}>{statusBadge.text}</span>
                     </div>
                     <div className="mt-2 space-y-1 text-slate-700 dark:text-slate-200">
-                        <div>最后同步：{formatSyncTime(lastSyncTime)}</div>
-                        <div>Revision：{typeof localMeta?.version === 'number' ? localMeta.version : '-'}</div>
-                        <div>更新时间：{formatSyncTime(localMeta?.updatedAt)}</div>
-                        <div>设备：{formatDeviceLabel(localMeta?.deviceId, localMeta?.browser, localMeta?.os)}</div>
-                        <div>Schema：v{SYNC_DATA_SCHEMA_VERSION}</div>
+                        <div>{t('settings.data.lastSync', { time: formatSyncTime(lastSyncTime, language) })}</div>
+                        <div>Revision: {typeof localMeta?.version === 'number' ? localMeta.version : '-'}</div>
+                        <div>{t('settings.data.updatedAt', { time: formatSyncTime(localMeta?.updatedAt, language) })}</div>
+                        <div>{t('settings.data.device', { device: formatDeviceLabel(localMeta?.deviceId, localMeta?.browser, localMeta?.os, language) })}</div>
+                        <div>Schema: v{SYNC_DATA_SCHEMA_VERSION}</div>
                     </div>
                 </div>
 
                 <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-3">
                     <div className="flex items-center justify-between">
-                        <div className="text-slate-600 dark:text-slate-400">云端</div>
+                        <div className="text-slate-600 dark:text-slate-400">{t('settings.data.cloud')}</div>
                         <span className="text-[10px] text-slate-400">
                             {remoteInfo?.apiVersion ? `API ${remoteInfo.apiVersion}` : ''}
                         </span>
@@ -225,10 +235,10 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                             <div className="text-red-600 dark:text-red-400 break-all">{remoteError}</div>
                         ) : (
                             <>
-                                <div>Revision：{typeof remoteInfo?.meta?.version === 'number' ? remoteInfo.meta.version : '-'}</div>
-                                <div>更新时间：{formatSyncTime(remoteInfo?.meta?.updatedAt)}</div>
-                                <div>设备：{formatDeviceLabel(remoteInfo?.meta?.deviceId, remoteInfo?.meta?.browser, remoteInfo?.meta?.os)}</div>
-                                <div>Schema：{typeof remoteInfo?.schemaVersion === 'number' ? `v${remoteInfo.schemaVersion}` : '-'}</div>
+                                <div>Revision: {typeof remoteInfo?.meta?.version === 'number' ? remoteInfo.meta.version : '-'}</div>
+                                <div>{t('settings.data.updatedAt', { time: formatSyncTime(remoteInfo?.meta?.updatedAt, language) })}</div>
+                                <div>{t('settings.data.device', { device: formatDeviceLabel(remoteInfo?.meta?.deviceId, remoteInfo?.meta?.browser, remoteInfo?.meta?.os, language) })}</div>
+                                <div>Schema: {typeof remoteInfo?.schemaVersion === 'number' ? `v${remoteInfo.schemaVersion}` : '-'}</div>
                             </>
                         )}
                     </div>
@@ -238,7 +248,7 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
             <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700/60">
                 <div className="flex items-center justify-between">
                     <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                        站长模式（强只读）
+                        {t('settings.data.ownerMode')}
                     </div>
                     <button
                         type="button"
@@ -246,16 +256,16 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                         onClick={() => onSiteModeChange(isWebmaster ? 'personal' : 'webmaster')}
                         className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors ${isWebmaster ? 'bg-accent' : 'bg-slate-200 dark:bg-slate-700'} ${!isAdmin ? 'opacity-60 cursor-not-allowed' : ''}`}
                         aria-pressed={isWebmaster}
-                        title={!isAdmin ? '需验证站长密码后才可切换' : undefined}
+                        title={!isAdmin ? t('settings.data.ownerModeNeedPassword') : undefined}
                     >
                         <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${isWebmaster ? 'translate-x-5' : 'translate-x-1'}`} />
                     </button>
                 </div>
                 <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    开启后：访客只能浏览/搜索/打开链接，无法新增、编辑、删除、排序或同步写入。
+                    {t('settings.data.ownerModeDesc')}
                 </div>
                 <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-                    注意：切换后需点击底部“保存设置”并同步到云端后，其他访客才会生效。
+                    {t('settings.data.ownerModeSyncNote')}
                 </div>
             </div>
         </div>

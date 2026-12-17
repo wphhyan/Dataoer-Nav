@@ -2,6 +2,7 @@ import { AIConfig } from "../types";
 import { AI_PROXY_API_ENDPOINT, SYNC_PASSWORD_KEY } from "../utils/constants";
 import { safeGetStorage } from "../utils/storage";
 import { LinkOrganizeSuggestion, parseOrganizeResponse } from "../utils/aiOrganize";
+import { translate } from "../i18n";
 
 const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
@@ -62,7 +63,7 @@ const getMixedContentError = (rawUrl: string): string | null => {
     try {
         const parsed = new URL(rawUrl);
         if (parsed.protocol === 'http:' && !isLoopbackHost(parsed.hostname)) {
-            return '当前站点为 HTTPS，浏览器禁止直接访问 HTTP 局域网或明文地址；请为该服务配置公网 HTTPS 入口，或使用 HTTPS 云端接口';
+            return translate('aiService.mixedContent');
         }
     } catch {
         return null;
@@ -121,29 +122,31 @@ const extractErrorSnippet = (rawText: string): string => {
 const formatHttpError = (status: number, rawText: string, isModelsRequest: boolean): string => {
     const snippet = extractErrorSnippet(rawText);
     if (status === 401 || status === 403) {
-        return '鉴权失败，请检查 API Key 是否正确或是否有权限';
+        return translate('aiService.authFailed');
     }
     if (status === 404) {
         return isModelsRequest
-            ? '未找到模型列表接口 (404)，请检查 Base URL 路径（如是否需要带 /v1）'
-            : '接口地址或模型不存在 (404)，请检查 Base URL 与模型名称';
+            ? translate('aiService.modelsEndpoint404')
+            : translate('aiService.modelNotFound404');
     }
     if (status === 429) {
-        return '请求过于频繁或额度不足 (429)';
+        return translate('aiService.rateLimited');
     }
-    return snippet ? `接口返回错误 (${status})：${snippet}` : `接口返回错误 (${status})`;
+    return snippet
+        ? translate('aiService.httpError', undefined, { status, snippet })
+        : translate('aiService.httpErrorNoSnippet', undefined, { status });
 };
 
 const formatNetworkError = (error: unknown, isModelsRequest: boolean): string => {
     if (error instanceof DOMException && error.name === 'AbortError') {
-        return '请求超时（15 秒），请检查接口地址或网络连接';
+        return translate('aiService.timeout');
     }
     if (error && typeof error === 'object' && 'name' in error && (error as { name?: string }).name === 'AbortError') {
-        return '请求超时（15 秒），请检查接口地址或网络连接';
+        return translate('aiService.timeout');
     }
     return isModelsRequest
-        ? '无法连接到接口，请检查 Base URL 是否正确，或确认该第三方接口允许浏览器跨域（CORS）请求'
-        : '无法连接到接口，请检查 Base URL、网络连接或第三方接口的跨域（CORS）设置';
+        ? translate('aiService.corsModels')
+        : translate('aiService.corsChat');
 };
 
 const performDirectAIRequest = async (
@@ -241,12 +244,12 @@ const performAIRequest = async (
                     try {
                         return await performDirectAIRequest(url, init.method, init.headers, init.body, isModelsRequest);
                     } catch {
-                        throw new Error('该第三方接口拒绝浏览器跨域请求，请先在「数据」标签页填写同步密码以启用服务端转发');
+                        throw new Error(translate('aiService.proxyAuthRequired'));
                     }
                 }
 
                 if (envelope.proxyError === true) {
-                    throw new Error(envelope.error || '服务端转发 AI 请求失败');
+                    throw new Error(envelope.error || translate('aiService.proxyFailed'));
                 }
             }
         }
@@ -274,10 +277,10 @@ const extractOpenAIMessageText = (content: unknown): string => {
 
 const getConfigReadinessError = (config: AIConfig): string | null => {
     if (config.provider === 'gemini') {
-        return config.apiKey.trim() ? null : '请先填写 API Key';
+        return config.apiKey.trim() ? null : translate('aiService.apiKeyRequired');
     }
     if (!config.apiKey.trim() && !config.baseUrl.trim()) {
-        return '请先填写 Base URL 和 API Key';
+        return translate('aiService.baseUrlAndKeyRequired');
     }
     return null;
 };
@@ -373,7 +376,7 @@ export const resolveOpenAIModelsEndpoint = (rawBaseUrl?: string): string => {
 const requestOpenAIChat = async (config: AIConfig, systemPrompt: string, userPrompt: string): Promise<string> => {
     const model = config.model.trim();
     if (!model) {
-        throw new Error('请先选择或输入模型名称');
+        throw new Error(translate('aiService.modelRequired'));
     }
 
     const endpoint = resolveOpenAIChatEndpoint(config.baseUrl);
@@ -572,23 +575,23 @@ export const testAIConnectionDetailed = async (config: AIConfig): Promise<TestCo
         return { ok: false, message: readinessError };
     }
     if (config.provider === 'openai' && !config.model.trim()) {
-        return { ok: false, message: '请先选择或输入模型名称' };
+        return { ok: false, message: translate('aiService.modelRequired') };
     }
 
     try {
         if (config.provider === 'gemini') {
             await callGemini(config, "Hello");
-            return { ok: true, message: '连接成功，当前接口与模型可正常调用' };
+            return { ok: true, message: translate('aiService.connectedDetail') };
         } else {
             await requestOpenAIChat(
                 config,
                 "You are a connection tester.",
                 "Ping"
             );
-            return { ok: true, message: '连接成功，当前接口与模型可正常调用' };
+            return { ok: true, message: translate('aiService.connectedDetail') };
         }
     } catch (e) {
-        const message = e instanceof Error && e.message ? e.message : '连接测试失败，请检查配置';
+        const message = e instanceof Error && e.message ? e.message : translate('aiService.testFailed');
         return { ok: false, message };
     }
 };
@@ -689,12 +692,12 @@ export const fetchAvailableModelsDetailed = async (config: AIConfig): Promise<Fe
                 return {
                     models: [],
                     endpoint,
-                    error: '接口返回成功，但未发现可用模型，可直接手动输入模型名称'
+                    error: translate('aiService.noModelsReturned')
                 };
             }
             return { models, endpoint };
         } catch {
-            return { models: [], endpoint, error: '解析模型列表响应失败，请检查 Base URL' };
+            return { models: [], endpoint, error: translate('aiService.parseModelsFailed') };
         }
     }
 
@@ -728,12 +731,12 @@ export const fetchAvailableModelsDetailed = async (config: AIConfig): Promise<Fe
             return {
                 models: [],
                 endpoint,
-                error: '接口返回成功，但未发现可用模型，可直接手动输入模型名称'
+                error: translate('aiService.noModelsReturned')
             };
         }
         return { models, endpoint };
     } catch {
-        return { models: [], endpoint, error: '解析模型列表响应失败，请检查接口返回格式' };
+        return { models: [], endpoint, error: translate('aiService.parseModelsFormatFailed') };
     }
 };
 

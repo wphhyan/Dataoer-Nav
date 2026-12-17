@@ -33,6 +33,7 @@ import {
 } from '../utils/constants';
 import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage } from '../utils/storage';
 import { mergeSyncData } from '../utils/syncDiff';
+import { translate } from '../i18n';
 
 export interface SyncOutboxEntry {
     data: Omit<YNavSyncData, 'meta'>;
@@ -112,10 +113,10 @@ const getAuthHeaders = (): HeadersInit => {
 
 const getNetworkErrorMessage = (error: unknown): string => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return '当前处于离线状态，网络恢复后将自动重试';
+        return translate('syncEngine.offline');
     }
     if (error instanceof Error && error.message) return error.message;
-    return '网络错误';
+    return translate('syncEngine.networkError');
 };
 
 export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngineReturn {
@@ -175,8 +176,8 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             if (!result.success) {
                 lastPullStatusRef.current = response.status;
                 const message = response.status === 401
-                    ? '同步密码不正确或未填写'
-                    : (result.error || '拉取失败');
+                    ? translate('syncEngine.authRequired')
+                    : (result.error || translate('syncEngine.pullFailed'));
                 setLastError(message);
                 setSyncStatus('error');
                 onError?.(message);
@@ -269,8 +270,8 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
 
             if (!result.success) {
                 const message = response.status === 401
-                    ? '同步密码不正确或未填写'
-                    : (result.error || '推送失败');
+                    ? translate('syncEngine.authRequired')
+                    : (result.error || translate('syncEngine.pushFailed'));
                 setLastError(message);
                 setSyncStatus('error');
                 onError?.(message);
@@ -454,8 +455,8 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
 
             if (!result.success) {
                 const message = response.status === 401
-                    ? '同步密码不正确或未填写'
-                    : (result.error || '备份失败');
+                    ? translate('syncEngine.authRequired')
+                    : (result.error || translate('syncEngine.backupFailed'));
                 setLastError(message);
                 setSyncStatus('error');
                 onError?.(message);
@@ -487,8 +488,8 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
 
             if (!result.success || !result.data) {
                 const message = response.status === 401
-                    ? '同步密码不正确或未填写'
-                    : (result.error || '恢复失败');
+                    ? translate('syncEngine.authRequired')
+                    : (result.error || translate('syncEngine.restoreFailed'));
                 setLastError(message);
                 setSyncStatus('error');
                 onError?.(message);
@@ -520,7 +521,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             const result = await response.json();
 
             if (!result.success) {
-                const message = result.error || '删除失败';
+                const message = result.error || translate('syncEngine.deleteFailed');
                 setLastError(message);
                 onError?.(message);
                 return false;

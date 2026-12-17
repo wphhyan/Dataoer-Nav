@@ -8,6 +8,7 @@ import { generateId } from '../utils/id';
 import { safeGetStorage } from '../utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { buildIconifySvgUrl } from './iconifyService';
+import { translate } from '../i18n';
 
 export const MAX_CUSTOM_ICON_LIBRARIES = 10;
 export const MAX_CUSTOM_ICONS = 80;
@@ -85,19 +86,20 @@ export const ICON_LIBRARY_QUICK_TAGS: Array<{ label: string; query: string }> = 
 ];
 
 export const TEXT_BADGE_COLOR_PRESETS: Array<{
+  id: string;
   name: string;
   bgColor: string;
   bgColorEnd: string;
   textColor: string;
 }> = [
-  { name: '靛蓝', bgColor: '#6366f1', bgColorEnd: '#4338ca', textColor: '#ffffff' },
-  { name: '晴空', bgColor: '#0ea5e9', bgColorEnd: '#0369a1', textColor: '#ffffff' },
-  { name: '翠绿', bgColor: '#10b981', bgColorEnd: '#047857', textColor: '#ffffff' },
-  { name: '琥珀', bgColor: '#f59e0b', bgColorEnd: '#d97706', textColor: '#ffffff' },
-  { name: '玫红', bgColor: '#f43f5e', bgColorEnd: '#be123c', textColor: '#ffffff' },
-  { name: '紫罗兰', bgColor: '#8b5cf6', bgColorEnd: '#6d28d9', textColor: '#ffffff' },
-  { name: '石墨', bgColor: '#334155', bgColorEnd: '#0f172a', textColor: '#ffffff' },
-  { name: '素白', bgColor: '#f8fafc', bgColorEnd: '#e2e8f0', textColor: '#0f172a' }
+  { id: 'indigo', name: '靛蓝', bgColor: '#6366f1', bgColorEnd: '#4338ca', textColor: '#ffffff' },
+  { id: 'sky', name: '晴空', bgColor: '#0ea5e9', bgColorEnd: '#0369a1', textColor: '#ffffff' },
+  { id: 'emerald', name: '翠绿', bgColor: '#10b981', bgColorEnd: '#047857', textColor: '#ffffff' },
+  { id: 'amber', name: '琥珀', bgColor: '#f59e0b', bgColorEnd: '#d97706', textColor: '#ffffff' },
+  { id: 'rose', name: '玫红', bgColor: '#f43f5e', bgColorEnd: '#be123c', textColor: '#ffffff' },
+  { id: 'violet', name: '紫罗兰', bgColor: '#8b5cf6', bgColorEnd: '#6d28d9', textColor: '#ffffff' },
+  { id: 'slate', name: '石墨', bgColor: '#334155', bgColorEnd: '#0f172a', textColor: '#ffffff' },
+  { id: 'white', name: '素白', bgColor: '#f8fafc', bgColorEnd: '#e2e8f0', textColor: '#0f172a' }
 ];
 
 export const CHINESE_ICON_KEYWORD_ALIASES: Record<string, string[]> = {
@@ -848,7 +850,7 @@ export function sanitizeCustomIcons(raw: unknown): CustomIconItem[] {
     }
 
     const rawName = typeof record.name === 'string' ? record.name.trim() : '';
-    const name = rawName ? rawName.slice(0, 48) : '自定义图标';
+    const name = rawName ? rawName.slice(0, 48) : translate('settings.icons.customIconName');
     let id = typeof record.id === 'string' && record.id.trim() ? record.id.trim().slice(0, 64) : generateId();
     while (seenIds.has(id)) {
       id = `${id}-${result.length + 1}`;
@@ -886,21 +888,21 @@ export function canAddCustomIcon(
 ): { ok: boolean; error?: string } {
   const resolved = resolveCustomIconInputUrl(candidateUrl);
   if (!resolved) {
-    return { ok: false, error: '图标地址无效，仅支持安全图片链接、data:image 或 Iconify 名称' };
+    return { ok: false, error: translate('iconLibrary.invalidIcon') };
   }
   if (existing.some((item) => item.url === resolved)) {
-    return { ok: false, error: '该图标已在「我的图标」中' };
+    return { ok: false, error: translate('iconLibrary.duplicateIcon') };
   }
   if (existing.length >= MAX_CUSTOM_ICONS) {
-    return { ok: false, error: `最多保存 ${MAX_CUSTOM_ICONS} 个自定义图标，请先清理闲置图标` };
+    return { ok: false, error: translate('iconLibrary.maxIcons', undefined, { count: MAX_CUSTOM_ICONS }) };
   }
   if (/^data:image\//i.test(resolved)) {
     if (resolved.length > MAX_CUSTOM_ICON_DATA_URL_CHARS) {
-      return { ok: false, error: '单个本地图片图标体积过大，请压缩后再添加' };
+      return { ok: false, error: translate('iconLibrary.iconDataTooLarge') };
     }
     const currentDataChars = estimateCustomIconsDataChars(existing);
     if (currentDataChars + resolved.length > MAX_CUSTOM_ICONS_TOTAL_DATA_CHARS) {
-      return { ok: false, error: '本地图片图标总占用已接近同步上限（512 KB），请改用外链或清理旧图标' };
+      return { ok: false, error: translate('iconLibrary.iconQuotaExceeded') };
     }
   }
   return { ok: true };
@@ -975,7 +977,7 @@ export async function fetchIconLibraryItems(
 ): Promise<FetchIconLibraryResult> {
   const normalizedUrl = normalizeIconLibraryUrl(source.url);
   if (!normalizedUrl) {
-    return { ok: false, items: [], total: 0, error: '图标库地址无效，仅支持 http:// 或 https:// JSON 地址' };
+    return { ok: false, items: [], total: 0, error: translate('iconLibrary.invalidLibraryUrl') };
   }
 
   const cacheKey = getLibraryCacheKey(source.id, normalizedUrl);
@@ -996,7 +998,7 @@ export async function fetchIconLibraryItems(
   const onExternalAbort = () => controller.abort();
   if (externalSignal) {
     if (externalSignal.aborted) {
-      return { ok: false, items: [], total: 0, error: '请求已取消' };
+      return { ok: false, items: [], total: 0, error: translate('iconLibrary.cancelled') };
     }
     externalSignal.addEventListener('abort', onExternalAbort, { once: true });
   }
@@ -1017,7 +1019,7 @@ export async function fetchIconLibraryItems(
             ok: false,
             items: [],
             total: 0,
-            error: `图标库返回异常状态（HTTP ${response.status}）`
+            error: translate('iconLibrary.httpError', undefined, { status: response.status })
           };
         }
       } else {
@@ -1029,7 +1031,7 @@ export async function fetchIconLibraryItems(
           ok: false,
           items: [],
           total: 0,
-          error: externalSignal?.aborted ? '请求已取消' : '加载图标库超时，请稍后重试'
+          error: externalSignal?.aborted ? translate('iconLibrary.cancelled') : translate('iconLibrary.timeout')
         };
       }
       shouldTryProxy = true;
@@ -1063,7 +1065,7 @@ export async function fetchIconLibraryItems(
           ok: false,
           items: [],
           total: 0,
-          error: proxyJson?.error || `代理拉取图标库失败（HTTP ${proxyResponse.status}）`
+          error: proxyJson?.error || translate('iconLibrary.proxyFailed', undefined, { status: proxyResponse.status })
         };
       }
 
@@ -1085,7 +1087,7 @@ export async function fetchIconLibraryItems(
         ok: false,
         items: [],
         total: 0,
-        error: '未从该地址解析出有效的图标条目，请检查 JSON 格式或切换解析格式'
+        error: translate('iconLibrary.noValidItems')
       };
     }
 
@@ -1105,14 +1107,14 @@ export async function fetchIconLibraryItems(
         ok: false,
         items: [],
         total: 0,
-        error: externalSignal?.aborted ? '请求已取消' : '加载图标库超时，请稍后重试'
+        error: externalSignal?.aborted ? translate('iconLibrary.cancelled') : translate('iconLibrary.timeout')
       };
     }
     return {
       ok: false,
       items: [],
       total: 0,
-      error: '无法连接该图标库地址，请检查网络或配置'
+      error: translate('iconLibrary.connectFailed')
     };
   } finally {
     clearTimeout(timer);

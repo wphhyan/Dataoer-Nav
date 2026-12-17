@@ -20,6 +20,7 @@ import {
   getDeviceId
 } from '../utils/constants';
 import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetStorage } from '../utils/storage';
+import { translate } from '../i18n';
 
 interface UseCloudSyncOptions {
   isLoaded: boolean;
@@ -235,7 +236,7 @@ export function useCloudSync({
 
   const unlockWithPassword = useCallback(async (password: string): Promise<{ ok: boolean; error?: string }> => {
     const trimmed = password.trim();
-    if (!trimmed) return { ok: false, error: '请输入同步密码' };
+    if (!trimmed) return { ok: false, error: translate('cloudSync.authRequired') };
 
     safeSetStorage(SYNC_PASSWORD_KEY, trimmed);
     lastSyncPasswordRef.current = trimmed;
@@ -258,9 +259,9 @@ export function useCloudSync({
 
     safeRemoveStorage(SYNC_PASSWORD_KEY);
     lastSyncPasswordRef.current = '';
-    if (status === 401) return { ok: false, error: '密码不正确，请重新输入' };
-    if (status === 0) return { ok: false, error: '无法连接到服务器，请检查网络后重试' };
-    return { ok: false, error: `解锁失败（HTTP ${status}），请稍后重试` };
+    if (status === 401) return { ok: false, error: translate('cloudSync.wrongPassword') };
+    if (status === 0) return { ok: false, error: translate('cloudSync.unreachable') };
+    return { ok: false, error: translate('cloudSync.unlockFailed', undefined, { status }) };
   }, [pullFromCloud, handleSyncComplete, getLastPullStatus, refreshRemoteAuth]);
 
   // Auto-sync on data change
@@ -306,9 +307,9 @@ export function useCloudSync({
       const { meta: _meta, ...payload } = overwritten;
       const backedUp = await createBackup(payload);
       if (backedUp) {
-        notify('已自动备份被覆盖的版本到云端备份', 'info');
+        notify(translate('cloudSync.autoBackupDone'), 'info');
       } else {
-        notify('自动备份未成功，仍会继续解决冲突；建议解决后手动创建一次备份', 'warning');
+        notify(translate('cloudSync.autoBackupFailed'), 'warning');
       }
     }
     if (choice === 'local' && currentConflict) {
@@ -326,12 +327,12 @@ export function useCloudSync({
   }, [buildCurrentSyncData, pushToCloud]);
 
   const handleCreateBackup = useCallback(async () => {
-    if (!ensureEditable('创建备份')) return false;
+    if (!ensureEditable(translate('cloudSync.actionCreateBackup'))) return false;
     const success = await createBackup(buildCurrentSyncData());
     if (success) {
-      notify('备份已创建', 'success');
+      notify(translate('cloudSync.backupCreated'), 'success');
     } else {
-      notify('备份失败，请稍后重试', 'error');
+      notify(translate('cloudSync.backupFailed'), 'error');
     }
     return success;
   }, [ensureEditable, buildCurrentSyncData, createBackup, notify]);
@@ -413,72 +414,72 @@ export function useCloudSync({
   }, [handleManualPull, refreshRemoteAuth]);
 
   const handleRestoreBackup = useCallback(async (backupKey: string) => {
-    if (!ensureEditable('恢复备份')) return false;
+    if (!ensureEditable(translate('cloudSync.actionRestoreBackup'))) return false;
     const confirmed = await confirm({
-      title: '恢复云端备份',
-      message: '此操作将用所选备份覆盖本地数据，并在云端创建一个回滚点。',
-      confirmText: '恢复',
-      cancelText: '取消',
+      title: translate('cloudSync.restoreConfirmTitle'),
+      message: translate('cloudSync.restoreConfirmMessage'),
+      confirmText: translate('settings.data.restore'),
+      cancelText: translate('common.cancel'),
       variant: 'danger'
     });
     if (!confirmed) return false;
 
     const restoredData = await restoreBackup(backupKey);
     if (!restoredData) {
-      notify('恢复失败，请稍后重试', 'error');
+      notify(translate('cloudSync.restoreFailed'), 'error');
       return false;
     }
 
     handleSyncComplete(restoredData);
-    notify('已恢复到所选备份，并创建回滚点', 'success');
+    notify(translate('cloudSync.restoreSuccess'), 'success');
     return true;
   }, [ensureEditable, confirm, restoreBackup, handleSyncComplete, notify]);
 
   const handleDeleteBackup = useCallback(async (backupKey: string) => {
-    if (!ensureEditable('删除备份')) return false;
+    if (!ensureEditable(translate('cloudSync.actionDeleteBackup'))) return false;
     const confirmed = await confirm({
-      title: '删除备份',
-      message: '确定要删除此备份吗?此操作无法撤销。',
-      confirmText: '删除',
-      cancelText: '取消',
+      title: translate('cloudSync.deleteBackupTitle'),
+      message: translate('cloudSync.deleteBackupMessage'),
+      confirmText: translate('common.delete'),
+      cancelText: translate('common.cancel'),
       variant: 'danger'
     });
     if (!confirmed) return false;
 
     const success = await deleteBackup(backupKey);
     if (!success) {
-      notify('删除失败，请稍后重试', 'error');
+      notify(translate('cloudSync.deleteFailed'), 'error');
       return false;
     }
 
-    notify('备份已删除', 'success');
+    notify(translate('cloudSync.backupDeleted'), 'success');
     return true;
   }, [ensureEditable, confirm, deleteBackup, notify]);
 
   const handleRetryOutbox = useCallback(async () => {
-    if (!ensureEditable('重试同步')) return false;
+    if (!ensureEditable(translate('cloudSync.actionRetry'))) return false;
     const success = await retryOutbox();
     if (success) {
-      notify('待同步数据已推送', 'success');
+      notify(translate('cloudSync.retrySuccess'), 'success');
     } else {
-      notify('重试失败，请检查网络或同步密码', 'error');
+      notify(translate('cloudSync.retryFailed'), 'error');
     }
     return success;
   }, [ensureEditable, retryOutbox, notify]);
 
   const handleDiscardOutbox = useCallback(async () => {
-    if (!ensureEditable('丢弃待同步数据')) return;
+    if (!ensureEditable(translate('cloudSync.actionDiscard'))) return;
     if (!outbox) return;
     const confirmed = await confirm({
-      title: '丢弃待同步数据',
-      message: '本地尚未成功推送到云端的最新改动将被放弃。确定继续吗？',
-      confirmText: '丢弃',
-      cancelText: '取消',
+      title: translate('cloudSync.discardTitle'),
+      message: translate('cloudSync.discardMessage'),
+      confirmText: translate('cloudSync.discardConfirm'),
+      cancelText: translate('common.cancel'),
       variant: 'danger'
     });
     if (!confirmed) return;
     discardOutbox();
-    notify('已丢弃待同步快照', 'info');
+    notify(translate('cloudSync.discardDone'), 'info');
   }, [ensureEditable, outbox, confirm, discardOutbox, notify]);
 
   return {

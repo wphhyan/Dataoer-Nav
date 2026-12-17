@@ -1,5 +1,6 @@
 import { SYNC_PASSWORD_KEY } from '../utils/constants';
 import { safeGetStorage } from '../utils/storage';
+import { translate } from '../i18n';
 
 export interface ShareRecord {
   id: string;
@@ -72,8 +73,8 @@ const parseResult = async (response: Response): Promise<any> => {
   }
   if (!response.ok || !payload?.success) {
     const message = response.status === 401
-      ? '需要同步密码或站长权限'
-      : (payload?.error || `请求失败 (${response.status})`);
+      ? translate('shareApi.authRequired')
+      : (payload?.error || translate('shareApi.requestFailed', undefined, { status: response.status }));
     throw new Error(message);
   }
   return payload;

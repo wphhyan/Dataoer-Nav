@@ -7,6 +7,7 @@ import {
   WEBMASTER_UNLOCKED_KEY
 } from '../utils/constants';
 import { safeGetSession, safeGetStorage, safeRemoveSession, safeSetSession } from '../utils/storage';
+import { translate } from '../i18n';
 
 export interface RemoteAuthState {
   passwordRequired: boolean;
@@ -83,9 +84,11 @@ export function useWebmasterAuth({ isLoaded, notify }: UseWebmasterAuthOptions) 
     ? !!(remoteAuth?.canView || remoteAuth?.canWrite || webmasterUnlocked)
     : hasRevealCredential;
 
-  const ensureEditable = useCallback((actionName: string = '此操作') => {
+  const ensureEditable = useCallback((actionName?: string) => {
     if (!isReadOnly) return true;
-    notify(`站长模式：访客只读，无法${actionName}`, 'warning');
+    notify(translate('webmaster.readOnlyAction', undefined, {
+      action: actionName || translate('webmaster.thisAction')
+    }), 'warning');
     return false;
   }, [isReadOnly, notify]);
 

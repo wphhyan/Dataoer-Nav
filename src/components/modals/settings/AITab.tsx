@@ -25,6 +25,7 @@ import {
     isAIConfigReady
 } from '../../../services/geminiService';
 import { useDialog } from '../../ui/DialogProvider';
+import { useI18n } from '../../../i18n';
 
 interface AITabProps {
     config: AIConfig;
@@ -35,6 +36,7 @@ interface AITabProps {
 }
 
 const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, onOpenBatchOrganize }) => {
+    const { t } = useI18n();
     const [testingConnection, setTestingConnection] = useState(false);
     const [connectionStatus, setConnectionStatus] = useState<'idle' | 'success' | 'error'>('idle');
     const [connectionMessage, setConnectionMessage] = useState<string>('');
@@ -134,7 +136,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
             }
         } catch {
             setConnectionStatus('error');
-            setConnectionMessage('连接测试失败，请检查配置或网络连接');
+            setConnectionMessage(t('settings.ai.connectionFailed'));
         } finally {
             setTestingConnection(false);
         }
@@ -152,12 +154,12 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                 setShowModelList(true);
             } else {
                 setAvailableModels([]);
-                const errorMsg = result.error || '未找到可用模型，请检查配置或手动输入';
+                const errorMsg = result.error || t('settings.ai.noModels');
                 setFetchError(errorMsg);
                 notify(errorMsg, 'warning');
             }
         } catch {
-            const fallback = '获取模型列表失败，请检查接口地址与网络';
+            const fallback = t('settings.ai.fetchModelsFailed');
             setFetchError(fallback);
             notify(fallback, 'error');
         } finally {
@@ -169,28 +171,28 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
         if (!isAIConfigReady(config)) {
             notify(
                 config.provider === 'gemini'
-                    ? '请先配置 API Key'
-                    : '请先填写 Base URL 和 API Key',
+                    ? t('settings.ai.needApiKey')
+                    : t('settings.ai.needBaseUrlAndKey'),
                 'warning'
             );
             return;
         }
         if (config.provider === 'openai' && !config.model.trim()) {
-            notify('请先获取并选择模型，或手动输入模型名称', 'warning');
+            notify(t('settings.ai.needModel'), 'warning');
             return;
         }
 
         const missingLinks = links.filter(l => !l.description);
         if (missingLinks.length === 0) {
-            notify("所有链接都已有描述！", 'info');
+            notify(t('settings.ai.allHaveDescriptions'), 'info');
             return;
         }
 
         const shouldGenerate = await confirm({
-            title: '批量生成描述',
-            message: `发现 ${missingLinks.length} 个链接缺少描述，确定要使用 AI 自动生成吗？这可能需要一些时间。`,
-            confirmText: '开始生成',
-            cancelText: '取消'
+            title: t('settings.ai.batchConfirmTitle'),
+            message: t('settings.ai.batchConfirmMessage', { count: missingLinks.length }),
+            confirmText: t('settings.ai.startGenerate'),
+            cancelText: t('common.cancel')
         });
 
         if (!shouldGenerate) return;
@@ -229,13 +231,13 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
         setIsProcessing(false);
 
         if (stoppedEarly) {
-            notify(`已停止生成：成功 ${successCount} 条，失败 ${failCount} 条`, 'info');
+            notify(t('settings.ai.stopped', { success: successCount, failed: failCount }), 'info');
         } else if (failCount === 0) {
-            notify(`已为 ${successCount} 个链接补全描述`, 'success');
+            notify(t('settings.ai.completed', { count: successCount }), 'success');
         } else if (successCount > 0) {
-            notify(`已生成 ${successCount} 条描述，${failCount} 条生成失败（已保留空描述）`, 'warning');
+            notify(t('settings.ai.partial', { success: successCount, failed: failCount }), 'warning');
         } else {
-            notify('批量生成失败，请检查 AI 配置或网络连接', 'error');
+            notify(t('settings.ai.batchFailed'), 'error');
         }
     };
 
@@ -247,7 +249,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                         <Sparkles size={18} />
                     </div>
                     <div className="text-sm text-blue-800 dark:text-blue-200 leading-relaxed">
-                        <p>配置 AI 助手后，可自动为链接生成描述、标签与分类建议。公网 HTTPS 接口会经由您自己的 Cloudflare Worker 同源转发；发送给 AI 服务的内容取决于当前配置的服务商，请勿向不可信服务发送敏感数据。本地 Ollama / LM Studio 预设会直接访问本机接口。</p>
+                        <p>{t('settings.ai.intro')}</p>
                     </div>
                 </div>
                 <div className="flex items-center justify-between gap-3 mt-1">
@@ -272,38 +274,38 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                             connectionStatus === 'error' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
                                 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700'
                             }`}
-                        title="测试连接"
+                        title={t('settings.ai.testConnection')}
                     >
                         {testingConnection ? <Loader2 size={12} className="animate-spin" /> :
                             connectionStatus === 'success' ? <CheckCircle size={12} /> :
                                 connectionStatus === 'error' ? <AlertCircle size={12} /> :
                                     <Zap size={12} />}
-                        {testingConnection ? '测试中...' :
-                            connectionStatus === 'success' ? '连接成功' :
-                                connectionStatus === 'error' ? '连接失败' :
-                                    '测试连接'}
+                        {testingConnection ? t('settings.ai.testing') :
+                            connectionStatus === 'success' ? t('settings.ai.connected') :
+                                connectionStatus === 'error' ? t('settings.ai.connectionFailedShort') :
+                                    t('settings.ai.testConnection')}
                     </button>
                 </div>
             </div>
 
             <div className="space-y-4">
                 <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">AI 接口类型</label>
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">{t('settings.ai.providerType')}</label>
                     <div className="relative">
                         <select
                             value={config.provider}
                             onChange={(e) => handleProviderChange(e.target.value as AIProvider)}
                             className="w-full appearance-none px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                         >
-                            <option value="openai">第三方 / OpenAI 兼容接口</option>
-                            <option value="gemini">Google Gemini 官方 / 反代</option>
+                            <option value="openai">{t('settings.ai.providerOpenAI')}</option>
+                            <option value="gemini">{t('settings.ai.providerGemini')}</option>
                         </select>
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
                             <Layers size={14} />
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500">本地模型预设：</span>
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">{t('settings.ai.localPresets')}</span>
                         <button
                             type="button"
                             onClick={() => {
@@ -312,7 +314,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                                 onChange('model', 'qwen2.5:7b');
                             }}
                             className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent hover:bg-accent/10 transition-colors"
-                            title="使用本机 Ollama（需允许浏览器访问 localhost）"
+                            title={t('settings.ai.ollamaTitle')}
                         >
                             Ollama
                         </button>
@@ -324,7 +326,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                                 onChange('model', 'local-model');
                             }}
                             className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent hover:bg-accent/10 transition-colors"
-                            title="使用本机 LM Studio（需允许浏览器访问 localhost）"
+                            title={t('settings.ai.lmStudioTitle')}
                         >
                             LM Studio
                         </button>
@@ -333,7 +335,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
 
                 <div className="animate-in fade-in slide-in-from-top-1 duration-200">
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                        {config.provider === 'openai' ? 'Base URL（接口地址）' : 'Base URL（可选，留空走官方地址）'}
+                        {config.provider === 'openai' ? t('settings.ai.baseUrlRequired') : t('settings.ai.baseUrlOptional')}
                     </label>
                     <input
                         type="text"
@@ -342,13 +344,13 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                         placeholder={
                             config.provider === 'gemini'
                                 ? 'https://generativelanguage.googleapis.com'
-                                : 'https://api.openai.com/v1（如 https://api.deepseek.com）'
+                                : t('settings.ai.baseUrlOpenAIHint')
                         }
                         className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                     />
                     {config.provider === 'openai' && modelsEndpointPreview && (
                         <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-mono truncate" title={modelsEndpointPreview}>
-                            模型列表请求地址：{modelsEndpointPreview}
+                            {t('settings.ai.modelsEndpoint', { endpoint: modelsEndpointPreview })}
                         </p>
                     )}
                 </div>
@@ -361,15 +363,15 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                             type={showApiKey ? 'text' : 'password'}
                             value={config.apiKey}
                             onChange={(e) => handleApiKeyChange(e.target.value)}
-                            placeholder={config.provider === 'openai' ? 'sk-...（本地免鉴权接口可留空）' : 'AIza...'}
+                            placeholder={config.provider === 'openai' ? t('settings.ai.apiKeyPlaceholderOpenAI') : 'AIza...'}
                             className="w-full pl-9 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                         />
                         <button
                             type="button"
                             onClick={() => setShowApiKey(prev => !prev)}
                             className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-md transition-colors"
-                            title={showApiKey ? '隐藏 API Key' : '显示 API Key'}
-                            aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                            title={showApiKey ? t('settings.ai.hideApiKey') : t('settings.ai.showApiKey')}
+                            aria-label={showApiKey ? t('settings.ai.hideApiKey') : t('settings.ai.showApiKey')}
                         >
                             {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
                         </button>
@@ -377,7 +379,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                 </div>
 
                 <div ref={modelSectionRef}>
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">模型名称</label>
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">{t('settings.ai.modelName')}</label>
                     <div className="flex gap-2">
                         <div className="relative flex-1 min-w-0">
                             <input
@@ -387,7 +389,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                                     onChange('model', e.target.value);
                                     setFetchError('');
                                 }}
-                                placeholder={config.provider === 'gemini' ? 'gemini-2.5-flash' : '如 deepseek-chat / gpt-4o-mini'}
+                                placeholder={config.provider === 'gemini' ? 'gemini-2.5-flash' : t('settings.ai.modelPlaceholder')}
                                 className={`w-full pl-4 ${availableModels.length > 0 ? 'pr-9' : 'pr-4'} py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none`}
                             />
                             {availableModels.length > 0 && (
@@ -395,8 +397,8 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                                     type="button"
                                     onClick={() => setShowModelList(prev => !prev)}
                                     className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md transition-colors"
-                                    title={showModelList ? '收起已获取模型列表' : '展开已获取模型列表'}
-                                    aria-label={showModelList ? '收起已获取模型列表' : '展开已获取模型列表'}
+                                    title={showModelList ? t('settings.ai.collapseModels') : t('settings.ai.expandModels')}
+                                    aria-label={showModelList ? t('settings.ai.collapseModels') : t('settings.ai.expandModels')}
                                 >
                                     <ChevronDown size={14} className={`transition-transform duration-150 ${showModelList ? 'rotate-180' : ''}`} />
                                 </button>
@@ -407,10 +409,10 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                             onClick={handleFetchModels}
                             disabled={fetchingModels}
                             className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:border-blue-700 dark:hover:text-blue-400 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60"
-                            title="从当前接口拉取支持模型列表"
+                            title={t('settings.ai.fetchModelsTitle')}
                         >
                             {fetchingModels ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                            <span>{fetchingModels ? '获取中...' : availableModels.length > 0 ? '刷新模型' : '获取模型'}</span>
+                            <span>{fetchingModels ? t('settings.ai.fetching') : availableModels.length > 0 ? t('settings.ai.refreshModels') : t('settings.ai.fetchModels')}</span>
                         </button>
                     </div>
 
@@ -425,14 +427,14 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                         <div className="mt-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden">
                             <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/80">
                                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                                    已获取 {availableModels.length} 个模型
+                                    {t('settings.ai.modelsFetched', { count: availableModels.length })}
                                 </span>
                                 <button
                                     type="button"
                                     onClick={() => setShowModelList(false)}
                                     className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded transition-colors"
-                                    title="关闭列表"
-                                    aria-label="关闭模型列表"
+                                    title={t('settings.ai.closeList')}
+                                    aria-label={t('settings.ai.closeModelList')}
                                 >
                                     <X size={13} />
                                 </button>
@@ -446,7 +448,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                                             type="text"
                                             value={modelFilter}
                                             onChange={(e) => setModelFilter(e.target.value)}
-                                            placeholder="输入关键词筛选模型..."
+                                            placeholder={t('settings.ai.filterPlaceholder')}
                                             className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                                         />
                                     </div>
@@ -479,7 +481,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                                     })
                                 ) : (
                                     <div className="px-3.5 py-4 text-center text-xs text-slate-400 dark:text-slate-500">
-                                        没有匹配「{modelFilter}」的模型
+                                        {t('settings.ai.noMatchingModels', { query: modelFilter })}
                                     </div>
                                 )}
                             </div>
@@ -489,7 +491,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
             </div>
 
             <div className="pt-6 border-t border-slate-100 dark:border-slate-700/50">
-                <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-3">批量操作</h4>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-white mb-3">{t('settings.ai.batchSection')}</h4>
                 {onOpenBatchOrganize && (
                     <button
                         type="button"
@@ -497,13 +499,13 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                         className="w-full mb-2 flex items-center justify-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 hover:border-accent/50 hover:text-accent transition-all text-slate-700 dark:text-slate-200"
                     >
                         <Sparkles size={16} />
-                        <span className="text-sm font-medium">AI 批量整理（描述 / 标签 / 分类，先预览再确认）</span>
+                        <span className="text-sm font-medium">{t('settings.ai.batchOrganize')}</span>
                     </button>
                 )}
                 {isProcessing ? (
                     <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
                         <div className="flex justify-between items-center mb-2">
-                            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">正在生成描述... {progress.current}/{progress.total}</span>
+                            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{t('settings.ai.generatingDescriptions', { current: progress.current, total: progress.total })}</span>
                             <button
                                 type="button"
                                 onClick={() => {
@@ -512,7 +514,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                                 }}
                                 className="text-red-500 hover:text-red-600 flex items-center gap-1 text-xs font-medium px-2 py-1 hover:bg-red-50 rounded transition-colors"
                             >
-                                <PauseCircle size={12} /> 停止
+                                <PauseCircle size={12} /> {t('common.stop')}
                             </button>
                         </div>
                         <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
@@ -529,7 +531,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                         className="w-full group flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 hover:border-purple-400 dark:hover:border-purple-500 hover:bg-purple-50 dark:hover:bg-purple-900/10 transition-all text-slate-600 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-400"
                     >
                         <Sparkles size={16} className="group-hover:scale-110 transition-transform" />
-                        <span className="text-sm font-medium">自动补全所有缺失的链接描述</span>
+                        <span className="text-sm font-medium">{t('settings.ai.autoFillDescriptions')}</span>
                     </button>
                 )}
             </div>

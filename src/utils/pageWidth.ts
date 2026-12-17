@@ -1,4 +1,5 @@
 import { CardStyle } from '../types';
+import { getLanguage, translate, type Language } from '../i18n';
 
 export const CONTENT_WIDTH_MIN = 960;
 export const CONTENT_WIDTH_MAX = 2400;
@@ -66,9 +67,19 @@ export function getContentMaxWidthCss(width?: number): string {
   return normalized === CONTENT_WIDTH_FULL ? 'none' : `${normalized}px`;
 }
 
-export function formatContentWidthLabel(width?: number): string {
+export function formatContentWidthLabel(width?: number, language: Language = getLanguage()): string {
   const normalized = normalizeContentMaxWidth(width);
-  return normalized === CONTENT_WIDTH_FULL ? '铺满 (100%)' : `${normalized}px`;
+  return normalized === CONTENT_WIDTH_FULL ? translate('settings.width.labelFull', language) : `${normalized}px`;
+}
+
+export function formatContentWidthPresetLabel(width: number, language: Language = getLanguage()): string {
+  return translate(`settings.width.preset.${normalizeContentMaxWidth(width)}`, language);
+}
+
+export function formatContentWidthPresetShortLabel(width: number, language: Language = getLanguage()): string {
+  return normalizeContentMaxWidth(width) === CONTENT_WIDTH_FULL
+    ? translate('settings.width.full', language)
+    : String(width);
 }
 
 export function applyContentMaxWidthCssVar(width?: number): void {

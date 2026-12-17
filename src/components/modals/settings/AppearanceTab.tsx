@@ -10,6 +10,8 @@ import {
     applyContentMaxWidthCssVar,
     contentWidthToSliderValue,
     estimateGridColumns,
+    formatContentWidthPresetLabel,
+    formatContentWidthPresetShortLabel,
     formatContentWidthLabel,
     getEffectiveRenderedWidth,
     measureAvailableContentWidth,
@@ -17,6 +19,7 @@ import {
     sliderValueToContentWidth
 } from '../../../utils/pageWidth';
 import { isSafeBookmarkIconUrl } from '../../../utils/urlSafety';
+import { useI18n } from '../../../i18n';
 
 interface AppearanceTabProps {
     settings: SiteSettings;
@@ -53,6 +56,7 @@ const hexToRgbString = (hex: string) => {
 };
 
 const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLivePeekChange }) => {
+    const { t, language } = useI18n();
     const isBackgroundEnabled = !!settings.backgroundImageEnabled;
     const isBackgroundMotionEnabled = !!settings.backgroundMotion;
     const accentHex = rgbStringToHex(settings.accentColor || DEFAULT_ACCENT_COLOR);
@@ -90,8 +94,8 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
         desc: string;
         icon: React.ComponentType<{ size?: number; className?: string }>;
     }> = [
-        { value: 'stream', title: '连贯瀑布流', desc: '默认：全部分类纵向平铺，左侧菜单滚动定位', icon: Layers },
-        { value: 'single', title: '单分类切换', desc: '经典：点击左侧分类仅展示当前分组', icon: FolderOpen }
+        { value: 'stream', title: t('settings.appearance.layoutStreamTitle'), desc: t('settings.appearance.layoutStreamDesc'), icon: Layers },
+        { value: 'single', title: t('settings.appearance.layoutSingleTitle'), desc: t('settings.appearance.layoutSingleDesc'), icon: FolderOpen }
     ];
 
     const cardViewOptions: Array<{
@@ -100,9 +104,9 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
         desc: string;
         icon: React.ComponentType<{ size?: number; className?: string }>;
     }> = [
-        { value: 'detailed', title: '详情大图标', desc: '默认：大图标+标题+简介', icon: LayoutGrid },
-        { value: 'simple', title: '简约条状', desc: '中图标单行横向排版', icon: List },
-        { value: 'compact', title: '小图标宫格', desc: '高密度小图标，随宽度自动多列', icon: Grid3X3 }
+        { value: 'detailed', title: t('settings.appearance.cardDetailedTitle'), desc: t('settings.appearance.cardDetailedDesc'), icon: LayoutGrid },
+        { value: 'simple', title: t('settings.appearance.cardSimpleTitle'), desc: t('settings.appearance.cardSimpleDesc'), icon: List },
+        { value: 'compact', title: t('settings.appearance.cardCompactTitle'), desc: t('settings.appearance.cardCompactDesc'), icon: Grid3X3 }
     ];
 
     const widgetToggles: Array<{
@@ -111,16 +115,16 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
         desc: string;
         checked: boolean;
     }> = [
-        { key: 'showGreeting', title: '首页问候语', desc: '置顶页顶部时段问候与站点欢迎语', checked: showGreeting },
-        { key: 'showClock', title: '时钟与日期', desc: '首页右上角实时数字时钟与星期', checked: showClock },
-        { key: 'showHitokoto', title: '底部一言', desc: '关闭后不再显示也不再请求外部一言接口', checked: showHitokoto }
+        { key: 'showGreeting', title: t('settings.appearance.widgetGreeting'), desc: t('settings.appearance.widgetGreetingDesc'), checked: showGreeting },
+        { key: 'showClock', title: t('settings.appearance.widgetClock'), desc: t('settings.appearance.widgetClockDesc'), checked: showClock },
+        { key: 'showHitokoto', title: t('settings.appearance.widgetHitokoto'), desc: t('settings.appearance.widgetHitokotoDesc'), checked: showHitokoto }
     ];
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
             {/* Navigation Layout Mode Option */}
             <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">主界面浏览模式 (Layout Mode)</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">{t('settings.appearance.layoutMode')}</label>
                 <div className="grid grid-cols-2 gap-3">
                     {layoutModeOptions.map((option) => {
                         const isActive = navigationLayout === option.value;
@@ -153,7 +157,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
 
             {/* Card View Style Option */}
             <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">卡片视图样式 (Card View)</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">{t('settings.appearance.cardView')}</label>
                 <div className="grid grid-cols-3 gap-3">
                     {cardViewOptions.map((option) => {
                         const isActive = settings.cardStyle === option.value;
@@ -187,10 +191,10 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
             {/* Page Width Live Tuning */}
             <div>
                 <div className="flex items-center justify-between gap-2 mb-3">
-                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200">主页面宽度 (Page Width)</label>
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-200">{t('settings.width.label')}</label>
                     <div className="flex items-center gap-2">
                         <span className="px-2 py-0.5 rounded-md bg-accent/10 text-accent font-mono text-xs font-semibold">
-                            {formatContentWidthLabel(contentMaxWidth)}
+                            {formatContentWidthLabel(contentMaxWidth, language)}
                         </span>
                         {onLivePeekChange && (
                             <button
@@ -198,10 +202,10 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                 onPointerDown={() => onLivePeekChange(true)}
                                 onTouchStart={() => onLivePeekChange(true)}
                                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 transition-colors"
-                                title="按住临时淡化弹窗查看后面页面排版"
+                                title={t('settings.width.peekTitle')}
                             >
                                 <Eye size={12} />
-                                <span>按住看页面</span>
+                                <span>{t('settings.width.peek')}</span>
                             </button>
                         )}
                         {contentMaxWidth !== CONTENT_WIDTH_DEFAULT && (
@@ -214,7 +218,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                 className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-accent transition-colors"
                             >
                                 <RotateCcw size={12} />
-                                <span>恢复默认</span>
+                                <span>{t('common.resetDefault')}</span>
                             </button>
                         )}
                     </div>
@@ -224,12 +228,12 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                         {estimatedCols !== null && availableWidth !== null ? (
                             contentMaxWidth !== 0 && contentMaxWidth > availableWidth
-                                ? `已达当前屏宽 ${availableWidth}px · 每行约 ${estimatedCols} 列（收起侧栏可更宽）`
-                                : `拖动滑块可实时透视页面：当前每行约 ${estimatedCols} 列（可用宽 ${availableWidth}px）`
+                                ? t('settings.width.capped', { available: availableWidth, cols: estimatedCols })
+                                : t('settings.width.live', { cols: estimatedCols, available: availableWidth })
                         ) : estimatedCols !== null ? (
-                            `拖动滑块可实时透视页面：当前每行约 ${estimatedCols} 列`
+                            t('settings.width.liveNoWidth', { cols: estimatedCols })
                         ) : (
-                            '卡片列数将随页面宽度实时自适应'
+                            t('settings.width.auto')
                         )}
                     </div>
 
@@ -248,12 +252,12 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                 onChange('contentMaxWidth', next);
                             }}
                             className="w-full accent-accent cursor-pointer"
-                            aria-label="主页面宽度"
+                            aria-label={t('settings.width.ariaSlider')}
                         />
                         <div className="flex justify-between text-[11px] text-slate-400 dark:text-slate-500 mt-1">
                             <span>960px</span>
                             <span>1600px</span>
-                            <span>铺满</span>
+                            <span>{t('settings.width.full')}</span>
                         </div>
                     </div>
 
@@ -274,7 +278,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                             : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent'
                                     }`}
                                 >
-                                    {preset.label} · {preset.shortLabel}
+                                    {formatContentWidthPresetLabel(preset.value, language)} · {formatContentWidthPresetShortLabel(preset.value, language)}
                                 </button>
                             );
                         })}
@@ -286,7 +290,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
 
             {/* Homepage Widgets Toggle */}
             <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">首页组件显示</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">{t('settings.appearance.homeWidgets')}</label>
                 <div className="space-y-2.5">
                     {widgetToggles.map((item) => (
                         <div
@@ -320,7 +324,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
             <div className="h-px bg-slate-100 dark:bg-slate-800" />
             {/* Theme Color */}
             <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">主题色调 (Theme Color)</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">{t('settings.appearance.themeColor')}</label>
                 <div className="grid grid-cols-6 gap-3">
                     {[
                         { name: 'Indigo', value: '99 102 241', class: 'bg-indigo-500' },
@@ -356,10 +360,10 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             }
                         }}
                         className="h-9 w-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 cursor-pointer"
-                        title="自定义颜色"
-                        aria-label="自定义颜色"
+                        title={t('settings.appearance.customColor')}
+                        aria-label={t('settings.appearance.customColor')}
                     />
-                    <span className="text-xs text-slate-500 dark:text-slate-400">自定义颜色</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{t('settings.appearance.customColor')}</span>
                 </div>
             </div>
 
@@ -367,7 +371,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
 
             {/* Background Tone */}
             <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">背景风格 (Background)</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">{t('settings.appearance.backgroundStyle')}</label>
                 <div className="grid grid-cols-3 gap-3">
                     <button
                         onClick={() => onChange('grayScale', 'zinc')}
@@ -376,8 +380,8 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
                     >
                         <div className="w-full h-12 rounded-lg bg-zinc-500 mb-2 shadow-sm"></div>
-                        <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300">高级灰 (Zinc)</div>
-                        <div className="text-[10px] text-zinc-500 dark:text-zinc-500 mt-0.5">纯净无色偏</div>
+                        <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300">{t('settings.appearance.bgZinc')}</div>
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-500 mt-0.5">{t('settings.appearance.bgZincDesc')}</div>
                     </button>
 
                     <button
@@ -387,8 +391,8 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
                     >
                         <div className="w-full h-12 rounded-lg bg-slate-500 mb-2 shadow-sm"></div>
-                        <div className="text-xs font-bold text-slate-700 dark:text-slate-300">青灰 (Slate)</div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-500 mt-0.5">经典冷色调</div>
+                        <div className="text-xs font-bold text-slate-700 dark:text-slate-300">{t('settings.appearance.bgSlate')}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-500 mt-0.5">{t('settings.appearance.bgSlateDesc')}</div>
                     </button>
 
                     <button
@@ -398,8 +402,8 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             : 'bg-neutral-50 dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800'}`}
                     >
                         <div className="w-full h-12 rounded-lg bg-neutral-500 mb-2 shadow-sm"></div>
-                        <div className="text-xs font-bold text-neutral-700 dark:text-neutral-300">暖灰 (Neutral)</div>
-                        <div className="text-[10px] text-neutral-500 dark:text-neutral-500 mt-0.5">柔和舒适</div>
+                        <div className="text-xs font-bold text-neutral-700 dark:text-neutral-300">{t('settings.appearance.bgNeutral')}</div>
+                        <div className="text-[10px] text-neutral-500 dark:text-neutral-500 mt-0.5">{t('settings.appearance.bgNeutralDesc')}</div>
                     </button>
                 </div>
             </div>
@@ -408,11 +412,11 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
 
             {/* Custom Background */}
             <div className="space-y-3">
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200">自定义背景</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-200">{t('settings.appearance.customBackground')}</label>
                 <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
                     <div>
-                        <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">启用背景图</div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">支持 URL 或 data URL</div>
+                        <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t('settings.appearance.enableBackground')}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.appearance.enableBackgroundHint')}</div>
                     </div>
                     <button
                         type="button"
@@ -422,7 +426,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             : 'bg-slate-300 dark:bg-slate-600'
                             }`}
                         aria-pressed={isBackgroundEnabled}
-                        aria-label="启用背景图"
+                        aria-label={t('settings.appearance.enableBackground')}
                     >
                         <span
                             className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${isBackgroundEnabled
@@ -454,7 +458,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                             }`}
                     >
-                        清空
+                        {t('common.clear')}
                     </button>
                 </div>
 
@@ -464,7 +468,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                     : 'bg-slate-50/50 dark:bg-slate-800/20 border-slate-200/60 dark:border-slate-800 opacity-60'
                     }`}>
                     <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">壁纸模糊与明暗遮罩</span>
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t('settings.appearance.wallpaperTuning')}</span>
                         <button
                             type="button"
                             onClick={handleResetBackgroundTuning}
@@ -472,13 +476,13 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-accent disabled:cursor-not-allowed transition-colors"
                         >
                             <RotateCcw size={11} />
-                            恢复默认
+                            {t('common.resetDefault')}
                         </button>
                     </div>
 
                     <div className="space-y-2.5">
                         <div className="flex items-center gap-3">
-                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">模糊度</span>
+                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">{t('settings.appearance.blur')}</span>
                             <input
                                 type="range"
                                 min={0}
@@ -488,13 +492,13 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                 disabled={!isBackgroundEnabled}
                                 onChange={(e) => onChange('backgroundBlur', Number(e.target.value))}
                                 className="flex-1 accent-accent cursor-pointer disabled:cursor-not-allowed"
-                                aria-label="壁纸模糊度"
+                                aria-label={t('settings.appearance.blurAria')}
                             />
                             <span className="w-11 text-right font-mono text-xs text-slate-600 dark:text-slate-300">{backgroundBlur}px</span>
                         </div>
 
                         <div className="flex items-center gap-3">
-                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">浅色遮罩</span>
+                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">{t('settings.appearance.maskLight')}</span>
                             <input
                                 type="range"
                                 min={0}
@@ -504,13 +508,13 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                 disabled={!isBackgroundEnabled}
                                 onChange={(e) => onChange('backgroundMaskLight', Number(e.target.value))}
                                 className="flex-1 accent-accent cursor-pointer disabled:cursor-not-allowed"
-                                aria-label="浅色模式遮罩浓度"
+                                aria-label={t('settings.appearance.maskLightAria')}
                             />
                             <span className="w-11 text-right font-mono text-xs text-slate-600 dark:text-slate-300">{backgroundMaskLight}%</span>
                         </div>
 
                         <div className="flex items-center gap-3">
-                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">深色遮罩</span>
+                            <span className="w-24 shrink-0 text-xs text-slate-600 dark:text-slate-300">{t('settings.appearance.maskDark')}</span>
                             <input
                                 type="range"
                                 min={0}
@@ -520,7 +524,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                 disabled={!isBackgroundEnabled}
                                 onChange={(e) => onChange('backgroundMaskDark', Number(e.target.value))}
                                 className="flex-1 accent-accent cursor-pointer disabled:cursor-not-allowed"
-                                aria-label="深色模式遮罩浓度"
+                                aria-label={t('settings.appearance.maskDarkAria')}
                             />
                             <span className="w-11 text-right font-mono text-xs text-slate-600 dark:text-slate-300">{backgroundMaskDark}%</span>
                         </div>
@@ -540,7 +544,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                     className="absolute inset-0 flex items-center justify-center"
                                     style={{ backgroundColor: `rgba(248, 250, 252, ${backgroundMaskLight / 100})` }}
                                 >
-                                    <span className="text-[11px] font-semibold text-slate-800 px-2 py-0.5 rounded bg-white/70">浅色预览</span>
+                                    <span className="text-[11px] font-semibold text-slate-800 px-2 py-0.5 rounded bg-white/70">{t('settings.appearance.lightPreview')}</span>
                                 </div>
                             </div>
                             <div className="relative h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
@@ -555,7 +559,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                     className="absolute inset-0 flex items-center justify-center"
                                     style={{ backgroundColor: `rgba(5, 7, 15, ${backgroundMaskDark / 100})` }}
                                 >
-                                    <span className="text-[11px] font-semibold text-slate-100 px-2 py-0.5 rounded bg-slate-900/70">深色预览</span>
+                                    <span className="text-[11px] font-semibold text-slate-100 px-2 py-0.5 rounded bg-slate-900/70">{t('settings.appearance.darkPreview')}</span>
                                 </div>
                             </div>
                         </div>
@@ -568,8 +572,8 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
             {/* Background Motion */}
             <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
                 <div>
-                    <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">高光动态</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">关闭时保持纯净底色与最高滚动流畅度；开启后显示柔和流动背景光晕</div>
+                    <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t('settings.appearance.ambientMotion')}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.appearance.ambientMotionDesc')}</div>
                 </div>
                 <button
                     type="button"
@@ -579,7 +583,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                         : 'bg-slate-300 dark:bg-slate-600'
                         }`}
                     aria-pressed={isBackgroundMotionEnabled}
-                    aria-label="高光动态"
+                    aria-label={t('settings.appearance.ambientMotion')}
                 >
                     <span
                         className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${isBackgroundMotionEnabled

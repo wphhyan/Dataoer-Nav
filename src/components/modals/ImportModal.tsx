@@ -8,6 +8,7 @@ import { planCategoryImport } from '../../utils/exportData';
 import { sanitizeLinkRoutes } from '../../utils/linkRoutes';
 import { normalizeUrlForCompare } from '../../utils/linkHelpers';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 
 interface ImportModalProps {
     isOpen: boolean;
@@ -35,8 +36,8 @@ interface FolderOption {
 }
 
 const getFolderKey = (path?: string[]) => JSON.stringify(path || []);
-const getFolderLabel = (path?: string[]) => {
-    if (!path || path.length === 0) return '根目录';
+const getFolderLabel = (path: string[] | undefined, rootLabel: string) => {
+    if (!path || path.length === 0) return rootLabel;
     return path.join(' / ');
 };
 
@@ -53,6 +54,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
     onFileConsumed
 }) => {
     const { notify } = useDialog();
+    const { t } = useI18n();
     const [step, setStep] = useState<'upload' | 'preview'>('upload');
     const [file, setFile] = useState<File | null>(null);
     const [analyzing, setAnalyzing] = useState(false);
@@ -94,12 +96,12 @@ const ImportModal: React.FC<ImportModalProps> = ({
         return Array.from(folderMap.entries())
             .map(([key, value]) => ({
                 key,
-                label: getFolderLabel(value.path),
+                label: getFolderLabel(value.path, t('importModal.rootFolder')),
                 path: value.path,
                 count: value.count
             }))
             .sort((a, b) => a.label.localeCompare(b.label));
-    }, [importType, parsedLinks]);
+    }, [importType, parsedLinks, t]);
 
     useEffect(() => {
         if (importType !== 'html' || step !== 'preview') return;
@@ -256,8 +258,8 @@ const ImportModal: React.FC<ImportModalProps> = ({
             setStep('preview');
         } catch (error) {
             const errorMessage = type === 'html'
-                ? "解析文件失败，请确保是标准的 Chrome HTML 书签文件。"
-                : "解析文件失败，请确保是有效的 Dataoer Nav / Y-Nav 备份文件。";
+                ? t('importModal.parseHtmlFailed')
+                : t('importModal.parseJsonFailed');
             notify(errorMessage, 'error');
             console.error(error);
         } finally {
@@ -283,7 +285,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
         if (!droppedFile) return;
         const type = resolveDroppedType(droppedFile);
         if (!type) {
-            notify('仅支持拖入 HTML 书签文件或 JSON 备份文件', 'warning');
+            notify(t('importModal.unsupportedDropped'), 'warning');
             return;
         }
         void processFile(droppedFile, type);
@@ -294,12 +296,12 @@ const ImportModal: React.FC<ImportModalProps> = ({
         if (lastProcessedFileRef.current === initialFile) return;
         const type = resolveDroppedType(initialFile);
         if (!type) {
-            notify('仅支持导入 HTML 书签文件或 JSON 备份文件', 'warning');
+            notify(t('importModal.unsupportedImport'), 'warning');
         } else {
             void processFile(initialFile, type);
         }
         onFileConsumed?.();
-    }, [isOpen, initialFile]);
+    }, [isOpen, initialFile, t]);
 
     if (!isOpen) return null;
 
@@ -347,7 +349,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
-                aria-label="导入书签"
+                aria-label={t('importModal.dialogLabel')}
                 tabIndex={-1}
                 className={`relative bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border transition-colors outline-none ${
                     isDragActive ? 'border-accent ring-2 ring-accent/30' : 'border-slate-200 dark:border-slate-700'
@@ -371,16 +373,16 @@ const ImportModal: React.FC<ImportModalProps> = ({
                 {isDragActive && (
                     <div className="absolute inset-0 z-20 bg-white/85 dark:bg-slate-800/85 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-accent pointer-events-none">
                         <Upload size={28} />
-                        <span className="text-sm font-semibold">松开鼠标导入书签 / JSON 文件</span>
+                        <span className="text-sm font-semibold">{t('importModal.dropOverlay')}</span>
                     </div>
                 )}
 
                 {/* Header */}
                 <div className="flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                     <h3 className="text-lg font-semibold dark:text-white flex items-center gap-2">
-                        <Upload size={20} className="text-accent" /> 导入书签
+                        <Upload size={20} className="text-accent" /> {t('importModal.title')}
                     </h3>
-                    <button onClick={handleClose} aria-label="关闭导入对话框" className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors">
+                    <button onClick={handleClose} aria-label={t('importModal.close')} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors">
                         <X className="w-5 h-5 dark:text-slate-400" />
                     </button>
                 </div>
@@ -404,7 +406,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                 {analyzing && importType === 'html' ? (
                                     <div className="flex flex-col items-center">
                                         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-accent mb-2"></div>
-                                        <span className="text-slate-500">正在分析书签文件...</span>
+                                        <span className="text-slate-500">{t('importModal.analyzingBookmarks')}</span>
                                     </div>
                                 ) : (
                                     <>
@@ -412,8 +414,8 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                             <FileText size={32} />
                                         </div>
                                         <div className="text-center">
-                                            <p className="text-sm font-medium dark:text-white">点击选择 HTML 文件</p>
-                                            <p className="text-xs text-slate-500 mt-1">支持 Chrome, Edge, Firefox 导出的书签，也可直接拖入文件</p>
+                                            <p className="text-sm font-medium dark:text-white">{t('importModal.chooseHtml')}</p>
+                                            <p className="text-xs text-slate-500 mt-1">{t('importModal.chooseHtmlHint')}</p>
                                         </div>
                                     </>
                                 )}
@@ -433,7 +435,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                 {analyzing && importType === 'json' ? (
                                     <div className="flex flex-col items-center">
                                         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-green-500 mb-2"></div>
-                                        <span className="text-slate-500">正在分析备份文件...</span>
+                                        <span className="text-slate-500">{t('importModal.analyzingBackup')}</span>
                                     </div>
                                 ) : (
                                     <>
@@ -441,8 +443,8 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                             <Database size={32} />
                                         </div>
                                         <div className="text-center">
-                                            <p className="text-sm font-medium dark:text-white">导入 JSON 备份文件</p>
-                                            <p className="text-xs text-slate-500 mt-1">支持 Dataoer Nav / Y-Nav 标准备份格式，便于数据迁移</p>
+                                            <p className="text-sm font-medium dark:text-white">{t('importModal.chooseJson')}</p>
+                                            <p className="text-xs text-slate-500 mt-1">{t('importModal.chooseJsonHint')}</p>
                                         </div>
                                     </>
                                 )}
@@ -456,15 +458,15 @@ const ImportModal: React.FC<ImportModalProps> = ({
                             <div className="grid grid-cols-3 gap-2">
                                 <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg text-center border border-green-100 dark:border-green-900/30">
                                     <div className="text-xl font-bold text-green-600 dark:text-green-400">{newLinksCount}</div>
-                                    <div className="text-xs text-green-700 dark:text-green-500">新增链接</div>
+                                    <div className="text-xs text-green-700 dark:text-green-500">{t('importModal.statNewLinks')}</div>
                                 </div>
                                 <div className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg text-center border border-slate-200 dark:border-slate-600">
                                     <div className="text-xl font-bold text-slate-600 dark:text-slate-400">{duplicateCount}</div>
-                                    <div className="text-xs text-slate-500">重复跳过</div>
+                                    <div className="text-xs text-slate-500">{t('importModal.statDuplicates')}</div>
                                 </div>
                                 <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-center border border-purple-100 dark:border-purple-900/30">
                                     <div className="text-xl font-bold text-purple-600 dark:text-purple-400">{importMode === 'original' ? newCategoriesCount : 0}</div>
-                                    <div className="text-xs text-purple-700 dark:text-purple-500">新增分类</div>
+                                    <div className="text-xs text-purple-700 dark:text-purple-500">{t('importModal.statNewCategories')}</div>
                                 </div>
                             </div>
 
@@ -473,31 +475,31 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                     <AlertCircle size={16} />
                                     <span>
                                         {isFolderSelectionEmpty
-                                            ? '未选择任何文件夹。'
+                                            ? t('importModal.noFolderSelected')
                                             : (selectedLinks.length === 0
-                                                ? '未发现可导入的链接。'
-                                                : '未发现新链接，所有链接已存在。')}
+                                                ? t('importModal.noImportableLinks')
+                                                : t('importModal.allLinksExist'))}
                                     </span>
                                 </div>
                             )}
 
                             {newLinksCount === 0 && duplicateCount > 0 && (
                                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                                    提示：删除分类不会删除书签，书签会被移动到其他分类；可在“全部/常用推荐”中检查并批量删除后再导入。
+                                    {t('importModal.duplicateHint')}
                                 </div>
                             )}
 
                             {newLinksCount > 0 && (
                                 <div className="space-y-3">
-                                    <label className="text-sm font-medium dark:text-slate-300">导入方式</label>
+                                    <label className="text-sm font-medium dark:text-slate-300">{t('importModal.importMode')}</label>
 
                                     <label className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${importMode === 'original' ? 'border-accent bg-accent/10 dark:bg-accent/20' : 'border-slate-200 dark:border-slate-700'}`}>
                                         <input type="radio" name="mode" className="mt-1" checked={importMode === 'original'} onChange={() => setImportMode('original')} />
                                         <div>
                                             <div className="flex items-center gap-2 font-medium text-sm dark:text-white">
-                                                <ListTree size={16} /> 保持原目录结构
+                                                <ListTree size={16} /> {t('importModal.modeOriginal')}
                                             </div>
-                                            <p className="text-xs text-slate-500 mt-1">如果分类不存在，将自动创建。</p>
+                                            <p className="text-xs text-slate-500 mt-1">{t('importModal.modeOriginalHint')}</p>
                                         </div>
                                     </label>
 
@@ -505,7 +507,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                         <input type="radio" name="mode" className="mt-1" checked={importMode === 'merge'} onChange={() => setImportMode('merge')} />
                                         <div className="w-full">
                                             <div className="flex items-center gap-2 font-medium text-sm dark:text-white">
-                                                <FolderInput size={16} /> 全部导入到指定目录
+                                                <FolderInput size={16} /> {t('importModal.modeMerge')}
                                             </div>
                                             <div className="mt-2">
                                                 <select
@@ -528,13 +530,13 @@ const ImportModal: React.FC<ImportModalProps> = ({
                             {importType === 'html' && folderOptions.length > 0 && (
                                 <div className="space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <label className="text-sm font-medium dark:text-slate-300">选择导入文件夹</label>
+                                        <label className="text-sm font-medium dark:text-slate-300">{t('importModal.selectFolders')}</label>
                                         <button
                                             type="button"
                                             onClick={toggleAllFolders}
                                             className="text-xs text-slate-500 hover:text-accent transition-colors"
                                         >
-                                            {allFoldersSelected ? '取消全选' : '全选'}
+                                            {allFoldersSelected ? t('importModal.deselectAll') : t('importModal.selectAll')}
                                         </button>
                                     </div>
                                     <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-700/50">
@@ -558,7 +560,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                     </div>
                                     {selectedFolderKeys.size === 0 && (
                                         <div className="text-xs text-amber-600 dark:text-amber-400">
-                                            请至少选择一个文件夹
+                                            {t('importModal.chooseAtLeastOneFolder')}
                                         </div>
                                     )}
                                 </div>
@@ -570,16 +572,16 @@ const ImportModal: React.FC<ImportModalProps> = ({
                 {/* Footer */}
                 <div className="p-4 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-3 bg-slate-50 dark:bg-slate-800/50">
                     {step === 'upload' ? (
-                        <button onClick={handleClose} className="px-4 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">取消</button>
+                        <button onClick={handleClose} className="px-4 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">{t('common.cancel')}</button>
                     ) : (
                         <>
-                            <button onClick={resetState} className="px-4 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">重新选择</button>
+                            <button onClick={resetState} className="px-4 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">{t('importModal.reselect')}</button>
                             <button
                                 onClick={executeImport}
                                 disabled={newLinksCount === 0}
                                 className="px-4 py-2 text-sm bg-slate-900 dark:bg-accent text-white hover:bg-slate-800 dark:hover:bg-accent/90 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors flex items-center gap-2 font-medium"
                             >
-                                <Check size={16} /> 确认导入 ({newLinksCount})
+                                <Check size={16} /> {t('importModal.confirmImport', { count: newLinksCount })}
                             </button>
                         </>
                     )}

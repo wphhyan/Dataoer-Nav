@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { RefreshCw, Clock, Cpu, CloudUpload, CloudDownload, Trash2 } from 'lucide-react';
 import { BackupItem, formatBackupTime, formatDeviceLabel } from './types';
+import { useI18n } from '../../../../i18n';
 
 interface BackupListCardProps {
     backups: BackupItem[];
@@ -25,6 +26,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
     onDeleteBackup,
     onRefreshBackups
 }) => {
+    const { t, language } = useI18n();
     const [isCreatingBackup, setIsCreatingBackup] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
     const [restoringKey, setRestoringKey] = useState<string | null>(null);
@@ -36,14 +38,14 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
         try {
             const success = await onCreateBackup();
             if (!success) {
-                setCreateError('备份失败，请稍后重试');
+                setCreateError(t('settings.data.createBackupFailed'));
                 return;
             }
             await onRefreshBackups();
         } finally {
             setIsCreatingBackup(false);
         }
-    }, [onRefreshBackups, onCreateBackup]);
+    }, [onRefreshBackups, onCreateBackup, t]);
 
     const handleRestoreBackup = useCallback(async (backupKey: string) => {
         setRestoringKey(backupKey);
@@ -72,7 +74,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
     return (
         <div className="mb-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/40">
             <div className="flex items-center justify-between mb-3">
-                <div className="text-sm font-bold text-slate-700 dark:text-slate-200">云端备份列表</div>
+                <div className="text-sm font-bold text-slate-700 dark:text-slate-200">{t('settings.data.backupsTitle')}</div>
                 <div className="flex items-center gap-3">
                     <button
                         type="button"
@@ -81,7 +83,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                         className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-200 disabled:opacity-60"
                     >
                         <CloudUpload size={12} className={isCreatingBackup ? 'animate-spin' : ''} />
-                        创建备份
+                        {t('settings.data.createBackup')}
                     </button>
                     <button
                         type="button"
@@ -90,14 +92,14 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                         className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white disabled:opacity-60"
                     >
                         <RefreshCw size={12} className={isLoadingBackups ? 'animate-spin' : ''} />
-                        刷新
+                        {t('common.refresh')}
                     </button>
                 </div>
             </div>
 
             {!canWrite && (
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                    未验证写权限，无法查看/管理云端备份。
+                    {t('settings.data.noWritePermission')}
                 </div>
             )}
 
@@ -106,7 +108,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
             )}
 
             {isLoadingBackups && (
-                <div className="text-xs text-slate-500 dark:text-slate-400">加载中...</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{t('common.loading')}</div>
             )}
 
             {!isLoadingBackups && backupError && (
@@ -114,13 +116,13 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
             )}
 
             {!isLoadingBackups && !backupError && backups.length === 0 && (
-                <div className="text-xs text-slate-500 dark:text-slate-400">暂无备份</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{t('settings.data.noBackups')}</div>
             )}
 
             {!isLoadingBackups && !backupError && backups.length > 0 && (
                 <div className="space-y-2">
                     {backups.map((backup) => {
-                        const deviceLabel = formatDeviceLabel(backup.deviceId, backup.browser, backup.os);
+                        const deviceLabel = formatDeviceLabel(backup.deviceId, backup.browser, backup.os, language);
                         const showDeviceId = backup.deviceId && !backup.browser && !backup.os && deviceLabel !== backup.deviceId;
                         return (
                             <div
@@ -130,7 +132,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
                                         <Clock size={12} />
-                                        <span>{formatBackupTime(backup)}</span>
+                                        <span>{formatBackupTime(backup, language)}</span>
                                         {typeof backup.version === 'number' && (
                                             <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/60 text-[10px] text-slate-600 dark:text-slate-300">
                                                 rev {backup.version}
@@ -150,7 +152,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                                             className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 disabled:opacity-60"
                                         >
                                             <CloudDownload size={12} className={restoringKey === backup.key ? 'animate-spin' : ''} />
-                                            恢复
+                                            {t('settings.data.restore')}
                                         </button>
                                         <button
                                             type="button"
@@ -159,7 +161,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                                             className="flex items-center gap-1.5 text-xs text-red-700 dark:text-red-300 hover:text-red-900 dark:hover:text-red-200 disabled:opacity-60"
                                         >
                                             <Trash2 size={12} className={deletingKey === backup.key ? 'animate-spin' : ''} />
-                                            删除
+                                            {t('common.delete')}
                                         </button>
                                     </div>
                                 </div>

@@ -10,6 +10,7 @@ import PrivacyGroupCard from './data/PrivacyGroupCard';
 import BackupListCard from './data/BackupListCard';
 import RecycleBinCard from './data/RecycleBinCard';
 import { RecycleBinEntry } from '../../../utils/recycleBin';
+import { useI18n } from '../../../i18n';
 
 interface DataTabProps {
     onOpenImport: () => void;
@@ -80,6 +81,7 @@ const DataTab: React.FC<DataTabProps> = ({
     webmasterUnlocked = false,
     onWebmasterUnlockedChange
 }) => {
+    const { t } = useI18n();
     const [password, setPassword] = useState(() => safeGetStorage(SYNC_PASSWORD_KEY) || '');
     const [viewPassword, setViewPassword] = useState(() => safeGetStorage(VIEW_PASSWORD_KEY) || '');
     const [backups, setBackups] = useState<BackupItem[]>([]);
@@ -129,7 +131,7 @@ const DataTab: React.FC<DataTabProps> = ({
             const result = await response.json();
             if (!result.success) {
                 setRemoteInfo(null);
-                setRemoteError(result.error || '获取云端状态失败');
+                setRemoteError(result.error || t('settings.data.remoteStatusFailed'));
                 return;
             }
             const data = result.data || null;
@@ -140,11 +142,11 @@ const DataTab: React.FC<DataTabProps> = ({
             });
         } catch (error: any) {
             setRemoteInfo(null);
-            setRemoteError(error.message || '网络错误');
+            setRemoteError(error.message || t('settings.data.networkError'));
         } finally {
             setIsLoadingRemote(false);
         }
-    }, [getAuthHeaders]);
+    }, [getAuthHeaders, t]);
 
     const fetchAuthInfo = useCallback(async (): Promise<RemoteAuthInfo | null> => {
         const seq = ++authCheckSeqRef.current;
@@ -156,7 +158,7 @@ const DataTab: React.FC<DataTabProps> = ({
             if (seq !== authCheckSeqRef.current) return null;
             if (!result.success) {
                 setAuthInfo(null);
-                setAuthError(result.error || '鉴权检查失败');
+                setAuthError(result.error || t('settings.data.authCheckFailed'));
                 return null;
             }
             const next = {
@@ -170,14 +172,14 @@ const DataTab: React.FC<DataTabProps> = ({
         } catch (error: any) {
             if (seq !== authCheckSeqRef.current) return null;
             setAuthInfo(null);
-            setAuthError(error.message || '网络错误');
+            setAuthError(error.message || t('settings.data.networkError'));
             return null;
         } finally {
             if (seq === authCheckSeqRef.current) {
                 setIsCheckingAuth(false);
             }
         }
-    }, [getAuthHeaders]);
+    }, [getAuthHeaders, t]);
 
     const fetchBackups = useCallback(async () => {
         setIsLoadingBackups(true);
@@ -188,17 +190,17 @@ const DataTab: React.FC<DataTabProps> = ({
             });
             const result = await response.json();
             if (!result.success) {
-                setBackupError(result.error || '获取备份列表失败');
+                setBackupError(result.error || t('settings.data.backupListFailed'));
                 setBackups([]);
                 return;
             }
             setBackups(Array.isArray(result.backups) ? result.backups : []);
         } catch (error: any) {
-            setBackupError(error.message || '网络错误');
+            setBackupError(error.message || t('settings.data.networkError'));
         } finally {
             setIsLoadingBackups(false);
         }
-    }, [getAuthHeaders]);
+    }, [getAuthHeaders, t]);
 
     const isSyncPasswordReady = password.trim().length > 0;
     const isWebmaster = siteSettings?.siteMode === 'webmaster';
@@ -238,7 +240,7 @@ const DataTab: React.FC<DataTabProps> = ({
             <div>
                 <h4 className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-4 flex items-center gap-2">
                     <Database size={16} className="text-slate-500" />
-                    数据管理 (Data Management)
+                    {t('settings.data.title')}
                 </h4>
 
                 <SyncCredentialsCard
@@ -315,15 +317,15 @@ const DataTab: React.FC<DataTabProps> = ({
                             onClose();
                         }}
                         disabled={!isAdmin}
-                        title={!isAdmin ? '需验证站长密码后才可导入' : undefined}
+                        title={!isAdmin ? t('settings.data.importLocked') : undefined}
                         className="flex flex-col items-center justify-center gap-3 p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 hover:border-accent hover:bg-accent/5 dark:hover:bg-accent/10 transition-all group disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                         <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 group-hover:text-accent group-hover:bg-white dark:group-hover:bg-slate-700 transition-colors shadow-sm">
                             <Upload size={24} />
                         </div>
                         <div className="text-center">
-                            <div className="font-bold text-slate-700 dark:text-slate-200 group-hover:text-accent">导入数据</div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">支持 Chrome HTML 书签或 JSON 导入</div>
+                            <div className="font-bold text-slate-700 dark:text-slate-200 group-hover:text-accent">{t('settings.data.importTitle')}</div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.data.importHint')}</div>
                         </div>
                     </button>
 
@@ -339,8 +341,8 @@ const DataTab: React.FC<DataTabProps> = ({
                             <Download size={24} />
                         </div>
                         <div className="text-center">
-                            <div className="font-bold text-slate-700 dark:text-slate-200 group-hover:text-accent">按分类导出</div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">勾选指定分类导出 JSON 分享给他人</div>
+                            <div className="font-bold text-slate-700 dark:text-slate-200 group-hover:text-accent">{t('settings.data.exportTitle')}</div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.data.exportHint')}</div>
                         </div>
                     </button>
                 </div>

@@ -72,6 +72,7 @@ import { ensurePinyinLoaded, searchLinks } from './utils/search';
 import { extractUrlsFromText } from './utils/batchUrls';
 import { isProblemHealthState } from './utils/healthCheck';
 import { LinkOrganizeSuggestion, applyOrganizeSuggestions } from './utils/aiOrganize';
+import { translate } from './i18n';
 
 const NOOP = () => {};
 
@@ -427,22 +428,22 @@ function App() {
 
   // === Guarded Mutations ===
   const updateDataForMutations = useCallback((nextLinks: LinkItem[], nextCategories: Category[]) => {
-    if (!ensureEditable('修改数据')) return;
+    if (!ensureEditable(translate('actions.modifyData'))) return;
     updateData(nextLinks, nextCategories);
   }, [ensureEditable, updateData]);
 
   const reorderLinksGuarded = useCallback((activeId: string, overId: string, targetCategory: string) => {
-    if (!ensureEditable('排序')) return;
+    if (!ensureEditable(translate('actions.sort'))) return;
     reorderLinks(activeId, overId, targetCategory);
   }, [ensureEditable, reorderLinks]);
 
   const reorderPinnedLinksGuarded = useCallback((activeId: string, overId: string) => {
-    if (!ensureEditable('排序')) return;
+    if (!ensureEditable(translate('actions.sort'))) return;
     reorderPinnedLinks(activeId, overId);
   }, [ensureEditable, reorderPinnedLinks]);
 
   const handleTrashLinks = useCallback((ids: string[]) => {
-    if (!ensureEditable('删除')) return [];
+    if (!ensureEditable(translate('actions.delete'))) return [];
     const entries = trashLinks(ids);
     if (entries.length === 0) return entries;
     const entryIds = entries.map(entry => entry.id);
@@ -456,7 +457,7 @@ function App() {
   }, [ensureEditable, trashLinks, notify, restoreRecycleEntries]);
 
   const handleRunHealthForLinks = useCallback(async (targetLinks: LinkItem[]) => {
-    if (!ensureEditable('检查链接可用性')) return;
+    if (!ensureEditable(translate('actions.checkLinks'))) return;
     const checkedCount = await runHealthCheck(targetLinks);
     if (checkedCount > 0) {
       notify(`已完成 ${checkedCount} 条链接巡检`, 'success');
@@ -542,7 +543,7 @@ function App() {
     categories,
     updateData: updateDataForMutations,
     onEditLink: (link) => {
-      if (!ensureEditable('编辑')) return;
+      if (!ensureEditable(translate('actions.edit'))) return;
       openEditLinkModal(link);
     },
     onDeleteLink: (link) => {
@@ -745,20 +746,20 @@ function App() {
 
   // === Link & Category Handlers ===
   const handleImportConfirm = (newLinks: LinkItem[], newCategories: Category[]) => {
-    if (!ensureEditable('导入')) return;
+    if (!ensureEditable(translate('actions.import'))) return;
     importData(newLinks, newCategories);
     setIsImportModalOpen(false);
-    notify(`成功导入 ${newLinks.length} 个新书签!`, 'success');
+    notify(translate('importModal.importSuccess', undefined, { count: newLinks.length }), 'success');
   };
 
   const handleAddLink = (data: Omit<LinkItem, 'id' | 'createdAt'>) => {
-    if (!ensureEditable('添加')) return;
+    if (!ensureEditable(translate('actions.add'))) return;
     addLink(data);
     setPrefillLink(undefined);
   };
 
   const handleAddLinks = (items: Array<Omit<LinkItem, 'id' | 'createdAt'>>) => {
-    if (!ensureEditable('添加')) return;
+    if (!ensureEditable(translate('actions.add'))) return;
     const count = addLinks(items);
     if (count > 0) {
       notify(`已添加 ${count} 个链接`, 'success');
@@ -767,14 +768,14 @@ function App() {
   };
 
   const handleEditLink = (data: Omit<LinkItem, 'id' | 'createdAt'>) => {
-    if (!ensureEditable('编辑')) return;
+    if (!ensureEditable(translate('actions.edit'))) return;
     if (!editingLink) return;
     updateLink({ ...data, id: editingLink.id });
     setEditingLink(undefined);
   };
 
   const handleDeleteLink = async (id: string) => {
-    if (!ensureEditable('删除')) return;
+    if (!ensureEditable(translate('actions.delete'))) return;
     const shouldDelete = await confirm({
       title: '删除链接',
       message: '确定删除此链接吗？',
@@ -789,7 +790,7 @@ function App() {
   };
 
   const handleAddLinkRequest = useCallback(() => {
-    if (!ensureEditable('添加')) return;
+    if (!ensureEditable(translate('actions.add'))) return;
     if (isPrivateView) {
       openPrivateAddModal();
       return;
@@ -798,7 +799,7 @@ function App() {
   }, [ensureEditable, isPrivateView, openPrivateAddModal, openAddLinkModal]);
 
   const handleAddLinkInCategory = useCallback((categoryId: string) => {
-    if (!ensureEditable('添加')) return;
+    if (!ensureEditable(translate('actions.add'))) return;
     openAddLinkModal(categoryId);
   }, [ensureEditable, openAddLinkModal]);
 
@@ -862,16 +863,16 @@ function App() {
   const handleOpenHelp = useCallback(() => setHelpOpen(true), []);
 
   const handleOpenAIBatch = useCallback(() => {
-    if (!ensureEditable('AI 批量整理')) return;
+    if (!ensureEditable(translate('actions.aiBatch'))) return;
     setIsSettingsModalOpen(false);
     setAiBatchOpen(true);
   }, [ensureEditable, setIsSettingsModalOpen]);
 
   const handleApplyOrganize = useCallback((accepted: Record<string, LinkOrganizeSuggestion>) => {
-    if (!ensureEditable('AI 批量整理')) return;
+    if (!ensureEditable(translate('actions.aiBatch'))) return;
     const nextLinks = applyOrganizeSuggestions(links, accepted);
     updateDataForMutations(nextLinks, categories);
-    notify(`已应用 ${Object.keys(accepted).length} 条 AI 建议`, 'success');
+    notify(translate('aiBatch.applied', undefined, { count: Object.keys(accepted).length }), 'success');
   }, [ensureEditable, links, categories, updateDataForMutations, notify]);
 
   const handleWelcomeFinish = useCallback((action: 'add' | 'import' | null) => {
@@ -881,7 +882,7 @@ function App() {
     if (action === 'add') {
       handleAddLinkRequest();
     } else if (action === 'import') {
-      if (!ensureEditable('导入')) return;
+      if (!ensureEditable(translate('actions.import'))) return;
       setIsImportModalOpen(true);
     }
   }, [handleAddLinkRequest, ensureEditable, setIsImportModalOpen]);
@@ -902,7 +903,7 @@ function App() {
   });
 
   const handleOpenCategoryManager = useCallback(() => {
-    if (!ensureEditable('管理分类')) return;
+    if (!ensureEditable(translate('actions.manageCategories'))) return;
     setIsCatManagerOpen(true);
   }, [ensureEditable, setIsCatManagerOpen]);
 
@@ -915,24 +916,24 @@ function App() {
   }, [setIsSearchConfigModalOpen]);
 
   const handleStartPinnedSorting = useCallback(() => {
-    if (!ensureEditable('排序')) return;
+    if (!ensureEditable(translate('actions.sort'))) return;
     startPinnedSorting();
   }, [ensureEditable, startPinnedSorting]);
 
   const handleStartSelectedCategorySorting = useCallback(() => {
     if (!isPrivateView) {
-      if (!ensureEditable('排序')) return;
+      if (!ensureEditable(translate('actions.sort'))) return;
       startSorting(selectedCategory);
     }
   }, [isPrivateView, ensureEditable, startSorting, selectedCategory]);
 
   const handleStartStreamCategorySorting = useCallback((categoryId: string) => {
-    if (!ensureEditable('排序')) return;
+    if (!ensureEditable(translate('actions.sort'))) return;
     startSorting(categoryId);
   }, [ensureEditable, startSorting]);
 
   const handleLinkEdit = useCallback((link: LinkItem) => {
-    if (!ensureEditable('编辑')) return;
+    if (!ensureEditable(translate('actions.edit'))) return;
     if (isPrivateView) {
       openPrivateEditModal(link);
       return;
@@ -1053,7 +1054,7 @@ function App() {
         keywords: '导入 书签 html json',
         icon: Upload,
         run: () => {
-          if (!ensureEditable('导入')) return;
+          if (!ensureEditable(translate('actions.import'))) return;
           setIsImportModalOpen(true);
         }
       });
@@ -1201,27 +1202,27 @@ function App() {
   ]);
 
   const handleUpdateCategories = (newCats: Category[]) => {
-    if (!ensureEditable('修改分类')) return;
+    if (!ensureEditable(translate('actions.updateCategories'))) return;
     updateData(links, newCats);
   };
 
   const handleDeleteCategory = (catId: string) => {
-    if (!ensureEditable('删除分类')) return;
+    if (!ensureEditable(translate('actions.deleteCategories'))) return;
     deleteCategoryStore(catId);
   };
 
   const handleDeleteCategories = (catIds: string[]) => {
-    if (!ensureEditable('删除分类')) return;
+    if (!ensureEditable(translate('actions.deleteCategories'))) return;
     deleteCategoriesStore(catIds);
   };
 
   const handleUpdateCustomIcons = useCallback((nextIcons: CustomIconItem[]) => {
-    if (!ensureEditable('编辑自定义图标')) return;
+    if (!ensureEditable(translate('actions.editCustomIcons'))) return;
     updateSiteSettings({ customIcons: nextIcons });
   }, [ensureEditable, updateSiteSettings]);
 
   const handleUpdateCustomIconLibraries = useCallback((nextLibraries: CustomIconLibrarySource[]) => {
-    if (!ensureEditable('管理图标库')) return;
+    if (!ensureEditable(translate('actions.manageIconLibraries'))) return;
     updateSiteSettings({ customIconLibraries: nextLibraries });
   }, [ensureEditable, updateSiteSettings]);
 
@@ -1234,7 +1235,7 @@ function App() {
     if (directAddUrl || shareText) {
       const addTitle = urlParams.get('add_title') || urlParams.get('share_title') || '';
       window.history.replaceState({}, '', window.location.pathname);
-      if (!ensureEditable('添加')) {
+      if (!ensureEditable(translate('actions.add'))) {
         return;
       }
       const safeAddUrl = normalizeSafeHttpUrl(sharedUrl);
@@ -1327,7 +1328,7 @@ function App() {
         notify('仅支持拖入浏览器书签 HTML 或 JSON 备份文件', 'warning');
         return;
       }
-      if (!ensureEditable('导入')) return;
+      if (!ensureEditable(translate('actions.import'))) return;
       setPendingImportFile(droppedFile);
       setIsImportModalOpen(true);
     };
@@ -1462,7 +1463,7 @@ function App() {
             config={aiConfig}
             siteSettings={siteSettings}
             onSave={(nextConfig, nextSiteSettings) => {
-              if (!ensureEditable('保存设置')) return;
+              if (!ensureEditable(translate('actions.saveSettings'))) return;
               saveAIConfig(nextConfig, nextSiteSettings);
               setPreviewSiteSettings(null);
             }}
@@ -1472,7 +1473,7 @@ function App() {
             onOpenAIBatchOrganize={handleOpenAIBatch}
             onUpdateLinks={(newLinks) => updateDataForMutations(newLinks, categories)}
             onOpenImport={() => {
-              if (!ensureEditable('导入')) return;
+              if (!ensureEditable(translate('actions.import'))) return;
               setIsImportModalOpen(true);
             }}
             onOpenExport={() => setIsExportModalOpen(true)}
@@ -1554,7 +1555,7 @@ function App() {
           errorMessage={syncError}
           lastSyncTime={lastSyncTime}
           onManualSync={isReadOnly ? undefined : () => {
-            if (!ensureEditable('同步')) return;
+            if (!ensureEditable(translate('actions.sync'))) return;
             handleManualSync();
           }}
           onManualPull={handleManualPull}
