@@ -15,7 +15,7 @@
     "test": "node --test tests/*.test.mjs",
     "check": "npm run typecheck && npm test && npm run build",
     "deploy:workers": "npm run check && wrangler deploy",
-    "kv:create": "wrangler kv:namespace create YNAV_WORKER_KV",
+    "kv:create": "wrangler kv namespace create YNAV_WORKER_KV",
     "dev:workers": "npm run build && wrangler dev"
   },
   "dependencies": {
@@ -36,6 +36,6 @@
     "tailwindcss": "^4.1.18",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",
-    "wrangler": "^3.99.0"
+    "wrangler": "^4.175.0"
   }
 }

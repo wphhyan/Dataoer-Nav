@@ -24,7 +24,7 @@ not_found_handling = "none"
 binding = "ASSETS"
 
 # KV 命名空间绑定（保持绑定名 YNAV_WORKER_KV 与线上兼容）
-# 若需创建新的 KV: wrangler kv:namespace create YNAV_WORKER_KV
+# 若需创建新的 KV: wrangler kv namespace create YNAV_WORKER_KV
 [[kv_namespaces]]
 binding = "YNAV_WORKER_KV"
 id = "8e40f1431c2b4f26858e31d8705f3c88"
@@ -42,7 +42,7 @@ id = "8e40f1431c2b4f26858e31d8705f3c88"
 # ============================================
 # 部署步骤:
 # 1. npm run build
-# 2. wrangler kv:namespace create YNAV_WORKER_KV
+# 2. wrangler kv namespace create YNAV_WORKER_KV
 # 3. 将返回的 id 填入上方 kv_namespaces.id
 # 4. wrangler deploy
 # ============================================
