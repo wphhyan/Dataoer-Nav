@@ -2,6 +2,13 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.4.2] - 2026-12-17
+
+### 文档与截图
+- 新增 `docs/screenshots/` 英文设置页截图，覆盖网站、AI 助手、外观（浅色/深色）、图标库、数据管理（浅色/深色）与扩展标签页，以及 AI 批量整理弹窗。
+
+完整提交记录：[v0.4.1...v0.4.2 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.4.1...v0.4.2)
+
 ## [v0.4.1] - 2026-12-17
 
 ### 国际化
