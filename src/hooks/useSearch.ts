@@ -87,12 +87,14 @@ export function useSearch() {
     }, [externalSearchSources, searchMode, searchQuery, saveSearchConfig]);
 
     // Handle external search
-    const handleExternalSearch = useCallback(() => {
-        if (searchQuery.trim() && searchMode === 'external') {
+    const handleExternalSearch = useCallback((queryOverride?: string) => {
+        const query = (queryOverride ?? searchQuery).trim();
+        const isExplicitSearch = queryOverride !== undefined;
+        if (query && (isExplicitSearch || searchMode === 'external')) {
             if (externalSearchSources.length === 0) {
                 const defaultSources = buildDefaultSearchSources();
                 saveSearchConfig(defaultSources, 'external', defaultSources[0]);
-                const searchUrl = defaultSources[0].url.replace('{query}', encodeURIComponent(searchQuery));
+                const searchUrl = defaultSources[0].url.replace('{query}', encodeURIComponent(query));
                 if (isSafeHttpUrl(searchUrl)) {
                     window.open(searchUrl, '_blank', 'noopener,noreferrer');
                 }
@@ -108,7 +110,7 @@ export function useSearch() {
             }
 
             if (source) {
-                const searchUrl = source.url.replace('{query}', encodeURIComponent(searchQuery));
+                const searchUrl = source.url.replace('{query}', encodeURIComponent(query));
                 if (isSafeHttpUrl(searchUrl)) {
                     window.open(searchUrl, '_blank', 'noopener,noreferrer');
                 }

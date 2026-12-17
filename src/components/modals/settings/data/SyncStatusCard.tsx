@@ -28,6 +28,13 @@ interface SyncStatusCardProps {
     syncStatus: SyncStatus;
     syncError?: string | null;
     lastSyncTime: number | null;
+    outboxPendingCount?: number;
+    outboxSavedAt?: number | null;
+    outboxAttempts?: number;
+    isOnline?: boolean;
+    readOnly?: boolean;
+    onRetryOutbox?: () => void | Promise<unknown>;
+    onDiscardOutbox?: () => void;
     onRefreshRemote: () => void;
     onRefreshAuth: () => Promise<RemoteAuthInfo | null>;
     onWebmasterUnlockedChange?: (unlocked: boolean) => void;
@@ -51,12 +58,21 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
     syncStatus,
     syncError = null,
     lastSyncTime,
+    outboxPendingCount,
+    outboxSavedAt,
+    outboxAttempts,
+    isOnline,
+    readOnly = false,
+    onRetryOutbox,
+    onDiscardOutbox,
     onRefreshRemote,
     onRefreshAuth,
     onWebmasterUnlockedChange,
     onSiteModeChange
 }) => {
     const statusBadge = getStatusLabel(syncStatus);
+    const pendingCount = outboxPendingCount ?? 0;
+    const retryAttempts = outboxAttempts ?? 0;
 
     return (
         <div className="mb-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/40">
@@ -98,6 +114,41 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                     最近同步错误：{syncError}
                 </div>
             )}
+
+            <div className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 px-3 py-2.5 text-xs text-slate-600 dark:text-slate-300">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className={isOnline === false ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600 dark:text-emerald-400 font-semibold'}>
+                        网络：{isOnline === false ? '离线' : '在线'}
+                    </span>
+                    <span>
+                        待推送：{pendingCount > 0 ? `${pendingCount} 份快照` : '无'}
+                    </span>
+                    {pendingCount > 0 && retryAttempts > 0 && (
+                        <span>已尝试 {retryAttempts} 次</span>
+                    )}
+                    {pendingCount > 0 && outboxSavedAt ? (
+                        <span>保存于 {formatSyncTime(outboxSavedAt)}</span>
+                    ) : null}
+                </div>
+                {pendingCount > 0 && canWrite && !readOnly && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => { void onRetryOutbox?.(); }}
+                            className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-accent text-white hover:bg-accent/90 transition-colors"
+                        >
+                            立即重试
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => onDiscardOutbox?.()}
+                            className="px-2.5 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:text-red-500 hover:border-red-300 transition-colors"
+                        >
+                            丢弃待同步快照
+                        </button>
+                    </div>
+                )}
+            </div>
 
             {isWebmaster && !isAdmin && (
                 <div className="mt-3 text-xs text-amber-700 dark:text-amber-300">

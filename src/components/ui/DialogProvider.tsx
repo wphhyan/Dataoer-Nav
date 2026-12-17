@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { generateId } from '../../utils/id';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 export type ConfirmVariant = 'default' | 'danger';
@@ -9,6 +10,13 @@ export interface ToastItem {
   id: string;
   message: string;
   variant: ToastVariant;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+export interface NotifyOptions {
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export interface ConfirmOptions {
@@ -25,7 +33,7 @@ interface ConfirmState {
 }
 
 export interface DialogContextValue {
-  notify: (message: string, variant?: ToastVariant) => void;
+  notify: (message: string, variant?: ToastVariant, options?: NotifyOptions) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
 }
 
@@ -48,15 +56,23 @@ const toastToneClass = (variant: ToastVariant) => {
 export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const handleResolveRef = React.useRef<(value: boolean) => void>(() => {});
+  const confirmDialogRef = useFocusTrap<HTMLDivElement>(Boolean(confirmState), () => handleResolveRef.current(false));
 
   const removeToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(item => item.id !== id));
   }, []);
 
-  const notify = useCallback((message: string, variant: ToastVariant = 'info') => {
+  const notify = useCallback((message: string, variant: ToastVariant = 'info', options?: NotifyOptions) => {
     const id = generateId();
-    setToasts(prev => [...prev, { id, message, variant }]);
-    setTimeout(() => removeToast(id), 2600);
+    setToasts(prev => [...prev, {
+      id,
+      message,
+      variant,
+      actionLabel: options?.actionLabel,
+      onAction: options?.onAction
+    }]);
+    setTimeout(() => removeToast(id), options?.onAction ? 6500 : 2600);
   }, [removeToast]);
 
   const confirm = useCallback((options: ConfirmOptions) => {
@@ -70,6 +86,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     confirmState.resolve(value);
     setConfirmState(null);
   }, [confirmState]);
+  handleResolveRef.current = handleResolve;
 
   const contextValue = useMemo(() => ({ notify, confirm }), [notify, confirm]);
 
@@ -78,7 +95,12 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       {children}
 
       {/* Toasts */}
-      <div className="fixed top-5 right-5 z-[120] space-y-2">
+      <div
+        className="fixed top-5 right-5 z-[120] space-y-2"
+        role="region"
+        aria-label="通知"
+        aria-live="polite"
+      >
         {toasts.map(toast => {
           const Icon = getToastIcon(toast.variant);
           return (
@@ -92,6 +114,19 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               <div className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line">
                 {toast.message}
               </div>
+              {toast.actionLabel && toast.onAction && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const action = toast.onAction;
+                    removeToast(toast.id);
+                    action?.();
+                  }}
+                  className="ml-1 shrink-0 px-2 py-0.5 rounded-md text-xs font-semibold text-accent hover:bg-accent/10 transition-colors"
+                >
+                  {toast.actionLabel}
+                </button>
+              )}
               <button
                 onClick={() => removeToast(toast.id)}
                 className="ml-2 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -107,7 +142,14 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       {/* Confirm Dialog */}
       {confirmState && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+          <div
+            ref={confirmDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ynav-confirm-title"
+            tabIndex={-1}
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden outline-none"
+          >
             <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800/50">
               <div className="flex items-center gap-3">
                 <div className={`w-9 h-9 rounded-full flex items-center justify-center ${confirmState.options.variant === 'danger'
@@ -118,7 +160,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                   {confirmState.options.variant === 'danger' ? <AlertTriangle size={18} /> : <Info size={18} />}
                 </div>
                 <div className="flex-1">
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  <h3 id="ynav-confirm-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     {confirmState.options.title || '请确认操作'}
                   </h3>
                 </div>
@@ -132,6 +174,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             <div className="px-6 pb-6 flex items-center justify-end gap-2">
               <button
                 onClick={() => handleResolve(false)}
+                data-autofocus
                 className="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 {confirmState.options.cancelText || '取消'}

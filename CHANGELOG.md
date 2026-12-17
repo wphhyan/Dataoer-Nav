@@ -2,6 +2,19 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.3.0] - 2026-12-17
+
+### 第二批能力
+- 链接标签（多选 AND/OR 筛选）与站内搜索相关度排序、全拼/首字母匹配、按需加载拼音数据。
+- 命令面板与全局快捷键（`⌘/Ctrl+K`、`/`、`N`、`1–9`、`?`、`Esc`），并为主要弹窗补齐焦点陷阱与 ARIA 标注。
+- 批量粘贴 URL、页面拖拽导入书签 HTML / JSON、PWA Web Share Target，以及 `extension/` 下的 MV3 快速保存扩展。
+- PWA manifest 与 service worker 应用壳/静态资源离线缓存；同步 outbox 持久化与联网自动退避重试，数据页新增同步诊断和重试/丢弃入口。
+- Worker 新增站长鉴权的手动链接健康巡检端点；卡片展示异常徽标，支持当前视图/全部巡检与忽略名单。
+- 同步冲突差异摘要、本地/云端对比、合并与自动备份；回收站（30 天）与删除撤销；浏览器书签 HTML 导出。
+- 测试增至 68 项，并完成本地 Worker、无头浏览器交互冒烟与部署 dry-run 验证。
+
+完整提交记录：[v0.2.6...v0.3.0 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.2.6...v0.3.0)
+
 ## [v0.2.6] - 2026-12-17
 
 ### 安全与同步可靠性

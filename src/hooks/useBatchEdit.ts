@@ -11,6 +11,7 @@ interface UseBatchEditProps {
     selectedCategory?: string;
     searchQuery?: string;
     updateData: (links: LinkItem[], categories: Category[]) => void;
+    onTrashLinks?: (ids: string[]) => void;
 }
 
 export function useBatchEdit({
@@ -20,7 +21,8 @@ export function useBatchEdit({
     orderedIds,
     selectedCategory,
     searchQuery,
-    updateData
+    updateData,
+    onTrashLinks
 }: UseBatchEditProps) {
     const [isBatchEditMode, setIsBatchEditMode] = useState(false);
     const [selectedLinks, setSelectedLinks] = useState<Set<string>>(new Set());
@@ -89,12 +91,16 @@ export function useBatchEdit({
 
         if (!shouldDelete) return;
 
-        const newLinks = links.filter(link => !selectedLinks.has(link.id));
-        updateData(newLinks, categories);
+        if (onTrashLinks) {
+            onTrashLinks(Array.from(selectedLinks));
+        } else {
+            const newLinks = links.filter(link => !selectedLinks.has(link.id));
+            updateData(newLinks, categories);
+        }
         setSelectedLinks(new Set());
         lastAnchorIdRef.current = null;
         setIsBatchEditMode(false);
-    }, [selectedLinks, links, categories, updateData, notify, confirm]);
+    }, [selectedLinks, links, categories, updateData, onTrashLinks, notify, confirm]);
 
     const handleBatchMove = useCallback((targetCategoryId: string) => {
         if (selectedLinks.size === 0) {

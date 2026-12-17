@@ -7,6 +7,8 @@ import AITab from './settings/AITab';
 import AppearanceTab from './settings/AppearanceTab';
 import IconLibraryTab from './settings/IconLibraryTab';
 import DataTab from './settings/DataTab';
+import { RecycleBinEntry } from '../../utils/recycleBin';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 const VISUAL_PREVIEW_KEYS = new Set<keyof SiteSettings>([
   'cardStyle',
@@ -48,6 +50,16 @@ interface SettingsModalProps {
   syncStatus?: SyncStatus;
   syncError?: string | null;
   lastSyncTime?: number | null;
+  outboxPendingCount?: number;
+  outboxSavedAt?: number | null;
+  outboxAttempts?: number;
+  isOnline?: boolean;
+  onRetryOutbox?: () => void | Promise<unknown>;
+  onDiscardOutbox?: () => void;
+  recycleBin?: RecycleBinEntry[];
+  onRestoreRecycleEntry?: (entryId: string) => void;
+  onDeleteRecycleEntry?: (entryId: string) => void;
+  onEmptyRecycleBin?: () => void;
   webmasterUnlocked?: boolean;
   onWebmasterUnlockedChange?: (unlocked: boolean) => void;
   readOnly?: boolean;
@@ -79,6 +91,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   syncStatus,
   syncError,
   lastSyncTime,
+  outboxPendingCount,
+  outboxSavedAt,
+  outboxAttempts,
+  isOnline,
+  onRetryOutbox,
+  onDiscardOutbox,
+  recycleBin,
+  onRestoreRecycleEntry,
+  onDeleteRecycleEntry,
+  onEmptyRecycleBin,
   webmasterUnlocked,
   onWebmasterUnlockedChange,
   readOnly = false,
@@ -90,6 +112,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const localSiteSettingsRef = useRef<SiteSettings>(localSiteSettings);
   localSiteSettingsRef.current = localSiteSettings;
   const [isPeekingPreview, setIsPeekingPreview] = useState(false);
+  const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
   useEffect(() => {
     if (isOpen) {
@@ -159,6 +182,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ynav-settings-title"
+        tabIndex={-1}
         className={`bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-100 dark:border-slate-800 transition-opacity duration-200 flex flex-col max-h-[90vh] ${
           isPeekingPreview ? 'opacity-20' : 'opacity-100'
         }`}
@@ -166,11 +194,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       >
         {/* Header */}
         <div className="flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0">
-          <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+          <h3 id="ynav-settings-title" className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
             设置
           </h3>
           <button
             onClick={onClose}
+            aria-label="关闭设置"
             className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
           >
             <X size={20} strokeWidth={2} />
@@ -283,6 +312,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               syncStatus={syncStatus}
               syncError={syncError}
               lastSyncTime={lastSyncTime}
+              outboxPendingCount={outboxPendingCount}
+              outboxSavedAt={outboxSavedAt}
+              outboxAttempts={outboxAttempts}
+              isOnline={isOnline}
+              onRetryOutbox={onRetryOutbox}
+              onDiscardOutbox={onDiscardOutbox}
+              recycleBin={recycleBin}
+              onRestoreRecycleEntry={onRestoreRecycleEntry}
+              onDeleteRecycleEntry={onDeleteRecycleEntry}
+              onEmptyRecycleBin={onEmptyRecycleBin}
+              readOnly={readOnly}
               siteSettings={localSiteSettings}
               onSiteSettingChange={handleSiteChange}
               webmasterUnlocked={webmasterUnlocked}

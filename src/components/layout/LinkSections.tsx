@@ -14,7 +14,8 @@ import {
   ArrowUpDown,
   ArrowUp,
   CheckCircle,
-  ArrowLeft
+  ArrowLeft,
+  Activity
 } from 'lucide-react';
 import { CardStyle, Category, LinkItem, NavigationLayout } from '../../types';
 import { PRIVATE_CATEGORY_ID, SUBCATEGORY_COLLAPSED_GROUPS_KEY } from '../../utils/constants';
@@ -47,6 +48,7 @@ import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
 import { useDialog } from '../ui/DialogProvider';
+import { HealthResult } from '../../utils/healthCheck';
 
 const SortableLinkGrid = React.lazy(() => import('../ui/SortableLinkGrid'));
 
@@ -114,6 +116,22 @@ interface LinkSectionsProps {
   onPrivateUnlock: (password?: string) => Promise<boolean>;
   privateUnlockHint: string;
   privateUnlockSubHint?: string;
+  availableTags?: Array<{ tag: string; count: number }>;
+  selectedTags?: string[];
+  tagFilterMode?: 'and' | 'or';
+  healthMap?: Record<string, HealthResult>;
+  healthTotalCount?: number;
+  healthCheckedCount?: number;
+  healthProblemCount?: number;
+  isHealthChecking?: boolean;
+  healthProgress?: { done: number; total: number } | null;
+  healthError?: string | null;
+  onRunHealthCheckCurrent?: () => void;
+  onRunHealthCheckAll?: () => void;
+  onClearHealthResults?: () => void;
+  onToggleTag?: (tag: string) => void;
+  onClearTags?: () => void;
+  onTagFilterModeChange?: (mode: 'and' | 'or') => void;
 }
 
 const ClockWidget: React.FC = React.memo(() => {
@@ -233,8 +251,31 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   isPrivateUnlocked,
   onPrivateUnlock,
   privateUnlockHint,
-  privateUnlockSubHint
+  privateUnlockSubHint,
+  availableTags,
+  selectedTags,
+  tagFilterMode,
+  healthMap,
+  healthTotalCount,
+  healthCheckedCount,
+  healthProblemCount,
+  isHealthChecking = false,
+  healthProgress,
+  healthError,
+  onRunHealthCheckCurrent,
+  onRunHealthCheckAll,
+  onClearHealthResults,
+  onToggleTag,
+  onClearTags,
+  onTagFilterModeChange
 }) => {
+  const tagCounts: Array<{ tag: string; count: number }> = availableTags ?? [];
+  const selectedTagList: string[] = selectedTags ?? [];
+  const tagMode: 'and' | 'or' = tagFilterMode ?? 'and';
+  const healthResults: Record<string, HealthResult> = healthMap ?? {};
+  const totalHealthLinks = healthTotalCount ?? 0;
+  const checkedHealthLinks = healthCheckedCount ?? 0;
+  const problemHealthLinks = healthProblemCount ?? 0;
   const isPrivateCategory = selectedCategory === PRIVATE_CATEGORY_ID;
   const isStreamView = navigationLayout === 'stream' && !isPrivateCategory && !searchQuery.trim();
   const showPinnedSection = !isStreamView && pinnedLinks.length > 0 && !searchQuery && (selectedCategory === 'all');
@@ -363,6 +404,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       isBatchEditMode={isBatchEditMode}
       isSelected={selectedLinks.has(link.id)}
       readOnly={readOnly}
+      health={healthResults[link.id] || null}
       onSelect={onLinkSelect}
       onContextMenu={onLinkContextMenu}
       onEdit={onLinkEdit}
@@ -862,6 +904,100 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               <div className="hidden sm:block text-right">
                 <ClockWidget />
               </div>
+            )}
+          </div>
+        )}
+
+        {/* 链接巡检栏 */}
+        {!isPrivateCategory && !readOnly && !isBatchEditMode && totalHealthLinks > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-3 pb-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1 font-semibold text-slate-400 dark:text-slate-500">
+              <Activity size={12} />
+              链接巡检
+            </span>
+            {isHealthChecking && healthProgress ? (
+              <span>正在检查 {healthProgress.done} / {healthProgress.total}…</span>
+            ) : (
+              <span>
+                已检查 {checkedHealthLinks} 条{problemHealthLinks > 0 ? `，发现 ${problemHealthLinks} 条异常` : ''}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onRunHealthCheckCurrent}
+              disabled={isHealthChecking}
+              className="rounded-full border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-medium hover:text-accent hover:border-accent/50 disabled:opacity-50 transition-colors"
+              title="检查当前筛选结果中的链接"
+            >
+              巡检当前视图
+            </button>
+            <button
+              type="button"
+              onClick={onRunHealthCheckAll}
+              disabled={isHealthChecking}
+              className="rounded-full border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-medium hover:text-accent hover:border-accent/50 disabled:opacity-50 transition-colors"
+              title="检查全部可见链接"
+            >
+              巡检全部
+            </button>
+            {checkedHealthLinks > 0 && !isHealthChecking && (
+              <button
+                type="button"
+                onClick={onClearHealthResults}
+                className="px-1.5 py-0.5 text-slate-400 hover:text-red-500 transition-colors"
+              >
+                清除结果
+              </button>
+            )}
+          </div>
+        )}
+        {healthError && !isPrivateCategory && !readOnly && !isBatchEditMode && (
+          <div role="alert" className="mt-1 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+            {healthError}
+          </div>
+        )}
+
+        {/* 标签筛选栏 */}
+        {!isPrivateCategory && !isBatchEditMode && tagCounts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-3 pb-1" role="group" aria-label="按标签筛选">
+            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">标签</span>
+            {tagCounts.slice(0, 24).map(({ tag, count }) => {
+              const active = selectedTagList.some(item => item.toLowerCase() === tag.toLowerCase());
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onToggleTag?.(tag)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
+                    active
+                      ? 'bg-accent text-white border-accent'
+                      : 'bg-white/70 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent'
+                  }`}
+                >
+                  #{tag}
+                  <span className={active ? 'text-white/75' : 'text-slate-400 dark:text-slate-500'}>{count}</span>
+                </button>
+              );
+            })}
+            {selectedTagList.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onTagFilterModeChange?.(tagMode === 'and' ? 'or' : 'and')}
+                  className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 transition-colors"
+                  title="切换多个标签的匹配方式"
+                >
+                  {tagMode === 'and' ? '同时满足全部标签' : '满足任一标签'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onClearTags?.()}
+                  className="px-2 py-0.5 rounded-full text-[11px] text-slate-400 hover:text-red-500 transition-colors"
+                >
+                  清空
+                </button>
+              </>
             )}
           </div>
         )}
@@ -1577,6 +1713,18 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       {/* Stream Mode: Back to Top Button */}
       {isStreamView && (
         <StreamBackToTopButton visibleRef={setBackToTopVisibleRef} onBackToTop={handleBackToTop} />
+      )}
+      {/* Mobile floating add button */}
+      {!readOnly && !isPrivateCategory && !isBatchEditMode && (
+        <button
+          type="button"
+          onClick={onAddLink}
+          aria-label="添加链接"
+          title="添加链接"
+          className="md:hidden fixed bottom-20 right-4 z-30 h-12 w-12 rounded-full bg-accent text-white shadow-lg shadow-accent/30 flex items-center justify-center active:scale-95 transition-transform"
+        >
+          <Plus size={22} />
+        </button>
       )}
       {moveMenuOpen && typeof document !== 'undefined' && createPortal(
         <div

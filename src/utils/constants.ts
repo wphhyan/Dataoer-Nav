@@ -35,10 +35,12 @@ export const SUBCATEGORY_COLLAPSED_GROUPS_KEY = 'ynav_collapsed_subgroups_v1';
 
 // Sync Configuration
 export const SYNC_DEBOUNCE_MS = 3000; // 3秒内无新操作则触发同步
+export const SYNC_OUTBOX_KEY = 'ynav_sync_outbox'; // 待推送同步快照（离线/失败后持久化重试）
 export const SYNC_API_ENDPOINT = '/api/v1/sync';
 export const AI_PROXY_API_ENDPOINT = '/api/v1/ai-proxy';
 export const SITE_META_API_ENDPOINT = '/api/v1/meta';
 export const ICON_LIBRARY_API_ENDPOINT = '/api/v1/icon-library';
+export const HEALTH_CHECK_API_ENDPOINT = '/api/v1/health-check';
 // Sync API/Schema Versions
 export const SYNC_API_VERSION = 'v1';
 export const SYNC_DATA_SCHEMA_VERSION = 1;

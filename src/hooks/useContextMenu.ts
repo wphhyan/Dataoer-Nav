@@ -16,6 +16,10 @@ interface UseContextMenuProps {
     categories: Category[];
     updateData: (links: LinkItem[], categories: Category[]) => void;
     onEditLink: (link: LinkItem) => void;
+    onDeleteLink?: (link: LinkItem) => void;
+    onCheckHealth?: (link: LinkItem) => void;
+    onToggleHealthIgnore?: (link: LinkItem) => void;
+    isHealthIgnored?: (link: LinkItem) => boolean;
     isBatchEditMode: boolean;
     activeRouteName?: string | null;
 }
@@ -25,6 +29,10 @@ export function useContextMenu({
     categories,
     updateData,
     onEditLink,
+    onDeleteLink,
+    onCheckHealth,
+    onToggleHealthIgnore,
+    isHealthIgnored,
     isBatchEditMode,
     activeRouteName = null
 }: UseContextMenuProps) {
@@ -98,22 +106,39 @@ export function useContextMenu({
 
     const deleteLinkFromContextMenu = useCallback(async () => {
         if (!contextMenu.link) return;
+        const targetLink = contextMenu.link;
 
         const shouldDelete = await confirm({
             title: '删除链接',
-            message: `确定要删除"${contextMenu.link.title}"吗？`,
+            message: `确定要删除"${targetLink.title}"吗？`,
             confirmText: '删除',
             cancelText: '取消',
             variant: 'danger'
         });
 
         if (shouldDelete) {
-            const newLinks = links.filter(link => link.id !== contextMenu.link!.id);
-            updateData(newLinks, categories);
+            if (onDeleteLink) {
+                onDeleteLink(targetLink);
+            } else {
+                const newLinks = links.filter(link => link.id !== targetLink.id);
+                updateData(newLinks, categories);
+            }
         }
 
         closeContextMenu();
-    }, [contextMenu.link, links, categories, updateData, closeContextMenu, confirm]);
+    }, [contextMenu.link, links, categories, updateData, onDeleteLink, closeContextMenu, confirm]);
+
+    const checkHealthFromContextMenu = useCallback(() => {
+        if (!contextMenu.link || !onCheckHealth) return;
+        onCheckHealth(contextMenu.link);
+        closeContextMenu();
+    }, [contextMenu.link, onCheckHealth, closeContextMenu]);
+
+    const toggleHealthIgnoreFromContextMenu = useCallback(() => {
+        if (!contextMenu.link || !onToggleHealthIgnore) return;
+        onToggleHealthIgnore(contextMenu.link);
+        closeContextMenu();
+    }, [contextMenu.link, onToggleHealthIgnore, closeContextMenu]);
 
     const togglePinFromContextMenu = useCallback(() => {
         if (!contextMenu.link) return;
@@ -184,6 +209,9 @@ export function useContextMenu({
         copyRouteUrlFromContextMenu,
         editLinkFromContextMenu,
         deleteLinkFromContextMenu,
+        checkHealthFromContextMenu,
+        toggleHealthIgnoreFromContextMenu,
+        isHealthIgnored: isHealthIgnored ? (contextMenu.link ? isHealthIgnored(contextMenu.link) : false) : false,
         togglePinFromContextMenu,
         toggleHiddenFromContextMenu,
         duplicateLinkFromContextMenu,

@@ -1,5 +1,7 @@
 import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback } from 'react';
+import { Activity, Download, Folder, Grid3X3, LayoutGrid, List, Monitor, Moon, Plus, Settings, Sun, Trash2, Upload } from 'lucide-react';
 import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySource } from './types';
+import type { PaletteCommand } from './components/modals/CommandPalette';
 
 // Lazy load modal components for better code splitting
 const LinkModal = lazy(() => import('./components/modals/LinkModal'));
@@ -9,6 +11,7 @@ const ExportModal = lazy(() => import('./components/modals/ExportModal'));
 const SettingsModal = lazy(() => import('./components/modals/SettingsModal'));
 const SearchConfigModal = lazy(() => import('./components/modals/SearchConfigModal'));
 const SyncConflictModal = lazy(() => import('./components/modals/SyncConflictModal'));
+const CommandPalette = lazy(() => import('./components/modals/CommandPalette'));
 
 /**
  * 空闲预取用到的浏览器 API（`requestIdleCallback` 不一定在 TS 的 DOM 类型里，
@@ -40,7 +43,8 @@ import {
   useSidebar,
   useWebmasterAuth,
   usePrivateVault,
-  useCloudSync
+  useCloudSync,
+  useHealthCheck
 } from './hooks';
 
 import {
@@ -55,6 +59,10 @@ import { createStreamAnchorStore } from './utils/streamAnchorStore';
 import { applyContentMaxWidthCssVar } from './utils/pageWidth';
 import { safeGetStorage, safeSetStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
+import { collectAllTags, filterLinksByTags } from './utils/tags';
+import { ensurePinyinLoaded, searchLinks } from './utils/search';
+import { extractUrlsFromText } from './utils/batchUrls';
+import { isProblemHealthState } from './utils/healthCheck';
 
 const NOOP = () => {};
 
@@ -65,8 +73,14 @@ function App() {
     categories,
     updateData,
     addLink,
+    addLinks,
     updateLink,
-    deleteLink,
+    trashLinks,
+    recycleBin,
+    restoreFromRecycleBin,
+    restoreRecycleEntries,
+    deleteRecycleEntry,
+    emptyRecycleBin,
     reorderLinks,
     reorderPinnedLinks,
     deleteCategory: deleteCategoryStore,
@@ -76,6 +90,23 @@ function App() {
     hasPersistedData
   } = useDataStore();
   const { notify, confirm } = useDialog();
+  const {
+    results: healthResults,
+    isChecking: isHealthChecking,
+    progress: healthProgress,
+    lastError: healthError,
+    runCheck: runHealthCheck,
+    toggleIgnore: toggleHealthIgnore,
+    isIgnored: isHealthIgnored,
+    clearResults: clearHealthResults
+  } = useHealthCheck();
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagFilterMode, setTagFilterMode] = useState<'and' | 'or'>('and');
+  const [pinyinReady, setPinyinReady] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandPaletteStartHelp, setCommandPaletteStartHelp] = useState(false);
+  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
+  const [isPageDragActive, setIsPageDragActive] = useState(false);
 
   // === Theme, Sidebar, Config, Search, Modals ===
   const { themeMode, darkMode, setThemeAndApply } = useTheme();
@@ -278,8 +309,14 @@ function App() {
     [activeRouteMode, currentHostname, routeRules]
   );
 
+  const tagFilteredLinks = useMemo(
+    () => filterLinksByTags(visibleLinks, selectedTags, tagFilterMode),
+    [visibleLinks, selectedTags, tagFilterMode]
+  );
+  const availableTags = useMemo(() => collectAllTags(visibleLinks), [visibleLinks]);
+
   const pinnedLinks = useMemo(() => {
-    const filteredPinnedLinks = visibleLinks.filter(l => l.pinned);
+    const filteredPinnedLinks = tagFilteredLinks.filter(l => l.pinned);
     return filteredPinnedLinks.slice().sort((a, b) => {
       if (a.pinnedOrder !== undefined && b.pinnedOrder !== undefined) {
         return a.pinnedOrder - b.pinnedOrder;
@@ -288,21 +325,10 @@ function App() {
       if (b.pinnedOrder !== undefined) return 1;
       return a.createdAt - b.createdAt;
     });
-  }, [visibleLinks]);
+  }, [tagFilteredLinks]);
 
   const displayedLinks = useMemo(() => {
-    let result = visibleLinks;
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(l =>
-        l.title.toLowerCase().includes(q) ||
-        l.url.toLowerCase().includes(q) ||
-        (l.description && l.description.toLowerCase().includes(q)) ||
-        (l.note && l.note.toLowerCase().includes(q)) ||
-        (l.routes && l.routes.some(r => r.name.toLowerCase().includes(q) || r.url.toLowerCase().includes(q)))
-      );
-    }
+    let result = tagFilteredLinks;
 
     // 父分类聚合：包含自身与所有子分类的链接
     if (selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID) {
@@ -310,18 +336,22 @@ function App() {
       result = result.filter(l => scopeIds.has(l.categoryId));
     }
 
+    if (searchQuery.trim()) {
+      return searchLinks(result, searchQuery, { pinyin: pinyinReady });
+    }
+
     return result.slice().sort((a, b) => {
       const aOrder = a.order !== undefined ? a.order : a.createdAt;
       const bOrder = b.order !== undefined ? b.order : b.createdAt;
       return aOrder - bOrder;
     });
-  }, [visibleLinks, selectedCategory, searchQuery, categories]);
+  }, [tagFilteredLinks, selectedCategory, searchQuery, categories, pinyinReady]);
 
   const activeDisplayedLinks = isPrivateView ? displayedPrivateLinks : displayedLinks;
 
   const streamSections = useMemo(
-    () => (isStreamMode ? buildStreamSections(visibleCategories, visibleLinks) : []),
-    [isStreamMode, visibleCategories, visibleLinks]
+    () => (isStreamMode ? buildStreamSections(visibleCategories, tagFilteredLinks) : []),
+    [isStreamMode, visibleCategories, tagFilteredLinks]
   );
 
   const isStreamBrowsing = isStreamMode && !isPrivateView && !searchQuery.trim();
@@ -340,7 +370,7 @@ function App() {
   }, [isStreamBrowsing, visibleLinks, streamOrderedIds]);
 
   const visualOrderedIds = useMemo(() => {
-    if (!searchQuery && selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID) {
+    if (!searchQuery.trim() && selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID) {
       const grouped = groupLinksBySubcategory(visibleCategories, selectedCategory, displayedLinks);
       if (grouped) {
         return grouped.flatMap(group => group.links.map(link => link.id));
@@ -368,6 +398,51 @@ function App() {
     reorderPinnedLinks(activeId, overId);
   }, [ensureEditable, reorderPinnedLinks]);
 
+  const handleTrashLinks = useCallback((ids: string[]) => {
+    if (!ensureEditable('删除')) return [];
+    const entries = trashLinks(ids);
+    if (entries.length === 0) return entries;
+    const entryIds = entries.map(entry => entry.id);
+    notify(`已将 ${entries.length} 个链接移入回收站`, 'info', {
+      actionLabel: '撤销',
+      onAction: () => {
+        restoreRecycleEntries(entryIds);
+      }
+    });
+    return entries;
+  }, [ensureEditable, trashLinks, notify, restoreRecycleEntries]);
+
+  const handleRunHealthForLinks = useCallback(async (targetLinks: LinkItem[]) => {
+    if (!ensureEditable('检查链接可用性')) return;
+    const checkedCount = await runHealthCheck(targetLinks);
+    if (checkedCount > 0) {
+      notify(`已完成 ${checkedCount} 条链接巡检`, 'success');
+    }
+  }, [ensureEditable, runHealthCheck, notify]);
+
+  const handleRunHealthCurrentView = useCallback(() => {
+    void handleRunHealthForLinks(displayedLinks);
+  }, [handleRunHealthForLinks, displayedLinks]);
+
+  const handleRunHealthAll = useCallback(() => {
+    void handleRunHealthForLinks(visibleLinks);
+  }, [handleRunHealthForLinks, visibleLinks]);
+
+  const handleClearHealthResults = useCallback(() => {
+    clearHealthResults();
+    notify('已清除链接巡检结果', 'info');
+  }, [clearHealthResults, notify]);
+
+  const handleToggleTag = useCallback((tag: string) => {
+    setSelectedTags(prev => {
+      const key = tag.toLowerCase();
+      if (prev.some(item => item.toLowerCase() === key)) {
+        return prev.filter(item => item.toLowerCase() !== key);
+      }
+      return [...prev, tag];
+    });
+  }, []);
+
   // === Batch Edit, Context Menu, Sorting ===
   const {
     isBatchEditMode,
@@ -385,7 +460,8 @@ function App() {
     orderedIds: batchOrderedIds,
     selectedCategory,
     searchQuery,
-    updateData: updateDataForMutations
+    updateData: updateDataForMutations,
+    onTrashLinks: handleTrashLinks
   });
 
   const emptySelection = useMemo(() => new Set<string>(), []);
@@ -411,6 +487,9 @@ function App() {
     copyRouteUrlFromContextMenu,
     editLinkFromContextMenu,
     deleteLinkFromContextMenu,
+    checkHealthFromContextMenu,
+    toggleHealthIgnoreFromContextMenu,
+    isHealthIgnored: isContextLinkHealthIgnored,
     togglePinFromContextMenu,
     toggleHiddenFromContextMenu,
     duplicateLinkFromContextMenu,
@@ -423,6 +502,18 @@ function App() {
       if (!ensureEditable('编辑')) return;
       openEditLinkModal(link);
     },
+    onDeleteLink: (link) => {
+      handleTrashLinks([link.id]);
+    },
+    onCheckHealth: (link) => {
+      void handleRunHealthForLinks([link]);
+    },
+    onToggleHealthIgnore: (link) => {
+      const wasIgnored = isHealthIgnored(link.id);
+      toggleHealthIgnore(link.id);
+      notify(wasIgnored ? `已恢复巡检「${link.title}」` : `已忽略巡检「${link.title}」`, 'info');
+    },
+    isHealthIgnored: (link) => isHealthIgnored(link.id),
     isBatchEditMode,
     activeRouteName: resolvedRoute.routeName
   });
@@ -456,7 +547,7 @@ function App() {
   );
   const canSortPinned = !isReadOnly
     && !isPrivateView
-    && !searchQuery
+    && !searchQuery.trim()
     && pinnedLinks.length > 1
     && (isStreamMode || selectedCategory === 'all');
   const canSortCategory = !isStreamMode
@@ -500,6 +591,12 @@ function App() {
     syncStatus,
     syncError,
     lastSyncTime,
+    outboxPendingCount,
+    outboxSavedAt,
+    outboxAttempts,
+    isOnline,
+    handleRetryOutbox,
+    handleDiscardOutbox,
     syncConflictOpen,
     setSyncConflictOpen,
     currentConflict,
@@ -539,7 +636,6 @@ function App() {
     notify,
     confirm
   });
-
   // === Idle Modal Prefetch (skipped for read-only visitors) ===
   useEffect(() => {
     if (!isLoaded || !initialCloudCheckDone || isReadOnly || (siteSettings.siteMode === 'webmaster' && !webmasterUnlocked)) {
@@ -602,6 +698,15 @@ function App() {
     setPrefillLink(undefined);
   };
 
+  const handleAddLinks = (items: Array<Omit<LinkItem, 'id' | 'createdAt'>>) => {
+    if (!ensureEditable('添加')) return;
+    const count = addLinks(items);
+    if (count > 0) {
+      notify(`已添加 ${count} 个链接`, 'success');
+      setPrefillLink(undefined);
+    }
+  };
+
   const handleEditLink = (data: Omit<LinkItem, 'id' | 'createdAt'>) => {
     if (!ensureEditable('编辑')) return;
     if (!editingLink) return;
@@ -620,7 +725,7 @@ function App() {
     });
 
     if (shouldDelete) {
-      deleteLink(id);
+      handleTrashLinks([id]);
     }
   };
 
@@ -685,6 +790,58 @@ function App() {
     setSearchQuery('');
   }, [setSearchQuery]);
 
+  // 全局键盘快捷键：弹窗打开或正在输入时不抢占按键
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (commandPaletteOpen) return;
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName;
+      if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+
+      if (event.key === '?' || event.key === '？') {
+        event.preventDefault();
+        setCommandPaletteStartHelp(true);
+        setCommandPaletteOpen(true);
+        return;
+      }
+      if (event.key === 'n' || event.key === 'N') {
+        event.preventDefault();
+        handleAddLinkRequest();
+        return;
+      }
+      if (/^[1-9]$/.test(event.key)) {
+        const targetCategory = visibleCategories[Number(event.key) - 1];
+        if (!targetCategory) return;
+        event.preventDefault();
+        handleSidebarSelectCategory(targetCategory);
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (searchQuery) {
+          event.preventDefault();
+          setSearchQuery('');
+        } else if (selectedTags.length > 0) {
+          event.preventDefault();
+          setSelectedTags([]);
+        }
+      }
+    };
+    document.addEventListener('keydown', handleGlobalKeyDown);
+    return () => document.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [
+    commandPaletteOpen,
+    handleAddLinkRequest,
+    handleSidebarSelectCategory,
+    visibleCategories,
+    searchQuery,
+    selectedTags.length,
+    setSearchQuery
+  ]);
+
   const handleOpenCategoryManager = useCallback(() => {
     if (!ensureEditable('管理分类')) return;
     setIsCatManagerOpen(true);
@@ -729,6 +886,201 @@ function App() {
     handleContextMenu(event, link);
   }, [handleContextMenu, isPrivateView]);
 
+  const paletteCommands = useMemo<PaletteCommand[]>(() => {
+    const commands: PaletteCommand[] = [];
+
+    visibleCategories.slice(0, 36).forEach(category => {
+      commands.push({
+        id: `category-${category.id}`,
+        group: '跳转分类',
+        title: `跳转到「${category.name}」`,
+        subtitle: isStreamMode ? '滚动到该分类区块' : '只显示该分类下的链接',
+        icon: Folder,
+        keywords: category.name,
+        run: () => handleSidebarSelectCategory(category)
+      });
+    });
+
+    if (!isReadOnly) {
+      commands.push({
+        id: 'add-link',
+        group: '操作',
+        title: '添加链接',
+        subtitle: '打开添加表单，可粘贴多条网址',
+        keywords: '新建 添加 链接 书签 n',
+        icon: Plus,
+        run: handleAddLinkRequest
+      });
+    }
+
+    commands.push(
+      {
+        id: 'theme-light',
+        group: '外观',
+        title: '切换为浅色主题',
+        subtitle: themeMode === 'light' ? '当前已启用' : undefined,
+        keywords: '主题 浅色 light',
+        icon: Sun,
+        run: () => setThemeAndApply('light')
+      },
+      {
+        id: 'theme-dark',
+        group: '外观',
+        title: '切换为深色主题',
+        subtitle: themeMode === 'dark' ? '当前已启用' : undefined,
+        keywords: '主题 深色 dark',
+        icon: Moon,
+        run: () => setThemeAndApply('dark')
+      },
+      {
+        id: 'theme-system',
+        group: '外观',
+        title: '主题跟随系统',
+        subtitle: themeMode === 'system' ? '当前已启用' : undefined,
+        keywords: '主题 自动 system',
+        icon: Monitor,
+        run: () => setThemeAndApply('system')
+      }
+    );
+
+    if (!isReadOnly) {
+      commands.push(
+        {
+          id: 'view-detailed',
+          group: '视图',
+          title: '切换为详细卡片',
+          subtitle: effectiveSiteSettings.cardStyle === 'detailed' ? '当前已启用' : undefined,
+          keywords: '布局 卡片 详细',
+          icon: LayoutGrid,
+          run: () => handleViewModeChange('detailed')
+        },
+        {
+          id: 'view-simple',
+          group: '视图',
+          title: '切换为简洁卡片',
+          subtitle: effectiveSiteSettings.cardStyle === 'simple' ? '当前已启用' : undefined,
+          keywords: '布局 卡片 简洁',
+          icon: List,
+          run: () => handleViewModeChange('simple')
+        },
+        {
+          id: 'view-compact',
+          group: '视图',
+          title: '切换为紧凑宫格',
+          subtitle: effectiveSiteSettings.cardStyle === 'compact' ? '当前已启用' : undefined,
+          keywords: '布局 宫格 紧凑',
+          icon: Grid3X3,
+          run: () => handleViewModeChange('compact')
+        }
+      );
+    }
+
+    commands.push({
+      id: 'open-settings',
+      group: '设置',
+      title: '打开设置',
+      subtitle: '站点、外观、图标库与数据管理',
+      keywords: '设置 配置',
+      icon: Settings,
+      run: handleOpenSettings
+    });
+
+    if (!isReadOnly) {
+      commands.push({
+        id: 'import-data',
+        group: '数据',
+        title: '导入书签或 JSON',
+        subtitle: '也支持把文件直接拖入页面',
+        keywords: '导入 书签 html json',
+        icon: Upload,
+        run: () => {
+          if (!ensureEditable('导入')) return;
+          setIsImportModalOpen(true);
+        }
+      });
+    }
+
+    commands.push({
+      id: 'export-data',
+      group: '数据',
+      title: '导出数据',
+      subtitle: 'JSON 或浏览器书签 HTML',
+      keywords: '导出 备份 书签',
+      icon: Download,
+      run: () => setIsExportModalOpen(true)
+    });
+
+    if (!isReadOnly && !isPrivateView) {
+      commands.push(
+        {
+          id: 'health-current',
+          group: '链接巡检',
+          title: '巡检当前视图',
+          subtitle: `检查当前筛选结果中的 ${displayedLinks.length} 条链接`,
+          keywords: '健康 检查 失效 链接',
+          icon: Activity,
+          run: () => { void handleRunHealthForLinks(displayedLinks); }
+        },
+        {
+          id: 'health-all',
+          group: '链接巡检',
+          title: '巡检全部链接',
+          subtitle: `检查全部 ${visibleLinks.length} 条可见链接`,
+          keywords: '健康 检查 失效 链接',
+          icon: Activity,
+          run: () => { void handleRunHealthForLinks(visibleLinks); }
+        }
+      );
+    }
+
+    if (!isReadOnly && Object.keys(healthResults).length > 0) {
+      commands.push({
+        id: 'health-clear',
+        group: '链接巡检',
+        title: '清除巡检结果',
+        keywords: '健康 检查 清除',
+        icon: Trash2,
+        run: () => {
+          clearHealthResults();
+          notify('已清除链接巡检结果', 'info');
+        }
+      });
+    }
+
+    if (selectedTags.length > 0) {
+      commands.push({
+        id: 'clear-tags-filter',
+        group: '筛选',
+        title: '清空标签筛选',
+        keywords: '标签 筛选 清空',
+        icon: Trash2,
+        run: () => setSelectedTags([])
+      });
+    }
+
+    return commands;
+  }, [
+    visibleCategories,
+    visibleLinks,
+    displayedLinks,
+    isStreamMode,
+    isReadOnly,
+    isPrivateView,
+    themeMode,
+    effectiveSiteSettings.cardStyle,
+    healthResults,
+    selectedTags.length,
+    handleSidebarSelectCategory,
+    handleAddLinkRequest,
+    setThemeAndApply,
+    handleViewModeChange,
+    handleOpenSettings,
+    ensureEditable,
+    handleRunHealthForLinks,
+    clearHealthResults,
+    notify
+  ]);
+
   const handleUpdateCategories = (newCats: Category[]) => {
     if (!ensureEditable('修改分类')) return;
     updateData(links, newCats);
@@ -754,19 +1106,21 @@ function App() {
     updateSiteSettings({ customIconLibraries: nextLibraries });
   }, [ensureEditable, updateSiteSettings]);
 
-  // === Bookmarklet URL Handler ===
+  // === Bookmarklet / Web Share Target URL Handler ===
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
-    const addUrl = urlParams.get('add_url');
-    if (addUrl) {
-      const addTitle = urlParams.get('add_title') || '';
+    const directAddUrl = urlParams.get('add_url') || urlParams.get('share_url') || '';
+    const shareText = urlParams.get('share_text') || '';
+    const sharedUrl = directAddUrl || extractUrlsFromText(shareText)[0] || '';
+    if (directAddUrl || shareText) {
+      const addTitle = urlParams.get('add_title') || urlParams.get('share_title') || '';
       window.history.replaceState({}, '', window.location.pathname);
       if (!ensureEditable('添加')) {
         return;
       }
-      const safeAddUrl = normalizeSafeHttpUrl(addUrl);
+      const safeAddUrl = normalizeSafeHttpUrl(sharedUrl);
       if (!safeAddUrl) {
-        notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
+        notify('分享内容中没有可保存的 http:// 或 https:// 链接', 'warning');
         return;
       }
       if (selectedCategory === PRIVATE_CATEGORY_ID) {
@@ -785,18 +1139,14 @@ function App() {
       const fallbackCategoryId = selectedCategory !== 'all'
         ? selectedCategory
         : (categories.find(c => c.id === 'common')?.id || categories[0]?.id || 'common');
-      setPrefillLink({
+      openAddLinkModal(undefined, {
         title: addTitle,
         url: safeAddUrl,
         categoryId: fallbackCategoryId
       });
-      setEditingLink(undefined);
-      openAddLinkModal();
     }
   }, [
     ensureEditable,
-    setPrefillLink,
-    setEditingLink,
     openAddLinkModal,
     categories,
     selectedCategory,
@@ -804,6 +1154,76 @@ function App() {
     isPrivateUnlocked,
     openPrivateAddModal
   ]);
+
+  // 拼音数据按需加载完成后触发搜索结果重排，不阻塞首屏
+  useEffect(() => {
+    if (pinyinReady || !searchQuery.trim()) return;
+    let cancelled = false;
+    void ensurePinyinLoaded().then(() => {
+      if (!cancelled) setPinyinReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchQuery, pinyinReady]);
+
+  // 页面级拖拽导入：把书签 HTML / JSON 拖到窗口任意位置即可导入
+  useEffect(() => {
+    if (isReadOnly || isImportModalOpen) {
+      setIsPageDragActive(false);
+      return;
+    }
+
+    let dragDepth = 0;
+    const hasFiles = (event: DragEvent) => (
+      Array.from(event.dataTransfer?.types || []).includes('Files')
+    );
+    const handleDragEnter = (event: DragEvent) => {
+      if (!hasFiles(event) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      event.preventDefault();
+      dragDepth += 1;
+      setIsPageDragActive(true);
+    };
+    const handleDragOver = (event: DragEvent) => {
+      if (!hasFiles(event) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      event.preventDefault();
+    };
+    const handleDragLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) setIsPageDragActive(false);
+    };
+    const handleDrop = (event: DragEvent) => {
+      if (!hasFiles(event) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      event.preventDefault();
+      dragDepth = 0;
+      setIsPageDragActive(false);
+      const droppedFile = event.dataTransfer?.files?.[0];
+      if (!droppedFile) return;
+      const lowerName = droppedFile.name.toLowerCase();
+      const isSupported = lowerName.endsWith('.html')
+        || lowerName.endsWith('.htm')
+        || lowerName.endsWith('.json');
+      if (!isSupported) {
+        notify('仅支持拖入浏览器书签 HTML 或 JSON 备份文件', 'warning');
+        return;
+      }
+      if (!ensureEditable('导入')) return;
+      setPendingImportFile(droppedFile);
+      setIsImportModalOpen(true);
+    };
+
+    window.addEventListener('dragenter', handleDragEnter);
+    window.addEventListener('dragover', handleDragOver);
+    window.addEventListener('dragleave', handleDragLeave);
+    window.addEventListener('drop', handleDrop);
+    return () => {
+      window.removeEventListener('dragenter', handleDragEnter);
+      window.removeEventListener('dragover', handleDragOver);
+      window.removeEventListener('dragleave', handleDragLeave);
+      window.removeEventListener('drop', handleDrop);
+    };
+  }, [isReadOnly, isImportModalOpen, ensureEditable, notify]);
 
   // === Appearance Setup ===
   useEffect(() => {
@@ -833,6 +1253,11 @@ function App() {
   const backgroundBlur = effectiveSiteSettings.backgroundBlur ?? 0;
   const backgroundMaskLight = effectiveSiteSettings.backgroundMaskLight ?? 15;
   const backgroundMaskDark = effectiveSiteSettings.backgroundMaskDark ?? 55;
+  const healthCheckedCount = visibleLinks.filter(link => Boolean(healthResults[link.id])).length;
+  const healthProblemCount = visibleLinks.filter(link => {
+    const result = healthResults[link.id];
+    return result ? isProblemHealthState(result.state) : false;
+  }).length;
 
   // 新设备访问受保护的站点：先解锁，避免展示示例数据并误报“同步失败”
   if (needsUnlock) {
@@ -848,6 +1273,15 @@ function App() {
   // === Render ===
   return (
     <div className={`flex h-screen overflow-hidden ${toneClasses.text}`}>
+      {isPageDragActive && !isReadOnly && !isImportModalOpen && (
+        <div className="pointer-events-none fixed inset-0 z-[105] flex items-center justify-center bg-accent/10 backdrop-blur-[2px]">
+          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-accent bg-white/95 dark:bg-slate-900/95 px-8 py-7 text-accent shadow-2xl">
+            <Upload size={30} />
+            <span className="text-sm font-semibold">松开鼠标导入书签 HTML / JSON</span>
+          </div>
+        </div>
+      )}
+
       {/* Modals - Wrapped in Suspense for lazy loading */}
       <Suspense fallback={null}>
         {/* 以下弹窗全部按 isOpen 按需挂载，避免首屏加载额外的懒加载弹窗包（如设置与图标选择模块），仅在需要时按需拉取。 */}
@@ -872,13 +1306,18 @@ function App() {
         {isImportModalOpen && (
           <ImportModal
             isOpen={isImportModalOpen}
-            onClose={() => setIsImportModalOpen(false)}
+            onClose={() => {
+              setIsImportModalOpen(false);
+              setPendingImportFile(null);
+            }}
             existingLinks={links}
             categories={categories}
             onImport={handleImportConfirm}
             onImportSearchConfig={restoreSearchConfig}
             onImportAIConfig={restoreAIConfig}
             closeOnBackdrop={closeOnBackdrop}
+            initialFile={pendingImportFile}
+            onFileConsumed={() => setPendingImportFile(null)}
           />
         )}
 
@@ -930,6 +1369,16 @@ function App() {
             syncStatus={syncStatus}
             syncError={syncError}
             lastSyncTime={lastSyncTime}
+            outboxPendingCount={outboxPendingCount}
+            outboxSavedAt={outboxSavedAt}
+            outboxAttempts={outboxAttempts}
+            isOnline={isOnline}
+            onRetryOutbox={handleRetryOutbox}
+            onDiscardOutbox={() => { void handleDiscardOutbox(); }}
+            recycleBin={recycleBin}
+            onRestoreRecycleEntry={restoreFromRecycleBin}
+            onDeleteRecycleEntry={deleteRecycleEntry}
+            onEmptyRecycleBin={emptyRecycleBin}
             webmasterUnlocked={webmasterUnlocked}
             onWebmasterUnlockedChange={setWebmasterUnlockedPersist}
             readOnly={isReadOnly}
@@ -955,6 +1404,24 @@ function App() {
             onResolve={handleResolveConflict}
             onClose={() => setSyncConflictOpen(false)}
             closeOnBackdrop={closeOnBackdrop}
+          />
+        )}
+
+        {commandPaletteOpen && (
+          <CommandPalette
+            isOpen={commandPaletteOpen}
+            onClose={() => {
+              setCommandPaletteOpen(false);
+              setCommandPaletteStartHelp(false);
+            }}
+            commands={paletteCommands}
+            selectedSourceName={selectedSearchSource?.name}
+            startWithHelp={commandPaletteStartHelp}
+            onSearchInternal={(query) => {
+              handleSearchModeChange('internal');
+              setSearchQuery(query);
+            }}
+            onSearchExternal={(query) => handleExternalSearch(query)}
           />
         )}
       </Suspense>
@@ -1108,6 +1575,10 @@ function App() {
             onCancelCategorySorting={cancelSorting}
             onAddLink={handleAddLinkRequest}
             onOpenSettings={handleOpenSettings}
+            onOpenCommandPalette={() => {
+              setCommandPaletteStartHelp(false);
+              setCommandPaletteOpen(true);
+            }}
           />
 
           <LinkSections
@@ -1160,6 +1631,22 @@ function App() {
             onPrivateUnlock={handleUnlockPrivateVault}
             privateUnlockHint={privateUnlockHint}
             privateUnlockSubHint={privateUnlockSubHint}
+            availableTags={availableTags}
+            selectedTags={selectedTags}
+            tagFilterMode={tagFilterMode}
+            healthMap={healthResults}
+            healthTotalCount={visibleLinks.length}
+            healthCheckedCount={healthCheckedCount}
+            healthProblemCount={healthProblemCount}
+            isHealthChecking={isHealthChecking}
+            healthProgress={healthProgress}
+            healthError={healthError}
+            onRunHealthCheckCurrent={handleRunHealthCurrentView}
+            onRunHealthCheckAll={handleRunHealthAll}
+            onClearHealthResults={handleClearHealthResults}
+            onToggleTag={handleToggleTag}
+            onClearTags={() => setSelectedTags([])}
+            onTagFilterModeChange={setTagFilterMode}
           />
         </div>
       </main>
@@ -1171,6 +1658,7 @@ function App() {
             isOpen={isModalOpen}
             onClose={closeLinkModal}
             onSave={editingLink ? handleEditLink : handleAddLink}
+            onBatchAdd={handleAddLinks}
             onDelete={editingLink ? handleDeleteLink : undefined}
             categories={visibleCategories}
             existingLinks={links}
@@ -1232,6 +1720,9 @@ function App() {
         onDuplicateLink={duplicateLinkFromContextMenu}
         onMoveLink={moveLinkFromContextMenu}
         onDeleteLink={deleteLinkFromContextMenu}
+        onCheckHealth={checkHealthFromContextMenu}
+        onToggleHealthIgnore={toggleHealthIgnoreFromContextMenu}
+        healthIgnored={isContextLinkHealthIgnored}
         onTogglePin={togglePinFromContextMenu}
         onToggleHidden={toggleHiddenFromContextMenu}
       />

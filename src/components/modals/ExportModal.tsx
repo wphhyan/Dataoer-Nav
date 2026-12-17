@@ -1,9 +1,11 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { X, Download, Copy, CheckSquare, EyeOff, StickyNote } from 'lucide-react';
+import { X, Download, Copy, CheckSquare, EyeOff, StickyNote, FileCode2, Globe } from 'lucide-react';
 import { Category, LinkItem } from '../../types';
 import { flattenCategoryTree, getChildCategories } from '../../utils/categoryTree';
 import { buildSelectiveExportPayload, formatExportFilename } from '../../utils/exportData';
+import { buildBookmarksHtml, formatBookmarkFilename } from '../../utils/bookmarkExport';
 import { useDialog } from '../ui/DialogProvider';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface ExportModalProps {
     isOpen: boolean;
@@ -26,6 +28,8 @@ const ExportModal: React.FC<ExportModalProps> = ({
     const [selectedCategoryIds, setSelectedCategoryIds] = useState<Set<string>>(new Set());
     const [includeNotes, setIncludeNotes] = useState(false);
     const [includeHidden, setIncludeHidden] = useState(false);
+    const [format, setFormat] = useState<'json' | 'html'>('json');
+    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
     const hiddenCategoryIds = useMemo(() => {
         const ids = new Set<string>();
@@ -66,6 +70,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
         if (isOpen) {
             setIncludeNotes(false);
             setIncludeHidden(false);
+            setFormat('json');
             setSelectedCategoryIds(
                 new Set(categories.filter((c) => !hiddenCategoryIds.has(c.id)).map((c) => c.id))
             );
@@ -93,6 +98,18 @@ const ExportModal: React.FC<ExportModalProps> = ({
         includeNotes,
         appVersion: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : undefined
     }), [links, categories, effectiveSelectedIds, canRevealHidden, includeHidden, includeNotes]);
+
+    const htmlCategories = useMemo(() => {
+        const selected = new Set(effectiveSelectedIds);
+        exportableCategories.forEach(cat => {
+            if (cat.parentId && selected.has(cat.id)) selected.add(cat.parentId);
+        });
+        return exportableCategories.filter(cat => selected.has(cat.id));
+    }, [exportableCategories, effectiveSelectedIds]);
+
+    const htmlLinks = useMemo(() => (
+        links.filter(link => effectiveSelectedIds.includes(link.categoryId))
+    ), [links, effectiveSelectedIds]);
 
     if (!isOpen) return null;
 
@@ -148,13 +165,45 @@ const ExportModal: React.FC<ExportModalProps> = ({
         notify(`已导出 ${payload.categories.length} 个分类、${payload.links.length} 条链接`, 'success');
     };
 
+    const handleDownloadHtml = () => {
+        if (effectiveSelectedIds.length === 0) return;
+        const html = buildBookmarksHtml({
+            links: htmlLinks,
+            categories: htmlCategories,
+            title: 'Dataoer Nav 书签',
+            includeHidden: canRevealHidden && includeHidden,
+            includeNotes
+        });
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = formatBookmarkFilename();
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+        notify(`已导出浏览器书签 HTML（${htmlLinks.length} 条链接）`, 'success');
+    };
+
+    const handleExportAll = () => {
+        setSelectedCategoryIds(new Set(exportableCategories.map((c) => c.id)));
+        if (canRevealHidden) setIncludeHidden(true);
+        setIncludeNotes(true);
+    };
+
     return (
         <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
             onClick={closeOnBackdrop ? onClose : undefined}
         >
             <div
-                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[88vh]"
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label="导出数据"
+                tabIndex={-1}
+                className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[88vh] outline-none"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 shrink-0">
@@ -165,6 +214,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
                     <button
                         type="button"
                         onClick={onClose}
+                        aria-label="关闭导出对话框"
                         className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors text-slate-500 dark:text-slate-400"
                     >
                         <X size={18} />
@@ -172,6 +222,32 @@ const ExportModal: React.FC<ExportModalProps> = ({
                 </div>
 
                 <div className="flex-1 overflow-y-auto scrollbar-stable p-5 space-y-4">
+                    <div className="flex items-center gap-2">
+                        <div className="flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+                            <button
+                                type="button"
+                                onClick={() => setFormat('json')}
+                                className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${format === 'json' ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
+                            >
+                                JSON 分享
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setFormat('html')}
+                                className={`px-3 py-1.5 rounded-lg font-medium transition-colors inline-flex items-center gap-1 ${format === 'html' ? 'bg-white dark:bg-slate-700 text-accent shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
+                            >
+                                <Globe size={12} /> 浏览器书签 HTML
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleExportAll}
+                            className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent transition-colors"
+                            title="选中全部分类，并包含隐藏内容与备注"
+                        >
+                            一键导出全部
+                        </button>
+                    </div>
                     <div className="flex items-center justify-between gap-2">
                         <div className="text-xs text-slate-500 dark:text-slate-400">
                             仅导出所选分类与链接，不含 AI 密钥、隐私分组及同步密码。
@@ -266,24 +342,38 @@ const ExportModal: React.FC<ExportModalProps> = ({
                         已选 <span className="font-semibold text-slate-700 dark:text-slate-200">{payload.categories.length}</span> 个分类 · 共 <span className="font-semibold text-accent">{payload.links.length}</span> 条链接
                     </div>
                     <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={handleCopyJson}
-                            disabled={effectiveSelectedIds.length === 0}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <Copy size={14} />
-                            复制 JSON
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleDownloadJson}
-                            disabled={effectiveSelectedIds.length === 0}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-accent text-white hover:bg-slate-800 dark:hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <Download size={14} />
-                            下载 JSON
-                        </button>
+                        {format === 'json' ? (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={handleCopyJson}
+                                    disabled={effectiveSelectedIds.length === 0}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                >
+                                    <Copy size={14} />
+                                    复制 JSON
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadJson}
+                                    disabled={effectiveSelectedIds.length === 0}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-accent text-white hover:bg-slate-800 dark:hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                >
+                                    <Download size={14} />
+                                    下载 JSON
+                                </button>
+                            </>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={handleDownloadHtml}
+                                disabled={effectiveSelectedIds.length === 0}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-accent text-white hover:bg-slate-800 dark:hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            >
+                                <FileCode2 size={14} />
+                                下载书签 HTML
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>

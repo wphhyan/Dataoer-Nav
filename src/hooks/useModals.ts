@@ -15,9 +15,9 @@ export function useModals() {
     const [prefillLink, setPrefillLink] = useState<Partial<LinkItem> | undefined>(undefined);
 
     // Open link modal for adding
-    const openAddLinkModal = useCallback((defaultCatId?: string) => {
+    const openAddLinkModal = useCallback((defaultCatId?: string, initial?: Partial<LinkItem>) => {
         setEditingLink(undefined);
-        setPrefillLink(defaultCatId ? { categoryId: defaultCatId } : undefined);
+        setPrefillLink(initial ?? (defaultCatId ? { categoryId: defaultCatId } : undefined));
         setIsModalOpen(true);
     }, []);
 

@@ -238,3 +238,17 @@
         animation: none !important;
     }
 }
+
+/* 触屏设备：卡片编辑入口常驻可见，图标按钮保证 >=44px 触控目标 */
+@media (hover: none) {
+    .touch-visible {
+        opacity: 1 !important;
+    }
+}
+
+@media (pointer: coarse) {
+    .touch-target {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}

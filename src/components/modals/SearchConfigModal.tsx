@@ -4,6 +4,7 @@ import { ExternalSearchSource } from '../../types';
 import { buildFaviconProxyUrlFromLink } from '../../utils/iconUrl';
 import { generateId } from '../../utils/id';
 import { useDialog } from '../ui/DialogProvider';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import {
   DndContext,
   closestCenter,
@@ -144,6 +145,7 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
   const [newSource, setNewSource] = useState({ name: '', url: '' });
   const [isAdding, setIsAdding] = useState(false);
   const { confirm } = useDialog();
+  const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
   // DnD Sensors
   const sensors = useSensors(
@@ -249,6 +251,11 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ynav-search-config-title"
+        tabIndex={-1}
         className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-100 dark:border-slate-800 flex flex-col max-h-[85vh] transition-transform duration-300 transform scale-100"
         onClick={(e) => e.stopPropagation()}
       >
@@ -259,12 +266,13 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
               <Search size={22} strokeWidth={2.5} />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">搜索源</h2>
+              <h2 id="ynav-search-config-title" className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">搜索源</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">拖拽排序 · 自定义 · 数据同步</p>
             </div>
           </div>
           <button
             onClick={onClose}
+            aria-label="关闭搜索源设置"
             className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
           >
             <X size={20} strokeWidth={2} />

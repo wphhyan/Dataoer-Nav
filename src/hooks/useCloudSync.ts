@@ -170,6 +170,8 @@ export function useCloudSync({
     syncStatus,
     lastSyncTime,
     lastError,
+    outbox,
+    isOnline,
     pullFromCloud,
     pushToCloud,
     schedulePush,
@@ -180,7 +182,9 @@ export function useCloudSync({
     reportConflict,
     currentConflict,
     cancelPendingSync,
-    getLastPullStatus
+    getLastPullStatus,
+    retryOutbox,
+    discardOutbox
   } = useSyncEngine({
     onConflict: handleSyncConflict,
     onSyncComplete: handleSyncComplete,
@@ -294,13 +298,28 @@ export function useCloudSync({
     };
   }, []);
 
-  const handleResolveConflict = useCallback((choice: 'local' | 'remote') => {
+  const handleResolveConflict = useCallback(async (choice: 'local' | 'remote' | 'merge') => {
+    if (!currentConflict) return;
+    // 解决前自动把即将被覆盖的一侧存入云端备份，避免误选后无法找回
+    if (!isReadOnly) {
+      const overwritten = choice === 'remote' ? currentConflict.localData : currentConflict.remoteData;
+      const { meta: _meta, ...payload } = overwritten;
+      const backedUp = await createBackup(payload);
+      if (backedUp) {
+        notify('已自动备份被覆盖的版本到云端备份', 'info');
+      } else {
+        notify('自动备份未成功，仍会继续解决冲突；建议解决后手动创建一次备份', 'warning');
+      }
+    }
     if (choice === 'local' && currentConflict) {
+      suppressNextAutoSyncRef.current = true;
+    }
+    if (choice === 'merge') {
       suppressNextAutoSyncRef.current = true;
     }
     resolveSyncConflict(choice);
     setSyncConflictOpen(false);
-  }, [currentConflict, resolveSyncConflict]);
+  }, [currentConflict, isReadOnly, createBackup, notify, resolveSyncConflict]);
 
   const handleManualSync = useCallback(async () => {
     await pushToCloud(buildCurrentSyncData());
@@ -436,10 +455,43 @@ export function useCloudSync({
     return true;
   }, [ensureEditable, confirm, deleteBackup, notify]);
 
+  const handleRetryOutbox = useCallback(async () => {
+    if (!ensureEditable('重试同步')) return false;
+    const success = await retryOutbox();
+    if (success) {
+      notify('待同步数据已推送', 'success');
+    } else {
+      notify('重试失败，请检查网络或同步密码', 'error');
+    }
+    return success;
+  }, [ensureEditable, retryOutbox, notify]);
+
+  const handleDiscardOutbox = useCallback(async () => {
+    if (!ensureEditable('丢弃待同步数据')) return;
+    if (!outbox) return;
+    const confirmed = await confirm({
+      title: '丢弃待同步数据',
+      message: '本地尚未成功推送到云端的最新改动将被放弃。确定继续吗？',
+      confirmText: '丢弃',
+      cancelText: '取消',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
+    discardOutbox();
+    notify('已丢弃待同步快照', 'info');
+  }, [ensureEditable, outbox, confirm, discardOutbox, notify]);
+
   return {
     syncStatus,
     syncError: lastError,
     lastSyncTime,
+    outbox,
+    outboxPendingCount: outbox ? 1 : 0,
+    outboxSavedAt: outbox?.savedAt ?? null,
+    outboxAttempts: outbox?.attempts ?? 0,
+    isOnline,
+    handleRetryOutbox,
+    handleDiscardOutbox,
     syncConflictOpen,
     setSyncConflictOpen,
     currentConflict,

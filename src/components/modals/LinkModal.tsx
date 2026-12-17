@@ -18,7 +18,10 @@ import {
   Network,
   Plus,
   Shapes,
-  Star
+  Star,
+  Tags,
+  ListPlus,
+  X as XIcon
 } from 'lucide-react';
 import { LinkItem, LinkRoute, Category, AIConfig, CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { generateLinkDescription, suggestCategory, isAIConfigReady } from '../../services/geminiService';
@@ -46,11 +49,15 @@ import { DarkIconTreatment, detectImageDarkTreatment } from '../../utils/darkIco
 import { FAVICON_CACHE_KEY } from '../../utils/constants';
 import { compressIconFile, formatByteSize } from '../../utils/imageCompress';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
+import { normalizeTags } from '../../utils/tags';
+import { extractUrlsFromText } from '../../utils/batchUrls';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface LinkModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (link: Omit<LinkItem, 'id' | 'createdAt'>) => void;
+  onBatchAdd?: (links: Array<Omit<LinkItem, 'id' | 'createdAt'>>) => void;
   onDelete?: (id: string) => void;
   categories: Category[];
   existingLinks?: LinkItem[];
@@ -88,9 +95,10 @@ const LinkModal: React.FC<LinkModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  onBatchAdd,
   onDelete,
   categories,
-  existingLinks = [],
+  existingLinks,
   initialData,
   aiConfig,
   defaultCategoryId,
@@ -103,6 +111,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
   readOnly = false
 }) => {
   const isEditRecord = Boolean(initialData?.id);
+  const existingLinkList: LinkItem[] = existingLinks ?? [];
 
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
@@ -110,6 +119,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
   const [showRoutesEditor, setShowRoutesEditor] = useState(false);
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
+  const [tagsText, setTagsText] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id || 'common');
   const [pinned, setPinned] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -127,6 +137,11 @@ const LinkModal: React.FC<LinkModalProps> = ({
   const [showMoreOptions, setShowMoreOptions] = useState(false);
 
   const [showIconLibraryPanel, setShowIconLibraryPanel] = useState(false);
+  const [showBatchPanel, setShowBatchPanel] = useState(false);
+  const [batchText, setBatchText] = useState('');
+  const [batchFetched, setBatchFetched] = useState<Record<string, { title: string; icon: string; status: 'idle' | 'fetching' | 'done' | 'error' }>>({});
+  const [batchTitles, setBatchTitles] = useState<Record<string, string>>({});
+  const [isBatchFetching, setIsBatchFetching] = useState(false);
 
   const [iconCandidates, setIconCandidates] = useState<SiteIconCandidate[]>([]);
   const [failedCandidateUrls, setFailedCandidateUrls] = useState<Set<string>>(() => new Set());
@@ -144,12 +159,20 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
   const { notify } = useDialog();
 
+  const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
+
+  const batchUrls = useMemo(() => (
+    showBatchPanel && !isEditRecord
+      ? extractUrlsFromText(batchText, existingLinkList.map(link => link.url))
+      : []
+  ), [showBatchPanel, isEditRecord, batchText, existingLinkList]);
+
   const resolvedPreviewIcon = useMemo(() => resolveIconUrl(icon), [icon]);
   const enablePreviewCors = resolvedPreviewIcon.startsWith('https://') && isCorsSafeIconUrl(resolvedPreviewIcon);
   const rootOriginUrl = useMemo(() => extractRootOriginUrl(url), [url]);
   const duplicateInfo = useMemo(
-    () => findDuplicateLinks(url, existingLinks, initialData?.id),
-    [url, existingLinks, initialData?.id]
+    () => findDuplicateLinks(url, existingLinkList, initialData?.id),
+    [url, existingLinkList, initialData?.id]
   );
 
   const categoryNameMap = useMemo(() => {
@@ -181,6 +204,11 @@ const LinkModal: React.FC<LinkModalProps> = ({
       setSuggestedTitle('');
       setMetaNotice(null);
       setShowIconLibraryPanel(false);
+      setShowBatchPanel(false);
+      setBatchText('');
+      setBatchFetched({});
+      setBatchTitles({});
+      setIsBatchFetching(false);
     }
   }, [isOpen]);
 
@@ -212,6 +240,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
         setShowRoutesEditor(initialRoutes.length > 0);
         setDescription(initialData.description || '');
         setNote(initialData.note || '');
+        setTagsText(Array.isArray(initialData.tags) ? initialData.tags.join(', ') : '');
         const fallbackCategory = defaultCategoryId && categories.find(cat => cat.id === defaultCategoryId)
           ? defaultCategoryId
           : (categories[0]?.id || 'common');
@@ -229,6 +258,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
         setShowRoutesEditor(false);
         setDescription('');
         setNote('');
+        setTagsText('');
         const defaultCategory = defaultCategoryId && categories.find(cat => cat.id === defaultCategoryId);
         setCategoryId(defaultCategory ? defaultCategoryId : (categories[0]?.id || 'common'));
         setPinned(false);
@@ -455,6 +485,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
       iconTone: iconTone || undefined,
       description,
       note: normalizeLinkNote(note),
+      tags: normalizeTags(tagsText).length > 0 ? normalizeTags(tagsText) : undefined,
       categoryId,
       pinned,
       hidden
@@ -475,6 +506,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
       setIcon('');
       setDescription('');
       setNote('');
+      setTagsText('');
       setPinned(false);
       setHidden(false);
       setIconTone('');
@@ -627,6 +659,80 @@ const LinkModal: React.FC<LinkModalProps> = ({
     setIconToneInput('');
   };
 
+  const fetchBatchMetadata = async () => {
+    if (batchUrls.length === 0 || isBatchFetching) return;
+    setIsBatchFetching(true);
+    const queue = batchUrls.filter(url => batchFetched[url]?.status !== 'done');
+    setBatchFetched(prev => {
+      const next = { ...prev };
+      queue.forEach(url => {
+        next[url] = {
+          title: prev[url]?.title || '',
+          icon: prev[url]?.icon || '',
+          status: 'fetching'
+        };
+      });
+      return next;
+    });
+
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < queue.length) {
+        const targetUrl = queue[cursor];
+        cursor += 1;
+        try {
+          const result = await fetchSiteMetadata(targetUrl);
+          setBatchFetched(prev => ({
+            ...prev,
+            [targetUrl]: {
+              title: result.title || '',
+              icon: result.icons[0]?.url || '',
+              status: result.ok ? 'done' : 'error'
+            }
+          }));
+          if (result.title) {
+            setBatchTitles(prev => (prev[targetUrl] === undefined ? { ...prev, [targetUrl]: result.title } : prev));
+          }
+        } catch {
+          setBatchFetched(prev => ({
+            ...prev,
+            [targetUrl]: { title: '', icon: '', status: 'error' }
+          }));
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, () => worker()));
+    setIsBatchFetching(false);
+  };
+
+  const handleBatchAdd = () => {
+    if (!onBatchAdd || batchUrls.length === 0) return;
+    const fallbackCategory = categoryId || categories[0]?.id || 'common';
+    const items = batchUrls.map((targetUrl) => {
+      let hostTitle = targetUrl;
+      try {
+        hostTitle = new URL(targetUrl).hostname.replace(/^www\./, '');
+      } catch {
+        // keep raw URL as title fallback
+      }
+      const title = (batchTitles[targetUrl] || batchFetched[targetUrl]?.title || hostTitle).trim().slice(0, 120) || hostTitle;
+      const tags = normalizeTags(tagsText);
+      return {
+        title,
+        url: targetUrl,
+        categoryId: fallbackCategory,
+        description: '',
+        icon: batchFetched[targetUrl]?.icon || '',
+        tags: tags.length > 0 ? tags : undefined,
+        pinned: false,
+        hidden: false
+      };
+    });
+    onBatchAdd(items);
+    notify(`已添加 ${items.length} 条链接`, 'success');
+    onClose();
+  };
+
   if (!isOpen) return null;
 
   const extraTags: string[] = [];
@@ -639,7 +745,12 @@ const LinkModal: React.FC<LinkModalProps> = ({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 dark:border-slate-800 transition-transform duration-300 flex flex-col max-h-[90vh]"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEditRecord ? '编辑链接' : '添加新链接'}
+        tabIndex={-1}
+        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 dark:border-slate-800 transition-transform duration-300 flex flex-col max-h-[90vh] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -649,20 +760,39 @@ const LinkModal: React.FC<LinkModalProps> = ({
           </h3>
           <div className="flex items-center gap-2">
             {!isEditRecord && (
-              <div
-                className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+              <button
+                type="button"
+                aria-pressed={batchMode}
                 onClick={() => setBatchMode(!batchMode)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
               >
                 <div className={`w-2 h-2 rounded-full ${batchMode ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-400 select-none">
                   {batchMode ? '批量模式已开' : '批量模式'}
                 </span>
-              </div>
+              </button>
+            )}
+
+            {!isEditRecord && onBatchAdd && (
+              <button
+                type="button"
+                onClick={() => setShowBatchPanel(prev => !prev)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${
+                  showBatchPanel
+                    ? 'bg-accent/10 border-accent/40 text-accent'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
+                title="批量粘贴多条网址"
+              >
+                <ListPlus size={14} />
+                <span className="hidden sm:inline">批量粘贴</span>
+              </button>
             )}
 
             <button
               type="button"
               onClick={onClose}
+              aria-label="关闭"
               className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
             >
               <X size={20} strokeWidth={2} />
@@ -671,6 +801,114 @@ const LinkModal: React.FC<LinkModalProps> = ({
         </div>
 
         <form onSubmit={handleSave} className="flex flex-col flex-1 min-h-0">
+          {showBatchPanel && !isEditRecord ? (
+            <>
+              <div className="flex-1 overflow-y-auto scrollbar-stable p-6 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="ynav-batch-urls">
+                    批量粘贴网址
+                  </label>
+                  <textarea
+                    id="ynav-batch-urls"
+                    value={batchText}
+                    onChange={(e) => setBatchText(e.target.value)}
+                    rows={5}
+                    placeholder={'每行一个网址，例如：\nhttps://example.com\nhttps://another.example.com'}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-xs font-mono min-h-[120px] resize-y"
+                  />
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>已识别 {batchUrls.length} 个新网址（自动跳过重复与无效地址）</span>
+                    <button
+                      type="button"
+                      onClick={() => void fetchBatchMetadata()}
+                      disabled={batchUrls.length === 0 || isBatchFetching}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                      {isBatchFetching ? <Loader2 size={12} className="animate-spin" /> : <Globe size={12} />}
+                      {isBatchFetching ? '抓取中…' : '抓取标题与图标'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">添加到分类</label>
+                    <select
+                      value={categoryId}
+                      onChange={(e) => setCategoryId(e.target.value)}
+                      className="w-full px-3 py-2 text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-slate-300 dark:focus:ring-slate-600"
+                    >
+                      {flattenCategoryTree(categories).map(({ cat, depth }) => (
+                        <option key={cat.id} value={cat.id}>
+                          {depth > 0 ? `\u00A0\u00A0\u00A0└ ${cat.name}` : cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">统一标签（可选）</label>
+                    <input
+                      type="text"
+                      value={tagsText}
+                      onChange={(e) => setTagsText(e.target.value)}
+                      placeholder="用逗号或空格分隔"
+                      className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-blue-500 outline-none"
+                    />
+                  </div>
+                </div>
+
+                {batchUrls.length > 0 && (
+                  <ul className="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 max-h-56 overflow-y-auto">
+                    {batchUrls.map(targetUrl => {
+                      const meta = batchFetched[targetUrl];
+                      let host = targetUrl;
+                      try { host = new URL(targetUrl).hostname.replace(/^www\./, ''); } catch { /* keep url */ }
+                      return (
+                        <li key={targetUrl} className="px-3 py-2 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={batchTitles[targetUrl] ?? ''}
+                              onChange={(e) => setBatchTitles(prev => ({ ...prev, [targetUrl]: e.target.value }))}
+                              placeholder={meta?.title || host}
+                              aria-label={`${host} 的标题`}
+                              className="flex-1 min-w-0 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-accent"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setBatchText(prev => prev.split(/\s+/).filter(token => token !== targetUrl).join('\n'))}
+                              aria-label={`移除 ${host}`}
+                              className="p-1 rounded text-slate-400 hover:text-red-500"
+                            >
+                              <XIcon size={13} />
+                            </button>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                            <span className="truncate font-mono">{targetUrl}</span>
+                            <span className="shrink-0">
+                              {meta?.status === 'fetching' ? '抓取中…' : meta?.status === 'done' ? '已抓取' : meta?.status === 'error' ? '抓取失败' : ''}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+              <div className="px-6 pb-6 pt-3 border-t border-slate-100 dark:border-slate-800/50 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleBatchAdd}
+                  disabled={batchUrls.length === 0 || isBatchFetching}
+                  className="w-full bg-slate-900 dark:bg-accent text-white font-bold py-3.5 px-4 rounded-xl hover:bg-slate-800 dark:hover:bg-accent/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm flex items-center justify-center gap-2"
+                >
+                  <Plus size={16} />
+                  添加 {batchUrls.length} 条链接
+                </button>
+              </div>
+            </>
+          ) : (
+          <>
           <div className="flex-1 overflow-y-auto scrollbar-stable p-6 space-y-4">
             {/* Top Actions Row: Pin, Hidden, Delete, Category */}
             <div className="flex items-center justify-between gap-2">
@@ -1121,6 +1359,34 @@ const LinkModal: React.FC<LinkModalProps> = ({
               />
             </div>
 
+            {/* 4.5 Tags */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5" htmlFor="ynav-link-tags">
+                <Tags size={12} />
+                标签
+              </label>
+              <input
+                id="ynav-link-tags"
+                type="text"
+                value={tagsText}
+                onChange={(e) => setTagsText(e.target.value)}
+                placeholder="用逗号或空格分隔，如：工作 React 工具"
+                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm"
+              />
+              {normalizeTags(tagsText).length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {normalizeTags(tagsText).slice(0, 8).map(tag => (
+                    <span
+                      key={tag}
+                      className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-accent/10 text-accent"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* 5. Collapsible More Options (Note & Icon Tone) */}
             <div className="rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/60 dark:bg-slate-800/30 overflow-hidden">
               <button
@@ -1210,6 +1476,8 @@ const LinkModal: React.FC<LinkModalProps> = ({
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"></path><path d="M12 5l7 7-7 7"></path></svg>
             </button>
           </div>
+          </>
+          )}
         </form>
       </div>
     </div>

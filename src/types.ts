@@ -40,6 +40,7 @@ export interface LinkItem {
   iconTone?: string;
   description?: string;
   note?: string;
+  tags?: string[]; // 标签（用于筛选与搜索）
   categoryId: string;
   createdAt: number;
   hidden?: boolean; // Hidden (requires password to reveal in webmaster mode)

@@ -12,4 +12,5 @@ export { useSyncEngine, buildSyncData } from './useSyncEngine';
 export { useWebmasterAuth } from './useWebmasterAuth';
 export { usePrivateVault } from './usePrivateVault';
 export { useCloudSync } from './useCloudSync';
+export { useHealthCheck } from './useHealthCheck';
 

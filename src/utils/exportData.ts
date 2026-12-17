@@ -95,6 +95,7 @@ export function buildSelectiveExportPayload({
         ...(link.iconTone ? { iconTone: link.iconTone } : {}),
         ...(link.description ? { description: link.description } : {}),
         ...(includeNotes && link.note ? { note: link.note } : {}),
+        ...(Array.isArray(link.tags) && link.tags.length > 0 ? { tags: [...link.tags] } : {}),
         ...(includeHidden && link.hidden ? { hidden: true } : {}),
         ...(link.pinned ? { pinned: true } : {}),
         ...(link.pinnedOrder !== undefined ? { pinnedOrder: link.pinnedOrder } : {}),

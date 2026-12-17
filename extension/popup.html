@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>保存到 Dataoer Nav</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="popup">
+    <h1>保存到 Dataoer Nav</h1>
+    <p class="hint">先填写你自己的 Dataoer Nav 地址，仅保存在本机浏览器扩展存储中。</p>
+    <label for="site-url">站点地址</label>
+    <div class="row">
+      <input id="site-url" type="url" placeholder="https://your-nav.example.com" autocomplete="off" />
+      <button id="save-site" type="button">保存</button>
+    </div>
+    <button id="save-current" type="button" class="primary" disabled>保存当前页面</button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 > 评估日期：2026-12-17
 > 评估基线：v0.2.5（`main` @ `f89599b`）
 > 评估范围：仓库全部源码（`worker/` 约 1.6k 行、`src/` 约 24k 行、10 个测试文件 58 项单测）、线上站点实测（桌面与窄屏）、同类开源项目调研
-> 文档状态：建议稿，尚未开始实施
+> 文档状态：第一批与第二批主体已完成；未实施的增强项在对应条目中单独注明
 
 ## 1. 总体判断
 
@@ -295,12 +295,12 @@
 
 ### 第二批（P1，约 1–2 周）
 
-- [ ] 链接健康巡检（Worker 端点 + 卡片徽标 + 可选手动/Cron）
-- [ ] 标签体系 + 搜索相关度/拼音 + 命令面板与快捷键
-- [ ] 浏览器扩展 / Web Share Target / 批量粘贴 URL
-- [ ] PWA 离线 + outbox 持久化
-- [ ] 冲突差异视图与合并；回收站 / 撤销；HTML 书签导出
-- [ ] 移动端触控与可访问性修复（aria-label、焦点陷阱、focus-visible）
+- [x] 链接健康巡检（Worker 端点 + 手动巡检 + 卡片徽标 + 忽略名单；Cron 定时巡检留待后续）
+- [x] 标签体系 + 搜索相关度/拼音 + 命令面板与快捷键（保存筛选视图、最近打开留待后续）
+- [x] 浏览器扩展 / Web Share Target / 批量粘贴 URL / 页面拖拽导入
+- [x] PWA 离线 + outbox 持久化（离线壳缓存、恢复在线自动退避重试）
+- [x] 冲突差异视图与合并；回收站 / 撤销；HTML 书签导出
+- [x] 移动端触控与可访问性修复（aria-label、焦点陷阱、focus-visible、键盘快捷键）
 
 ### 第三批（P2，灵活排期）
 
@@ -316,3 +316,5 @@
 - 运行 `npm run check`（typecheck + 58 项测试 + build）与 `npm audit`（0 漏洞）；
 - 用无痕窗口访问线上桌面（1440 宽）与窄屏（500 宽）页面并截图核对；
 - 对比 Homepage、Dashy、Homarr、Linkding、Karakeep、iTab、OneNav 的 README 与公开评测，核对功能与用户反馈；坏链数据来自 Pew Research Center 2024 年报告《When Online Content Disappears》。
+
+第二批完成后验证：`npm run check` 通过（类型检查、68 项单元测试、Vite 构建）；`wrangler deploy --dry-run` 通过；本地 Worker 实测 manifest / service worker 响应头、`/api/v1/health-check` 鉴权与 SSRF 拦截；无头浏览器实测命令面板、设置焦点陷阱、批量粘贴、标签筛选、删除撤销与 Web Share Target 预填。

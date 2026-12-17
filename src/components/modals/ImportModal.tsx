@@ -7,6 +7,7 @@ import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
 import { planCategoryImport } from '../../utils/exportData';
 import { sanitizeLinkRoutes } from '../../utils/linkRoutes';
 import { normalizeUrlForCompare } from '../../utils/linkHelpers';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface ImportModalProps {
     isOpen: boolean;
@@ -17,6 +18,8 @@ interface ImportModalProps {
     onImportSearchConfig?: (searchConfig: SearchConfig) => void;
     onImportAIConfig?: (aiConfig: AIConfig) => void;
     closeOnBackdrop?: boolean;
+    initialFile?: File | null;
+    onFileConsumed?: () => void;
 }
 
 interface ParsedImportLink extends LinkItem {
@@ -45,12 +48,16 @@ const ImportModal: React.FC<ImportModalProps> = ({
     onImport,
     onImportSearchConfig,
     onImportAIConfig,
-    closeOnBackdrop = true
+    closeOnBackdrop = true,
+    initialFile = null,
+    onFileConsumed
 }) => {
     const { notify } = useDialog();
     const [step, setStep] = useState<'upload' | 'preview'>('upload');
     const [file, setFile] = useState<File | null>(null);
     const [analyzing, setAnalyzing] = useState(false);
+    const [isDragActive, setIsDragActive] = useState(false);
+    const lastProcessedFileRef = useRef<File | null>(null);
 
     // Staging Data
     const [parsedLinks, setParsedLinks] = useState<ParsedImportLink[]>([]);
@@ -66,6 +73,10 @@ const ImportModal: React.FC<ImportModalProps> = ({
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const jsonFileInputRef = useRef<HTMLInputElement>(null);
+    const handleCloseRef = useRef<() => void>(() => {});
+    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, () => {
+        handleCloseRef.current();
+    });
 
     const folderOptions = useMemo<FolderOption[]>(() => {
         if (importType !== 'html') return [];
@@ -191,8 +202,6 @@ const ImportModal: React.FC<ImportModalProps> = ({
         };
     };
 
-    if (!isOpen) return null;
-
     const resetState = () => {
         setStep('upload');
         setFile(null);
@@ -202,17 +211,18 @@ const ImportModal: React.FC<ImportModalProps> = ({
         setParsedAIConfig(null);
         setImportType('html');
         setSelectedFolderKeys(new Set());
+        setIsDragActive(false);
+        lastProcessedFileRef.current = null;
     };
 
     const handleClose = () => {
         resetState();
         onClose();
     };
+    handleCloseRef.current = handleClose;
 
-    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, type: 'html' | 'json') => {
-        const selectedFile = e.target.files?.[0];
-        if (!selectedFile) return;
-
+    const processFile = async (selectedFile: File, type: 'html' | 'json') => {
+        lastProcessedFileRef.current = selectedFile;
         setFile(selectedFile);
         setAnalyzing(true);
         setImportType(type);
@@ -255,6 +265,44 @@ const ImportModal: React.FC<ImportModalProps> = ({
         }
     };
 
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'html' | 'json') => {
+        const selectedFile = e.target.files?.[0];
+        if (!selectedFile) return;
+        void processFile(selectedFile, type);
+        e.target.value = '';
+    };
+
+    const resolveDroppedType = (droppedFile: File): 'html' | 'json' | null => {
+        const name = droppedFile.name.toLowerCase();
+        if (name.endsWith('.html') || name.endsWith('.htm')) return 'html';
+        if (name.endsWith('.json')) return 'json';
+        return null;
+    };
+
+    const handleDroppedFile = (droppedFile: File | undefined | null) => {
+        if (!droppedFile) return;
+        const type = resolveDroppedType(droppedFile);
+        if (!type) {
+            notify('仅支持拖入 HTML 书签文件或 JSON 备份文件', 'warning');
+            return;
+        }
+        void processFile(droppedFile, type);
+    };
+
+    useEffect(() => {
+        if (!isOpen || !initialFile) return;
+        if (lastProcessedFileRef.current === initialFile) return;
+        const type = resolveDroppedType(initialFile);
+        if (!type) {
+            notify('仅支持导入 HTML 书签文件或 JSON 备份文件', 'warning');
+        } else {
+            void processFile(initialFile, type);
+        }
+        onFileConsumed?.();
+    }, [isOpen, initialFile]);
+
+    if (!isOpen) return null;
+
     const executeImport = () => {
         const linksToImport = uniqueNewLinks.map(({ isDuplicate, folderPath, ...link }) => link);
         let finalLinks = [...linksToImport];
@@ -296,16 +344,43 @@ const ImportModal: React.FC<ImportModalProps> = ({
             onClick={closeOnBackdrop ? handleClose : undefined}
         >
             <div
-                className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700"
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label="导入书签"
+                tabIndex={-1}
+                className={`relative bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border transition-colors outline-none ${
+                    isDragActive ? 'border-accent ring-2 ring-accent/30' : 'border-slate-200 dark:border-slate-700'
+                }`}
                 onClick={(e) => e.stopPropagation()}
+                onDragOver={(e) => {
+                    if (!Array.from(e.dataTransfer.types || []).includes('Files')) return;
+                    e.preventDefault();
+                    setIsDragActive(true);
+                }}
+                onDragLeave={(e) => {
+                    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+                    setIsDragActive(false);
+                }}
+                onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragActive(false);
+                    handleDroppedFile(e.dataTransfer.files?.[0]);
+                }}
             >
+                {isDragActive && (
+                    <div className="absolute inset-0 z-20 bg-white/85 dark:bg-slate-800/85 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-accent pointer-events-none">
+                        <Upload size={28} />
+                        <span className="text-sm font-semibold">松开鼠标导入书签 / JSON 文件</span>
+                    </div>
+                )}
 
                 {/* Header */}
                 <div className="flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                     <h3 className="text-lg font-semibold dark:text-white flex items-center gap-2">
                         <Upload size={20} className="text-accent" /> 导入书签
                     </h3>
-                    <button onClick={handleClose} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors">
+                    <button onClick={handleClose} aria-label="关闭导入对话框" className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors">
                         <X className="w-5 h-5 dark:text-slate-400" />
                     </button>
                 </div>
@@ -338,7 +413,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                         </div>
                                         <div className="text-center">
                                             <p className="text-sm font-medium dark:text-white">点击选择 HTML 文件</p>
-                                            <p className="text-xs text-slate-500 mt-1">支持 Chrome, Edge, Firefox 导出的书签</p>
+                                            <p className="text-xs text-slate-500 mt-1">支持 Chrome, Edge, Firefox 导出的书签，也可直接拖入文件</p>
                                         </div>
                                     </>
                                 )}

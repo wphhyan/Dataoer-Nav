@@ -10,7 +10,9 @@ import {
   Eye,
   EyeOff,
   Network,
-  ExternalLink
+  ExternalLink,
+  Activity,
+  CircleSlash
 } from 'lucide-react';
 import { Category, LinkItem } from '../../types';
 import { flattenCategoryTree } from '../../utils/categoryTree';
@@ -34,6 +36,9 @@ interface ContextMenuProps {
   onDeleteLink: () => void;
   onTogglePin: () => void;
   onToggleHidden: () => void;
+  onCheckHealth?: () => void;
+  onToggleHealthIgnore?: () => void;
+  healthIgnored?: boolean;
 }
 
 interface MenuItemDef {
@@ -61,7 +66,10 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
   onMoveLink,
   onDeleteLink,
   onTogglePin,
-  onToggleHidden
+  onToggleHidden,
+  onCheckHealth,
+  onToggleHealthIgnore,
+  healthIgnored = false
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -168,6 +176,12 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
       { icon: linkHidden ? Eye : EyeOff, label: linkHidden ? '取消隐藏' : '隐藏链接', onClick: onToggleHidden },
       { icon: Edit2, label: '编辑链接', onClick: onEditLink },
       { icon: Pin, label: '置顶/取消置顶', onClick: onTogglePin },
+      ...(onCheckHealth ? [{ icon: Activity, label: '检查链接可用性', onClick: onCheckHealth }] : []),
+      ...(onToggleHealthIgnore ? [{
+        icon: CircleSlash,
+        label: healthIgnored ? '取消忽略巡检' : '忽略此链接巡检',
+        onClick: onToggleHealthIgnore
+      }] : []),
       { icon: Trash2, label: '删除链接', onClick: onDeleteLink, className: 'text-red-500 dark:text-red-400' }
     ];
 

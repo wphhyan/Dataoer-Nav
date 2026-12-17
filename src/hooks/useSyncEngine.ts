@@ -22,6 +22,7 @@ import {
 } from '../types';
 import {
     SYNC_DEBOUNCE_MS,
+    SYNC_OUTBOX_KEY,
     SYNC_API_ENDPOINT,
     SYNC_META_KEY,
     SYNC_PASSWORD_KEY,
@@ -30,7 +31,26 @@ import {
     getDeviceId,
     getDeviceInfo
 } from '../utils/constants';
-import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage } from '../utils/storage';
+import { mergeSyncData } from '../utils/syncDiff';
+
+export interface SyncOutboxEntry {
+    data: Omit<YNavSyncData, 'meta'>;
+    force: boolean;
+    savedAt: number;
+    attempts: number;
+}
+
+const readOutbox = (): SyncOutboxEntry | null => {
+    const stored = safeGetJsonStorage<SyncOutboxEntry | null>(SYNC_OUTBOX_KEY, null);
+    if (!stored || typeof stored !== 'object' || !stored.data) return null;
+    return {
+        data: stored.data,
+        force: Boolean(stored.force),
+        savedAt: typeof stored.savedAt === 'number' ? stored.savedAt : Date.now(),
+        attempts: typeof stored.attempts === 'number' ? stored.attempts : 0
+    };
+};
 
 // 同步引擎配置
 interface UseSyncEngineOptions {
@@ -45,6 +65,8 @@ interface UseSyncEngineReturn {
     syncStatus: SyncStatus;
     lastSyncTime: number | null;
     lastError: string | null;
+    outbox: SyncOutboxEntry | null;
+    isOnline: boolean;
 
     // 操作
     pullFromCloud: () => Promise<YNavSyncData | null>;
@@ -55,9 +77,13 @@ interface UseSyncEngineReturn {
     deleteBackup: (backupKey: string) => Promise<boolean>;
 
     // 冲突解决
-    resolveConflict: (choice: 'local' | 'remote') => void;
+    resolveConflict: (choice: 'local' | 'remote' | 'merge') => void;
     reportConflict: (conflict: SyncConflict) => void;
     currentConflict: SyncConflict | null;
+
+    // 待推送队列（outbox）
+    retryOutbox: () => Promise<boolean>;
+    discardOutbox: () => void;
 
     // 工具
     cancelPendingSync: () => void;
@@ -100,22 +126,33 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     const [lastSyncTime, setLastSyncTime] = useState<number | null>(null);
     const [currentConflict, setCurrentConflict] = useState<SyncConflict | null>(null);
     const [lastError, setLastError] = useState<string | null>(null);
+    const [outbox, setOutbox] = useState<SyncOutboxEntry | null>(() => readOutbox());
+    const [isOnline, setIsOnline] = useState<boolean>(() => (
+        typeof navigator === 'undefined' ? true : navigator.onLine !== false
+    ));
 
     // Refs for debounce and serialized pushes
     const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pendingData = useRef<Omit<YNavSyncData, 'meta'> | null>(null);
     const isPushingRef = useRef(false);
+    const outboxRef = useRef<SyncOutboxEntry | null>(outbox);
     // 最近一次拉取结果：null=成功（含云端无数据），0=网络异常，其余为 HTTP 状态码
     const lastPullStatusRef = useRef<number | null>(null);
-    const failedPushRef = useRef<{
-        data: Omit<YNavSyncData, 'meta'>;
-        force: boolean;
-    } | null>(null);
     const queuedPushRef = useRef<{
         data: Omit<YNavSyncData, 'meta'>;
         force: boolean;
         preferKeepalive: boolean;
     } | null>(null);
+
+    const persistOutbox = useCallback((entry: SyncOutboxEntry | null) => {
+        outboxRef.current = entry;
+        setOutbox(entry);
+        if (entry) {
+            safeSetJsonStorage(SYNC_OUTBOX_KEY, entry);
+        } else {
+            safeRemoveStorage(SYNC_OUTBOX_KEY);
+        }
+    }, []);
 
     const reportConflict = useCallback((conflict: SyncConflict) => {
         setSyncStatus('conflict');
@@ -295,18 +332,23 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
                 );
                 if (outcome !== 'synced') {
                     if (outcome === 'error') {
-                        const latest = queuedPushRef.current;
-                        failedPushRef.current = latest
-                            ? { data: latest.data, force: latest.force }
-                            : { data: current.data, force: current.force };
-                    } else {
-                        failedPushRef.current = null;
+                        const latest = outboxRef.current;
+                        if (latest) {
+                            // 记录失败次数，由指数退避 effect 或 online 事件触发重试
+                            persistOutbox({ ...latest, attempts: latest.attempts + 1 });
+                        } else {
+                            persistOutbox({
+                                data: current.data,
+                                force: current.force,
+                                savedAt: Date.now(),
+                                attempts: 1
+                            });
+                        }
                     }
                     queuedPushRef.current = null;
                     allSynced = false;
                     break;
                 }
-                failedPushRef.current = null;
                 current = queuedPushRef.current;
                 queuedPushRef.current = null;
             }
@@ -314,8 +356,12 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             isPushingRef.current = false;
         }
 
+        if (allSynced && !pendingData.current && !queuedPushRef.current) {
+            persistOutbox(null);
+        }
+
         return allSynced;
-    }, [executeSinglePush]);
+    }, [executeSinglePush, persistOutbox]);
 
     // 推送数据到云端
     const pushToCloud = useCallback(async (
@@ -327,13 +373,25 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             debounceTimer.current = null;
         }
         pendingData.current = null;
+        persistOutbox({
+            data,
+            force,
+            savedAt: Date.now(),
+            attempts: outboxRef.current?.attempts ?? 0
+        });
         return pushToCloudInternal(data, force, false);
-    }, [pushToCloudInternal]);
+    }, [pushToCloudInternal, persistOutbox]);
 
     // 带 debounce 的推送调度
     const schedulePush = useCallback((data: Omit<YNavSyncData, 'meta'>) => {
         // 存储待推送数据
         pendingData.current = data;
+        persistOutbox({
+            data,
+            force: false,
+            savedAt: Date.now(),
+            attempts: 0
+        });
         if (!isPushingRef.current) {
             setSyncStatus('pending');
         }
@@ -352,7 +410,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
                 void pushToCloudInternal(dataToPush, false, false);
             }
         }, SYNC_DEBOUNCE_MS);
-    }, [pushToCloudInternal]);
+    }, [pushToCloudInternal, persistOutbox]);
 
     // 取消待处理的同步
     const cancelPendingSync = useCallback(() => {
@@ -362,9 +420,9 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         }
         pendingData.current = null;
         queuedPushRef.current = null;
-        failedPushRef.current = null;
+        persistOutbox(null);
         setSyncStatus('idle');
-    }, []);
+    }, [persistOutbox]);
 
     // 创建备份
     const createBackup = useCallback(async (
@@ -478,7 +536,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     }, [onError]);
 
     // 解决冲突
-    const resolveConflict = useCallback((choice: 'local' | 'remote') => {
+    const resolveConflict = useCallback((choice: 'local' | 'remote' | 'merge') => {
         if (!currentConflict) return;
 
         const conflictToResolve = currentConflict;
@@ -488,14 +546,20 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             // 使用本地版本，强制推送
             const { meta: _meta, ...payload } = conflictToResolve.localData;
             void pushToCloud(payload, true);
+        } else if (choice === 'merge') {
+            // 合并两版（同 id 以本地为准，云端独有链接/分类补入），强制推送合并结果
+            const merged = mergeSyncData(conflictToResolve.localData, conflictToResolve.remoteData);
+            const { meta: _meta, ...payload } = merged;
+            void pushToCloud(payload, true);
         } else {
             // 使用云端版本
+            persistOutbox(null);
             saveLocalSyncMeta(conflictToResolve.remoteData.meta);
             setLastSyncTime(conflictToResolve.remoteData.meta.updatedAt);
             setSyncStatus('synced');
             onSyncComplete?.(conflictToResolve.remoteData);
         }
-    }, [currentConflict, pushToCloud, onSyncComplete]);
+    }, [currentConflict, pushToCloud, onSyncComplete, persistOutbox]);
 
     // 页面隐藏或离开时尽量刷出尚在防抖期的待同步数据
     useEffect(() => {
@@ -526,18 +590,76 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         };
     }, [pushToCloudInternal]);
 
-    // 网络恢复后自动重试最近一次失败的推送
+    // 网络状态跟踪 + 恢复在线后立即重试 outbox
     useEffect(() => {
-        const handleOnline = () => {
-            const failed = failedPushRef.current;
-            if (!failed) return;
-            failedPushRef.current = null;
-            void pushToCloudInternal(failed.data, failed.force, false);
+        const canAutoRetry = () => {
+            if (typeof window === 'undefined') return false;
+            const hasPassword = Boolean((safeGetStorage(SYNC_PASSWORD_KEY) || '').trim());
+            const host = window.location.hostname.toLowerCase();
+            const isLocalDev = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+            return hasPassword || isLocalDev;
         };
 
+        const handleOnline = () => {
+            setIsOnline(true);
+            const latest = outboxRef.current;
+            if (!latest || !canAutoRetry() || isPushingRef.current || debounceTimer.current) return;
+            void pushToCloudInternal(latest.data, latest.force, false);
+        };
+        const handleOffline = () => setIsOnline(false);
+
         window.addEventListener('online', handleOnline);
-        return () => window.removeEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
     }, [pushToCloudInternal]);
+
+    // outbox 指数退避自动重试（5s → 10s → 20s → 40s → 80s → 160s → 300s 封顶）
+    useEffect(() => {
+        if (!outbox || currentConflict || !isOnline) return;
+        if (syncStatus === 'syncing' || syncStatus === 'pending') return;
+        if (debounceTimer.current) return;
+        if (typeof window === 'undefined') return;
+
+        const hasPassword = Boolean((safeGetStorage(SYNC_PASSWORD_KEY) || '').trim());
+        const host = window.location.hostname.toLowerCase();
+        const isLocalDev = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+        if (!hasPassword && !isLocalDev) return;
+
+        const delay = Math.min(5000 * (2 ** Math.min(outbox.attempts, 6)), 5 * 60 * 1000);
+        const timer = setTimeout(() => {
+            if (isPushingRef.current || debounceTimer.current) return;
+            const latest = outboxRef.current;
+            if (!latest) return;
+            void pushToCloudInternal(latest.data, latest.force, false);
+        }, delay);
+        return () => clearTimeout(timer);
+    }, [outbox, currentConflict, isOnline, syncStatus, pushToCloudInternal]);
+
+    const retryOutbox = useCallback(async (): Promise<boolean> => {
+        const latest = outboxRef.current;
+        if (!latest) return true;
+        if (debounceTimer.current) {
+            clearTimeout(debounceTimer.current);
+            debounceTimer.current = null;
+        }
+        pendingData.current = null;
+        return pushToCloudInternal(latest.data, latest.force, false);
+    }, [pushToCloudInternal]);
+
+    const discardOutbox = useCallback(() => {
+        if (debounceTimer.current) {
+            clearTimeout(debounceTimer.current);
+            debounceTimer.current = null;
+        }
+        pendingData.current = null;
+        queuedPushRef.current = null;
+        persistOutbox(null);
+        setLastError(null);
+        setSyncStatus('idle');
+    }, [persistOutbox]);
 
     // 清理定时器
     useEffect(() => {
@@ -552,6 +674,8 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         syncStatus,
         lastSyncTime,
         lastError,
+        outbox,
+        isOnline,
         pullFromCloud,
         pushToCloud,
         schedulePush,
@@ -562,7 +686,9 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         reportConflict,
         currentConflict,
         cancelPendingSync,
-        getLastPullStatus
+        getLastPullStatus,
+        retryOutbox,
+        discardOutbox
     };
 }
 

@@ -26,7 +26,13 @@ flowchart LR
   * 首屏仅预加载业务入口与 React 运行时，拖拽排序（`@dnd-kit`）、全量图标选择器（`lucide-react`）与管理弹窗均按需懒加载；字体资源仅保留 `.woff2` 格式。
   * 上传自定义图标时前端自动按最长边 128px 等比缩放并择优压缩为 WebP 或 PNG；站内外链接、书签导入与重定向在全链路拦截危险协议并保留内网裸端口地址；同源 `/favicon/<host>` 代理强制 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: sandbox`。
 * **检索与原生 AI 简介补全**
-  * 顶部搜索栏支持站内即时过滤与多引擎站外跳转（快捷键 `⌘K` / `Ctrl+K` 快速聚焦），AI 模块通过原生 `fetch` 直连 Gemini 或 OpenAI 兼容接口批量生成站点描述。
+  * 链接支持标签（最多 20 个/条）与 AND/OR 筛选；站内搜索按标题、标签、描述、备注、URL、线路分级计算相关度，并支持全拼 / 首字母匹配（拼音表按需加载）。
+  * `⌘K` / `Ctrl+K` 打开命令面板，可跳转分类、切换主题与视图、导入导出、执行巡检或直接站内/站外搜索；同时支持 `/`、`N`、`1–9`、`?`、`Esc` 快捷键。AI 模块通过原生 `fetch` 直连 Gemini 或 OpenAI 兼容接口批量生成站点描述。
+* **采集入口与数据安全网**
+  * 支持批量粘贴 URL、页面拖拽导入书签 HTML / JSON、PWA Web Share Target 与 `extension/` 下的 MV3 浏览器扩展（扩展仅保存你填写的站点地址与当前页网址/标题）。
+  * 删除公开链接进入 30 天回收站并支持 toast 撤销；同步冲突提供差异摘要、两侧对比、合并与自动备份；导出支持 JSON 与浏览器书签 HTML。
+  * 链接巡检通过站长密码鉴权的 `POST /api/v1/health-check` 手动触发，只返回状态不写 KV；使用逐跳重定向校验与私网/回环拦截，并限制 URL 数量、超时与并发。
+  * PWA 缓存应用壳与静态资源、排除 `/api/*` 与 `/favicon/*`；同步 outbox 持久化失败快照，恢复在线后自动指数退避重试。
 
 ## 快速上手与部署
 
@@ -77,7 +83,10 @@ Dataoer-Nav/
 ├── index.html                  # 页面入口
 ├── public/
 │   ├── theme-init.js           # 首屏防闪烁主题初始化（满足 CSP script-src 'self'）
+│   ├── manifest.webmanifest    # PWA 配置与 Web Share Target
+│   ├── sw.js                   # 应用壳 / 静态资源离线缓存
 │   └── _headers                # 静态资源长期缓存与全站安全响应头（CSP / HSTS 等）
+├── extension/                  # MV3 浏览器扩展（安装说明见 extension/README.md）
 ├── docs/
 │   └── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
 ├── worker/

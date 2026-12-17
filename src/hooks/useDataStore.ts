@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { LinkItem, Category, DEFAULT_CATEGORIES, INITIAL_LINKS } from '../types';
 import { LOCAL_STORAGE_KEY, FAVICON_CACHE_KEY } from '../utils/constants';
 import { isFaviconServiceUrl } from '../utils/iconUrl';
@@ -8,6 +8,14 @@ import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
 import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage } from '../utils/storage';
 import { useDialog } from '../components/ui/DialogProvider';
+import { normalizeTags } from '../utils/tags';
+import {
+    RECYCLE_BIN_KEY,
+    RecycleBinEntry,
+    appendToRecycleBin,
+    pruneRecycleBin,
+    removeRecycleEntry
+} from '../utils/recycleBin';
 
 function moveArrayItem<T>(list: T[], fromIndex: number, toIndex: number): T[] {
     const next = list.slice();
@@ -19,9 +27,28 @@ function moveArrayItem<T>(list: T[], fromIndex: number, toIndex: number): T[] {
 export const useDataStore = () => {
     const [links, setLinks] = useState<LinkItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
+    const [recycleBin, setRecycleBin] = useState<RecycleBinEntry[]>([]);
     const [isLoaded, setIsLoaded] = useState(false);
     const [hasPersistedData, setHasPersistedData] = useState(false);
     const { notify } = useDialog();
+    const linksRef = useRef<LinkItem[]>(links);
+    const categoriesRef = useRef<Category[]>(categories);
+    const recycleBinRef = useRef<RecycleBinEntry[]>(recycleBin);
+    linksRef.current = links;
+    categoriesRef.current = categories;
+    recycleBinRef.current = recycleBin;
+
+    const persistRecycleBin = useCallback((next: RecycleBinEntry[]) => {
+        const pruned = pruneRecycleBin(next);
+        recycleBinRef.current = pruned;
+        setRecycleBin(pruned);
+        safeSetJsonStorage(RECYCLE_BIN_KEY, pruned);
+    }, []);
+
+    useEffect(() => {
+        const stored = safeGetJsonStorage<unknown>(RECYCLE_BIN_KEY, []);
+        setRecycleBin(pruneRecycleBin(stored));
+    }, []);
 
     // 加载本地图标缓存
     const loadLinkIcons = useCallback((linksToLoad: LinkItem[]) => {
@@ -78,7 +105,11 @@ export const useDataStore = () => {
                 const validCategoryIds = new Set(loadedCategories.map((c: Category) => c.id));
                 const fallbackCategoryId = loadedCategories.find((c: Category) => c.id === 'common')?.id
                     || loadedCategories[0]?.id;
-                let loadedLinks = parsed.links || INITIAL_LINKS;
+                let loadedLinks: LinkItem[] = (parsed.links || INITIAL_LINKS).map((link: LinkItem) => {
+                    if (!Array.isArray(link.tags)) return link;
+                    const tags = normalizeTags(link.tags);
+                    return tags.length > 0 ? { ...link, tags } : { ...link, tags: undefined };
+                });
                 if (fallbackCategoryId) {
                     loadedLinks = loadedLinks.map((link: LinkItem) => {
                         if (!validCategoryIds.has(link.categoryId)) {
@@ -105,6 +136,8 @@ export const useDataStore = () => {
 
     const updateData = useCallback((newLinks: LinkItem[], newCategories: Category[]) => {
         // 1. Optimistic UI Update
+        linksRef.current = newLinks;
+        categoriesRef.current = newCategories;
         setLinks(newLinks);
         setCategories(newCategories);
 
@@ -135,6 +168,10 @@ export const useDataStore = () => {
         const newLink: LinkItem = {
             ...data,
             url: processedUrl,
+            tags: (() => {
+                const normalized = normalizeTags(data.tags);
+                return normalized.length > 0 ? normalized : undefined;
+            })(),
             ...(sanitizedRoutes ? { routes: sanitizedRoutes } : { routes: undefined }),
             id: generateId(),
             createdAt: Date.now(),
@@ -163,6 +200,53 @@ export const useDataStore = () => {
         }
     }, [links, categories, updateData, notify]);
 
+    /** 批量添加（批量粘贴 URL 场景） */
+    const addLinks = useCallback((items: Array<Omit<LinkItem, 'id' | 'createdAt'>>) => {
+        const prepared: Array<Omit<LinkItem, 'id' | 'createdAt'>> = [];
+        const seenUrls = new Set(links.map(link => `${link.url}|${link.categoryId}`));
+        for (const item of items) {
+            const processedUrl = normalizeSafeHttpUrl(item.url);
+            if (!processedUrl) continue;
+            const dedupeKey = `${processedUrl}|${item.categoryId}`;
+            if (seenUrls.has(dedupeKey)) continue;
+            seenUrls.add(dedupeKey);
+            const normalizedTags = normalizeTags(item.tags);
+            const sanitizedRoutes = sanitizeLinkRoutes(item.routes);
+            prepared.push({
+                ...item,
+                url: processedUrl,
+                tags: normalizedTags.length > 0 ? normalizedTags : undefined,
+                ...(sanitizedRoutes ? { routes: sanitizedRoutes } : { routes: undefined })
+            });
+        }
+        if (prepared.length === 0) {
+            notify('没有可添加的新链接', 'info');
+            return 0;
+        }
+
+        const maxOrderByCategory = new Map<string, number>();
+        links.forEach(link => {
+            if (link.pinned) return;
+            const current = maxOrderByCategory.get(link.categoryId) ?? -1;
+            maxOrderByCategory.set(link.categoryId, Math.max(current, link.order ?? 0));
+        });
+
+        const now = Date.now();
+        const newLinks: LinkItem[] = prepared.map((item, index) => {
+            const nextOrder = (maxOrderByCategory.get(item.categoryId) ?? -1) + 1;
+            maxOrderByCategory.set(item.categoryId, nextOrder);
+            return {
+                ...item,
+                id: generateId(),
+                createdAt: now + index,
+                order: nextOrder
+            };
+        });
+
+        updateData([...links, ...newLinks], categories);
+        return newLinks.length;
+    }, [links, categories, updateData, notify]);
+
     const updateLink = useCallback((data: Omit<LinkItem, 'createdAt'>) => {
         const processedUrl = normalizeSafeHttpUrl(data.url);
         if (!processedUrl) {
@@ -176,6 +260,10 @@ export const useDataStore = () => {
                     ...l,
                     ...data,
                     url: processedUrl,
+                    tags: (() => {
+                        const normalized = normalizeTags(data.tags);
+                        return normalized.length > 0 ? normalized : undefined;
+                    })(),
                     ...(sanitizedRoutes ? { routes: sanitizedRoutes } : { routes: undefined })
                 }
                 : l
@@ -183,9 +271,65 @@ export const useDataStore = () => {
         updateData(updated, categories);
     }, [links, categories, updateData, notify]);
 
+    /** 软删除：把链接移入回收站（保留 30 天，可恢复），返回本次新增的回收站条目 */
+    const trashLinks = useCallback((ids: string[]): RecycleBinEntry[] => {
+        const idSet = new Set(ids);
+        const removed = links.filter(link => idSet.has(link.id));
+        if (removed.length === 0) return [];
+        const previousIds = new Set(recycleBin.map(entry => entry.id));
+        const nextBin = appendToRecycleBin(recycleBin, removed);
+        persistRecycleBin(nextBin);
+        updateData(links.filter(link => !idSet.has(link.id)), categories);
+        return nextBin.filter(entry => !previousIds.has(entry.id));
+    }, [links, categories, recycleBin, persistRecycleBin, updateData]);
+
     const deleteLink = useCallback((id: string) => {
-        updateData(links.filter(l => l.id !== id), categories);
-    }, [links, categories, updateData]);
+        trashLinks([id]);
+    }, [trashLinks]);
+
+    const restoreRecycleEntries = useCallback((entryIds: string[]): number => {
+        const idSet = new Set(entryIds);
+        const entries = recycleBinRef.current.filter(item => idSet.has(item.id));
+        if (entries.length === 0) return 0;
+
+        persistRecycleBin(recycleBinRef.current.filter(item => !idSet.has(item.id)));
+        const currentLinks = linksRef.current;
+        const currentCategories = categoriesRef.current;
+        const existingLinkIds = new Set(currentLinks.map(link => link.id));
+        const categoryIds = new Set(currentCategories.map(cat => cat.id));
+        const fallbackCategoryId = currentCategories.find(cat => cat.id === 'common')?.id
+            || currentCategories[0]?.id
+            || 'common';
+        const restoredLinks = entries
+            .filter(entry => !existingLinkIds.has(entry.link.id))
+            .map(entry => ({
+                ...entry.link,
+                categoryId: categoryIds.has(entry.link.categoryId) ? entry.link.categoryId : fallbackCategoryId
+            }));
+
+        if (restoredLinks.length > 0) {
+            updateData([...currentLinks, ...restoredLinks], currentCategories);
+        }
+        notify(
+            restoredLinks.length === 1
+                ? `已恢复「${restoredLinks[0].title}」`
+                : `已恢复 ${restoredLinks.length} 个链接`,
+            'success'
+        );
+        return restoredLinks.length;
+    }, [persistRecycleBin, updateData, notify]);
+
+    const restoreFromRecycleBin = useCallback((entryId: string) => {
+        restoreRecycleEntries([entryId]);
+    }, [restoreRecycleEntries]);
+
+    const deleteRecycleEntry = useCallback((entryId: string) => {
+        persistRecycleBin(removeRecycleEntry(recycleBin, entryId));
+    }, [recycleBin, persistRecycleBin]);
+
+    const emptyRecycleBin = useCallback(() => {
+        persistRecycleBin([]);
+    }, [persistRecycleBin]);
 
     const togglePin = useCallback((id: string) => {
         const linkToToggle = links.find(l => l.id === id);
@@ -336,9 +480,11 @@ export const useDataStore = () => {
             const safeUrl = normalizeSafeHttpUrl(link.url);
             if (!safeUrl) return acc;
             const routes = sanitizeLinkRoutes(link.routes);
+            const tags = normalizeTags(link.tags);
             acc.push({
                 ...link,
                 url: safeUrl,
+                ...(tags.length > 0 ? { tags } : { tags: undefined }),
                 ...(routes ? { routes } : { routes: undefined })
             });
             return acc;
@@ -357,8 +503,15 @@ export const useDataStore = () => {
         isLoaded,
         hasPersistedData,
         addLink,
+        addLinks,
         updateLink,
         deleteLink,
+        trashLinks,
+        recycleBin,
+        restoreFromRecycleBin,
+        restoreRecycleEntries,
+        deleteRecycleEntry,
+        emptyRecycleBin,
         togglePin,
         reorderLinks,
         reorderPinnedLinks,

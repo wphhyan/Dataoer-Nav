@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Dataoer Nav 快速保存",
+  "version": "1.0.0",
+  "description": "把当前浏览器标签页保存到自建的 Dataoer Nav。",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "action": {
+    "default_title": "保存到 Dataoer Nav",
+    "default_popup": "popup.html"
+  }
+}

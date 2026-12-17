@@ -4,6 +4,7 @@ import { Category, CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { useDialog } from '../ui/DialogProvider';
 import Icon from '../ui/Icon';
 import { generateId } from '../../utils/id';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 const IconSelector = React.lazy(() => import('../ui/IconSelector'));
 import {
   canSetParent,
@@ -64,6 +65,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   const [isBatchMode, setIsBatchMode] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
   const { notify, confirm } = useDialog();
+  const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
   // 带层级的展示顺序（顶级在前，子分类紧随其父）
   const categoryNodes = React.useMemo(() => flattenCategoryTree(categories), [categories]);
@@ -267,11 +269,16 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ynav-category-manager-title"
+        tabIndex={-1}
         className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[85vh]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700">
-          <h3 className="text-lg font-semibold dark:text-white">分类管理</h3>
+          <h3 id="ynav-category-manager-title" className="text-lg font-semibold dark:text-white">分类管理</h3>
           <div className="flex items-center gap-2">
             {/* 多选模式切换按钮 */}
             <button
@@ -283,7 +290,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
             >
               {isBatchMode ? '取消多选' : '多选'}
             </button>
-            <button onClick={onClose} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors">
+            <button onClick={onClose} aria-label="关闭分类管理" className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors">
               <X className="w-5 h-5 dark:text-slate-400" />
             </button>
           </div>

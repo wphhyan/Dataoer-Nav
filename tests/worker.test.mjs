@@ -979,3 +979,166 @@ test('icon library proxy API validates auth, SSRF targets, redirects, JSON parsi
         assert.equal(json.code, 'INVALID_TARGET');
     });
 });
+
+test('link health check enforces auth, SSRF guards, HEAD fallback, redirect tracking, and bounded concurrency', async () => {
+    const env = makeEnv();
+    const authHeaders = {
+        'Content-Type': 'application/json',
+        'X-Sync-Password': 'sync-pass',
+    };
+
+    // 1. method + auth guards
+    const methodRes = await worker.fetch(new Request('https://nav.example.com/api/v1/health-check'), env, mockCtx);
+    assert.equal(methodRes.status, 405);
+
+    const anonRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/health-check', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: [] }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(anonRes.status, 401);
+    assert.equal((await anonRes.json()).code, 'HEALTH_AUTH_REQUIRED');
+
+    const badBodyRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/health-check', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({ urls: ['https://example.com'] }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(badBodyRes.status, 400);
+
+    const tooManyRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/health-check', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({
+                items: Array.from({ length: 21 }, (_, i) => ({ id: `l${i}`, url: `https://example.com/${i}` })),
+            }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(tooManyRes.status, 400);
+    assert.equal((await tooManyRes.json()).code, 'TOO_MANY_ITEMS');
+
+    // 2. probe result mapping
+    const calls = [];
+    const items = [
+        { id: 'ok', url: 'https://ok.example.com' },
+        { id: 'head405', url: 'https://head405.example.com/page' },
+        { id: 'private', url: 'http://127.0.0.1/admin' },
+        { id: 'redirect', url: 'https://redirect.example.com/start' },
+        { id: 'redirectBlocked', url: 'https://redirect-blocked.example.com/start' },
+        { id: 'auth', url: 'https://auth.example.com' },
+        { id: 'dead', url: 'https://dead.example.com/missing' },
+        { id: 'timeout', url: 'https://slow.example.com' },
+        { id: 'broken', url: 'https://broken.example.com' },
+        { id: 'not-url', url: 'ftp://example.com' },
+    ];
+
+    await withMockFetch(async (rawUrl, init = {}) => {
+        const url = String(rawUrl);
+        const method = init.method || 'GET';
+        calls.push({ url, method });
+        if (url.startsWith('https://ok.example.com')) {
+            return new Response(null, { status: 200 });
+        }
+        if (url.startsWith('https://head405.example.com')) {
+            return new Response(null, { status: method === 'HEAD' ? 405 : 200 });
+        }
+        if (url.startsWith('https://redirect.example.com/start')) {
+            return new Response(null, { status: 301, headers: { Location: 'https://final.example.com/home' } });
+        }
+        if (url.startsWith('https://final.example.com/home')) {
+            return new Response(null, { status: 200 });
+        }
+        if (url.startsWith('https://redirect-blocked.example.com')) {
+            return new Response(null, { status: 302, headers: { Location: 'http://localhost/secret' } });
+        }
+        if (url.startsWith('https://auth.example.com')) {
+            return new Response(null, { status: 403 });
+        }
+        if (url.startsWith('https://dead.example.com')) {
+            return new Response(null, { status: 404 });
+        }
+        if (url.startsWith('https://slow.example.com')) {
+            const abortError = new Error('aborted');
+            abortError.name = 'AbortError';
+            throw abortError;
+        }
+        if (url.startsWith('https://broken.example.com')) {
+            throw new TypeError('network down');
+        }
+        return new Response(null, { status: 200 });
+    }, async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/health-check', {
+                method: 'POST',
+                headers: authHeaders,
+                body: JSON.stringify({ items, timeoutMs: 5000 }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 200);
+        const json = await res.json();
+        assert.equal(json.ok, true);
+        const byId = Object.fromEntries(json.results.map((r) => [r.id, r]));
+        assert.equal(byId.ok.state, 'ok');
+        assert.equal(byId.ok.httpStatus, 200);
+        assert.equal(byId.head405.state, 'ok');
+        assert.equal(byId.private.state, 'blocked');
+        assert.equal(byId.redirect.state, 'redirected');
+        assert.equal(byId.redirect.finalUrl, 'https://final.example.com/home');
+        assert.equal(byId.redirectBlocked.state, 'blocked');
+        assert.equal(byId.auth.state, 'auth_required');
+        assert.equal(byId.auth.httpStatus, 403);
+        assert.equal(byId.dead.state, 'dead');
+        assert.equal(byId.dead.httpStatus, 404);
+        assert.equal(byId.timeout.state, 'timeout');
+        assert.equal(byId.broken.state, 'dead');
+        assert.equal(byId['not-url'].state, 'blocked');
+    });
+
+    // HEAD 405 falls back to GET with Range; private hosts never fetched
+    const head405Calls = calls.filter((c) => c.url.startsWith('https://head405.example.com'));
+    assert.deepEqual(head405Calls.map((c) => c.method), ['HEAD', 'GET']);
+    assert.equal(calls.some((c) => c.url.includes('127.0.0.1')), false);
+    assert.equal(calls.some((c) => c.url.includes('localhost')), false);
+
+    // 3. concurrency is bounded to 5 and nothing is written to KV
+    let active = 0;
+    let maxActive = 0;
+    const manyItems = Array.from({ length: 12 }, (_, i) => ({ id: `c${i}`, url: `https://conc.example.com/${i}` }));
+    await withMockFetch(async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await Promise.resolve();
+        await Promise.resolve();
+        active -= 1;
+        return new Response(null, { status: 200 });
+    }, async () => {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/health-check', {
+                method: 'POST',
+                headers: authHeaders,
+                body: JSON.stringify({ items: manyItems }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 200);
+        const json = await res.json();
+        assert.equal(json.results.length, 12);
+    });
+    assert.equal(maxActive <= 5, true);
+    assert.equal(maxActive >= 2, true);
+    assert.equal(await env.YNAV_WORKER_KV.get('ynav:data:v1'), null);
+});

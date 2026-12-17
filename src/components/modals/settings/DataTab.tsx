@@ -8,6 +8,8 @@ import SyncCredentialsCard from './data/SyncCredentialsCard';
 import SyncStatusCard from './data/SyncStatusCard';
 import PrivacyGroupCard from './data/PrivacyGroupCard';
 import BackupListCard from './data/BackupListCard';
+import RecycleBinCard from './data/RecycleBinCard';
+import { RecycleBinEntry } from '../../../utils/recycleBin';
 
 interface DataTabProps {
     onOpenImport: () => void;
@@ -27,6 +29,17 @@ interface DataTabProps {
     syncStatus?: SyncStatus;
     syncError?: string | null;
     lastSyncTime?: number | null;
+    outboxPendingCount?: number;
+    outboxSavedAt?: number | null;
+    outboxAttempts?: number;
+    isOnline?: boolean;
+    onRetryOutbox?: () => void | Promise<unknown>;
+    onDiscardOutbox?: () => void;
+    recycleBin?: RecycleBinEntry[];
+    onRestoreRecycleEntry?: (entryId: string) => void;
+    onDeleteRecycleEntry?: (entryId: string) => void;
+    onEmptyRecycleBin?: () => void;
+    readOnly?: boolean;
     siteSettings: SiteSettings;
     onSiteSettingChange: (key: keyof SiteSettings, value: any) => void;
     webmasterUnlocked?: boolean;
@@ -51,6 +64,17 @@ const DataTab: React.FC<DataTabProps> = ({
     syncStatus = 'idle' as SyncStatus,
     syncError = null,
     lastSyncTime = null,
+    outboxPendingCount,
+    outboxSavedAt,
+    outboxAttempts,
+    isOnline,
+    onRetryOutbox,
+    onDiscardOutbox,
+    recycleBin,
+    onRestoreRecycleEntry,
+    onDeleteRecycleEntry,
+    onEmptyRecycleBin,
+    readOnly = false,
     siteSettings,
     onSiteSettingChange,
     webmasterUnlocked = false,
@@ -241,6 +265,13 @@ const DataTab: React.FC<DataTabProps> = ({
                     syncStatus={syncStatus}
                     syncError={syncError}
                     lastSyncTime={lastSyncTime}
+                    outboxPendingCount={outboxPendingCount}
+                    outboxSavedAt={outboxSavedAt}
+                    outboxAttempts={outboxAttempts}
+                    isOnline={isOnline}
+                    readOnly={readOnly}
+                    onRetryOutbox={onRetryOutbox}
+                    onDiscardOutbox={onDiscardOutbox}
                     onRefreshRemote={fetchRemoteInfo}
                     onRefreshAuth={fetchAuthInfo}
                     onWebmasterUnlockedChange={onWebmasterUnlockedChange}
@@ -267,6 +298,14 @@ const DataTab: React.FC<DataTabProps> = ({
                     onRestoreBackup={onRestoreBackup}
                     onDeleteBackup={onDeleteBackup}
                     onRefreshBackups={fetchBackups}
+                />
+
+                <RecycleBinCard
+                    entries={recycleBin ?? []}
+                    readOnly={readOnly}
+                    onRestore={(entryId) => onRestoreRecycleEntry?.(entryId)}
+                    onDeleteEntry={(entryId) => onDeleteRecycleEntry?.(entryId)}
+                    onEmpty={() => onEmptyRecycleBin?.()}
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

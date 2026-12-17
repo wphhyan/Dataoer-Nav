@@ -5,6 +5,8 @@ import { getIconToneClass, getIconToneStyle } from '../../utils/iconTone';
 import { resolveLinkActiveUrl } from '../../utils/linkRoutes';
 import { getSafeHref } from '../../utils/urlSafety';
 import LazyIcon from './LazyIcon';
+import { HEALTH_STATE_META, HealthResult, isProblemHealthState } from '../../utils/healthCheck';
+import { normalizeTags } from '../../utils/tags';
 
 interface LinkCardProps {
     link: LinkItem;
@@ -13,6 +15,7 @@ interface LinkCardProps {
     isBatchEditMode: boolean;
     isSelected: boolean;
     readOnly?: boolean;
+    health?: HealthResult | null;
     onSelect: (id: string, event?: React.MouseEvent) => void;
     onContextMenu: (e: React.MouseEvent, link: LinkItem) => void;
     onEdit: (link: LinkItem) => void;
@@ -25,6 +28,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     isBatchEditMode,
     isSelected,
     readOnly = false,
+    health,
     onSelect,
     onContextMenu,
     onEdit
@@ -34,6 +38,18 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const activeRoute = resolveLinkActiveUrl(link, activeRouteName);
     const safeHref = getSafeHref(activeRoute.url);
     const showRouteBadge = Boolean(!activeRoute.isFallback && activeRoute.routeName);
+    const healthInfo: HealthResult | null = health ?? null;
+    const tags = Array.isArray(link.tags) ? normalizeTags(link.tags) : [];
+    const healthMeta = healthInfo ? HEALTH_STATE_META[healthInfo.state] : null;
+    const showHealthBadge = Boolean(healthInfo && healthMeta && isProblemHealthState(healthInfo.state));
+    const healthToneClass = healthInfo?.state === 'dead'
+        ? 'bg-rose-500'
+        : healthInfo?.state === 'timeout' || healthInfo?.state === 'redirected'
+            ? 'bg-amber-500'
+            : 'bg-slate-400';
+    const healthTitle = healthMeta
+        ? `${healthMeta.label}${healthInfo?.httpStatus ? ` · HTTP ${healthInfo.httpStatus}` : ''}${healthInfo?.checkedAt ? ` · ${new Date(healthInfo.checkedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 检查` : ''}`
+        : '';
 
     const cardClasses = `
         group relative min-w-0 transition-[box-shadow,border-color] duration-200 rounded-2xl
@@ -53,7 +69,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const colorClass = customToneStyle ? '' : getIconToneClass(link.icon, link.url, link.title);
 
     const iconContainerClasses = `
-        flex items-center justify-center shrink-0 rounded-xl overflow-hidden shadow-sm
+        relative flex items-center justify-center shrink-0 rounded-xl shadow-sm
         ${colorClass}
         ${isDetailedView
             ? 'w-12 h-12 border border-black/5 dark:border-white/5'
@@ -91,6 +107,13 @@ const LinkCard: React.FC<LinkCardProps> = ({
                             fallback={link.title.charAt(0)}
                             sizeClassName="w-5 h-5"
                         />
+                        {showHealthBadge && (
+                            <span
+                                title={healthTitle}
+                                aria-label={healthTitle}
+                                className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${healthToneClass}`}
+                            />
+                        )}
                     </div>
                     <h3 className={titleClasses} title={link.title}>
                         {link.title}
@@ -109,6 +132,13 @@ const LinkCard: React.FC<LinkCardProps> = ({
                             fallback={link.title.charAt(0)}
                             sizeClassName={isDetailedView ? 'w-6 h-6' : 'w-5 h-5'}
                         />
+                        {showHealthBadge && (
+                            <span
+                                title={healthTitle}
+                                aria-label={healthTitle}
+                                className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${healthToneClass}`}
+                            />
+                        )}
                     </div>
                     <h3 className={titleClasses} title={link.title}>
                         {link.title}
@@ -133,6 +163,35 @@ const LinkCard: React.FC<LinkCardProps> = ({
                     <p className={descriptionClasses}>
                         {link.description}
                     </p>
+                )}
+
+                {(showHealthBadge || tags.length > 0) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1 min-w-0">
+                        {showHealthBadge && healthMeta && (
+                            <span
+                                title={healthTitle}
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                                    healthInfo?.state === 'dead'
+                                        ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'
+                                        : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+                                }`}
+                            >
+                                <span className={`w-1.5 h-1.5 rounded-full ${healthToneClass}`} />
+                                {healthMeta.label}
+                            </span>
+                        )}
+                        {tags.slice(0, 3).map(tag => (
+                            <span
+                                key={tag}
+                                className="inline-flex items-center max-w-[96px] truncate px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400"
+                            >
+                                #{tag}
+                            </span>
+                        ))}
+                        {tags.length > 3 && (
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500">+{tags.length - 3}</span>
+                        )}
+                    </div>
                 )}
             </>
         );
@@ -165,7 +224,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                     href={safeHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`flex ${isDetailedView || isCompactView ? 'flex-col' : 'items-center'} min-w-0`}
+                    className={`flex ${isDetailedView || isCompactView ? 'flex-col' : 'items-center'} min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900`}
                     title={anchorTitle}
                 >
                     {renderContent()}
@@ -208,7 +267,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             {/* Hover Actions */}
             {!isBatchEditMode && !readOnly && (
                 <div className={`
-                    absolute opacity-0 group-hover:opacity-100 transition-opacity duration-150
+                    absolute touch-visible opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150
                     ${isDetailedView
                         ? 'top-3 right-3'
                         : isCompactView
@@ -217,8 +276,9 @@ const LinkCard: React.FC<LinkCardProps> = ({
                 `}>
                     <button
                         onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEdit(link); }}
-                        className={`${isCompactView ? 'p-1' : 'p-1.5'} text-slate-400 hover:text-accent bg-white/95 dark:bg-slate-800/95 rounded-lg shadow-sm border border-slate-200/50 dark:border-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/50`}
+                        className={`touch-target ${isCompactView ? 'p-1' : 'p-1.5'} flex items-center justify-center text-slate-400 hover:text-accent bg-white/95 dark:bg-slate-800/95 rounded-lg shadow-sm border border-slate-200/50 dark:border-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus:ring-accent/60`}
                         title="编辑"
+                        aria-label={`编辑 ${link.title}`}
                     >
                         <Settings size={isCompactView ? 12 : 14} />
                     </button>
