@@ -12,9 +12,11 @@ workers_dev = true
 preview_urls = false
 
 # 自定义域名（Workers Custom Domain）
-routes = [
-  { pattern = "nav.example.com", custom_domain = true }
-]
+# 如需在配置文件中绑定自定义域名，建议复制本文件为 wrangler.local.toml（已加入 .gitignore）
+# 并使用 npm run deploy:workers:local 发布，或直接在 Cloudflare Dashboard 中绑定。
+# routes = [
+#   { pattern = "nav.example.com", custom_domain = true }
+# ]
 
 # 静态资源 (Cloudflare Static Assets)
 # 由边缘直接提供 ./dist 下的文件，命中资源的请求不会调用 Worker。
@@ -34,7 +36,7 @@ binding = "ASSETS"
 # 若需创建新的 KV: wrangler kv namespace create YNAV_WORKER_KV
 [[kv_namespaces]]
 binding = "YNAV_WORKER_KV"
-id = "8e40f1431c2b4f26858e31d8705f3c88"
+id = "your-kv-namespace-id"
 
 # 环境变量 (也可以在 Cloudflare Dashboard 中设置)
 [vars]

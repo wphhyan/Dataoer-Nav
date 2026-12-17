@@ -2,6 +2,15 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.4.3] - 2026-12-17
+
+### 部署配置与安全
+- 将个人部署配置（自定义域名路由与真实 KV 命名空间 ID）从 `wrangler.toml` 抽离，保留 `wrangler.toml` 作为公开模板。
+- `.gitignore` 新增 `wrangler.local.toml`；`package.json` 新增 `deploy:workers:local` 脚本以通过 `-c wrangler.local.toml` 发布。
+- `README.md` 补充本地私有部署配置文件的使用说明。
+
+完整提交记录：[v0.4.2...v0.4.3 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.4.2...v0.4.3)
+
 ## [v0.4.2] - 2026-12-17
 
 ### 文档与截图

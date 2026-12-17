@@ -22,5 +22,6 @@ npm-debug.log*
 yarn-debug.log*
 
 .wrangler
+wrangler.local.toml
 test
 

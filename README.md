@@ -64,7 +64,7 @@ npm run test:e2e
 
 ### 发布到 Cloudflare Workers
 
-1. 创建用于存储导航数据的 KV 命名空间，并将输出的 `id` 填入 `wrangler.toml` 的 `[[kv_namespaces]]` 节点：
+1. 创建用于存储导航数据的 KV 命名空间，并将输出的 `id` 填入 `wrangler.toml` 的 `[[kv_namespaces]]` 节点（如需在配置中保留自定义域名或个人 KV ID，建议复制一份为已忽略的 `wrangler.local.toml` 后使用 `npm run deploy:workers:local` 发布）：
 
 ```bash
 npm run kv:create

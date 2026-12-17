@@ -5,7 +5,7 @@
     "url": "https://github.com/wphhyan/Dataoer-Nav.git"
   },
   "private": true,
-  "version": "0.4.2",
+  "version": "0.4.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build",
     "deploy:workers": "npm run check && wrangler deploy",
+    "deploy:workers:local": "npm run check && wrangler deploy -c wrangler.local.toml",
     "kv:create": "wrangler kv namespace create YNAV_WORKER_KV",
     "dev:workers": "npm run build && wrangler dev --infer-origin-from-routes=false"
   },
