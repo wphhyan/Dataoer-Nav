@@ -1,5 +1,25 @@
 # Dataoer Nav
 
+[![CI](https://img.shields.io/github/actions/workflow/status/wphhyan/Dataoer-Nav/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/wphhyan/Dataoer-Nav/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/wphhyan/Dataoer-Nav?label=Release&logo=github&logoColor=white)](https://github.com/wphhyan/Dataoer-Nav/releases)
+[![License](https://img.shields.io/github/license/wphhyan/Dataoer-Nav?label=License)](LICENSE)
+[![Last Commit](https://img.shields.io/github/last-commit/wphhyan/Dataoer-Nav?label=Last%20Commit&logo=git&logoColor=white)](https://github.com/wphhyan/Dataoer-Nav/commits/main)
+[![Repo Size](https://img.shields.io/github/repo-size/wphhyan/Dataoer-Nav?label=Repo%20Size)](https://github.com/wphhyan/Dataoer-Nav)
+[![Issues](https://img.shields.io/github/issues/wphhyan/Dataoer-Nav?label=Issues)](https://github.com/wphhyan/Dataoer-Nav/issues)
+[![Stars](https://img.shields.io/github/stars/wphhyan/Dataoer-Nav?style=flat&logo=github&logoColor=white&label=Stars)](https://github.com/wphhyan/Dataoer-Nav/stargazers)
+
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflareworkers&logoColor=white)
+![Cloudflare KV](https://img.shields.io/badge/Cloudflare-KV-F38020?logo=cloudflare&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript 5.8](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
+![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS 4](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)
+![Playwright E2E](https://img.shields.io/badge/Playwright-E2E-2EAD33)
+![PWA Ready](https://img.shields.io/badge/PWA-Ready-5A0FC8?logo=pwa&logoColor=white)
+[![Extension Manifest V3](https://img.shields.io/badge/Extension-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)](extension/README.md)
+![i18n 中文 / EN](https://img.shields.io/badge/i18n-%E4%B8%AD%E6%96%87%20%2F%20EN-0969DA)
+
 Dataoer Nav 是一个运行在 Cloudflare Workers Static Assets 与 Cloudflare KV 之上的个人导航工作台，采用本地优先（Local-First）数据流与无外置数据库架构，兼顾毫秒级本地响应、多端增量同步与公开只读展示。
 
 版本变更记录见 [CHANGELOG.md](CHANGELOG.md) 与 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases)。
