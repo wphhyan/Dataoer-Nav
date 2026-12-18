@@ -2,14 +2,16 @@
 
 Dataoer Nav 是一个运行在 Cloudflare Workers Static Assets 与 Cloudflare KV 之上的个人导航工作台，采用本地优先（Local-First）数据流与无外置数据库架构，兼顾毫秒级本地响应、多端增量同步与公开只读展示。
 
+版本变更记录见 [CHANGELOG.md](CHANGELOG.md) 与 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases)。
+
 ## 架构与数据流
 
 ```mermaid
 flowchart LR
   Browser["浏览器客户端 (React 19 + localStorage)"] -->|静态资源 / SPA 导航| WorkerAssets["Cloudflare Static Assets (ASSETS)"]
-  Browser -->|GET/POST/DELETE /api/v1/sync| WorkerAPI["Cloudflare Worker (worker/index.ts)"]
+  Browser -->|/api/v1/* (sync/feed/share/tokens 等)| WorkerAPI["Cloudflare Worker (worker/index.ts)"]
   Browser -->|GET /favicon/host| FaviconProxy["同源图标代理 (CSP sandbox + 30d Cache)"]
-  WorkerAPI -->|读写主数据与 30 天快照| KV[("Cloudflare KV (YNAV_WORKER_KV)")]
+  WorkerAPI -->|主数据、30 天快照、Token 与分享记录| KV[("Cloudflare KV (YNAV_WORKER_KV)")]
   FaviconProxy -->|5s 超时 + MIME 校验| Upstream["上游图标服务"]
 ```
 
@@ -19,7 +21,7 @@ flowchart LR
   * 链接、分类、搜索配置与主题状态默认落盘浏览器本地，界面操作零等待；变更后以 3 秒防抖串行推送至云端，页面关闭或切到后台时自动兜底刷出待同步队列。
   * 每次同步携带设备指纹与单调递增版本号，遇到版本冲突时保留现场并弹出本地/云端仲裁弹窗；备份快照利用 KV 原生 `metadata` 存储元信息，列表读取不再产生 N+1 次额外查询。
 * **分层鉴权与隐私隔离**
-  * 支持个人模式与公开只读的站长模式；写接口密码 `SYNC_PASSWORD` 与只读解锁隐藏内容密码 `VIEW_PASSWORD` 均在服务端通过 SHA-256 摘要常量时间比对校验。
+  * 支持个人模式与公开只读的站长模式；写接口密码 `SYNC_PASSWORD` 与只读解锁隐藏内容密码 `VIEW_PASSWORD` 均在服务端通过 SHA-256 摘要常量时间比对校验（分别通过请求头 `X-Sync-Password`、`X-View-Password` 传递）。
   * 写鉴权采用 fail-closed：未配置 `SYNC_PASSWORD` 时线上写入与同步一律拒绝，仅 localhost 本地开发保留免密码写入；个人模式未解锁时显示同步密码引导页，而不是示例数据。
   * 站长只读模式下服务端自动剥离 `aiConfig`、`privateVault`、`meta.deviceId` / `browser` / `os` 及隐藏分类的整条子孙链路；隐私分组采用浏览器端 PBKDF2-SHA256（100,000 次迭代）派生密钥与 AES-256-GCM 加密后同步。
 * **按需拆包与全链路安全边界**
@@ -35,6 +37,13 @@ flowchart LR
 * **只读分享与开放 API**
   * 可创建全站或指定分类（含子分类）的只读分享链接，支持 7/30/90 天或永久有效，并可随时撤销；公开结果会过滤隐藏分类、隐藏链接、备注、隐私金库、AI 配置与个人组件。
   * 可在「设置 → 扩展」创建只读或写入 API Token；Token 仅以 SHA-256 哈希保存，明文只在创建时显示一次，创建/撤销 Token 与分享链接需要同步密码。只读 Token 可访问 `GET /api/v1/feed`（支持 `category`、`tag`、`q`、`limit`），写入 Token 可调用同步与备份写接口，但不能读取完整同步数据/备份，也不能使用 AI、元信息、图标库、巡检等站长代理端点。
+  * 调用开放 API 时，可通过 `Authorization: Bearer ynav_...` 或 `X-API-Token: ynav_...` 传递 Token，例如：
+
+    ```bash
+    curl -H "Authorization: Bearer ynav_your_token" \
+      "https://your-domain.example/api/v1/feed?tag=dev&limit=20"
+    ```
+
 * **采集入口与数据安全网**
   * 支持批量粘贴 URL、页面拖拽导入书签 HTML / JSON、PWA Web Share Target 与 `extension/` 下的 MV3 浏览器扩展（扩展仅保存你填写的站点地址与当前页网址/标题）。
   * 删除公开链接进入 30 天回收站并支持 toast 撤销；同步冲突提供差异摘要、两侧对比、合并与自动备份；导出支持 JSON 与浏览器书签 HTML。
@@ -42,9 +51,29 @@ flowchart LR
   * PWA 缓存应用壳与静态资源、排除 `/api/*` 与 `/favicon/*`；同步 outbox 持久化失败快照，恢复在线后自动指数退避重试。
   * 全局 ErrorBoundary 在渲染异常时提供本地数据复制/下载与重新加载入口；Playwright 端到端测试覆盖桌面搜索/工作区/命令面板/添加链接、首次使用向导、英文设置页无中文残留检查和移动端侧栏/只读分享页。
 
+## 界面截图
+
+当前仓库收录了英文设置页及 AI 批量整理弹窗截图（位于 `docs/screenshots/`，主界面截图后续补充）：
+
+<details>
+<summary>展开查看 12 张英文设置页截图</summary>
+
+| 浅色 / 默认 | 深色 / 延伸视图 |
+| :--- | :--- |
+| ![Site settings](docs/screenshots/settings-en-site.png) | ![AI settings](docs/screenshots/settings-en-ai.png) |
+| ![AI batch organize](docs/screenshots/settings-en-ai-batch.png) | ![Appearance settings (light)](docs/screenshots/settings-en-appearance.png) |
+| ![Appearance settings (dark)](docs/screenshots/settings-en-appearance-dark.png) | ![Icon library settings](docs/screenshots/settings-en-icons.png) |
+| ![Icon library settings (bottom)](docs/screenshots/settings-en-icons-bottom.png) | ![Data settings (light)](docs/screenshots/settings-en-data.png) |
+| ![Data settings (dark)](docs/screenshots/settings-en-data-dark.png) | ![Data settings (bottom)](docs/screenshots/settings-en-data-bottom.png) |
+| ![Extensions settings](docs/screenshots/settings-en-extensions.png) | ![Extensions settings (bottom)](docs/screenshots/settings-en-extensions-bottom.png) |
+
+</details>
+
 ## 快速上手与部署
 
 ### 本地运行
+
+> 前置环境：**Node.js 22+**（与 GitHub Actions CI 一致）。本地模拟 Worker 与发布需先完成 Wrangler 登录（`npx wrangler login`）。
 
 ```bash
 git clone https://github.com/wphhyan/Dataoer-Nav.git
@@ -53,6 +82,10 @@ npm install
 
 # 前端热更新开发（默认端口 3000）
 npm run dev
+
+# 运行单元/Worker 测试，或执行完整校验（类型检查 + 测试 + 生产构建）
+npm test
+npm run check
 
 # 构建静态资源并在本地模拟 Worker 环境（需先登录 wrangler）
 # 脚本固定 --infer-origin-from-routes=false，确保本地请求仍以 localhost 免密写入
@@ -64,7 +97,7 @@ npm run test:e2e
 
 ### 发布到 Cloudflare Workers
 
-1. 创建用于存储导航数据的 KV 命名空间，并将输出的 `id` 填入 `wrangler.toml` 的 `[[kv_namespaces]]` 节点（如需在配置中保留自定义域名或个人 KV ID，建议复制一份为已忽略的 `wrangler.local.toml` 后使用 `npm run deploy:workers:local` 发布）：
+1. 创建用于存储导航数据的 KV 命名空间，并将输出的 `id` 填入 `wrangler.toml` 的 `[[kv_namespaces]]` 节点（如需在配置中保留自定义域名或个人 KV ID，建议复制一份为已忽略的 `wrangler.local.toml`）：
 
 ```bash
 npm run kv:create
@@ -77,13 +110,22 @@ npx wrangler secret put SYNC_PASSWORD
 npm run deploy:workers
 ```
 
-3. 在 Worker 的 **Settings → Domains & Routes** 中绑定自定义域名即可通过自有域名访问。
+   若使用 `wrangler.local.toml`（尤其是修改了默认的 Worker 名称 `nav`），请在配置 Secret 时附加 `-c wrangler.local.toml`，并使用 `deploy:workers:local` 发布：
+
+```bash
+npx wrangler secret put SYNC_PASSWORD -c wrangler.local.toml
+npm run deploy:workers:local
+```
+
+   （如需用 `wrangler.local.toml` 进行本地 Worker 预览，可运行 `npm run build && npx wrangler dev -c wrangler.local.toml --infer-origin-from-routes=false`。）
+
+3. 在 Worker 的 **Settings → Domains & Routes** 中绑定自定义域名（或在 `wrangler.local.toml` 中配置 `routes`）即可通过自有域名访问。
 
 ### 绑定与密钥说明
 
 | 名称 | 类型 | 作用与说明 |
 | :--- | :--- | :--- |
-| `YNAV_WORKER_KV` | KV Namespace | 必填，存放主数据 `ynav:data:v1` 及 30 天自动过期备份快照 |
+| `YNAV_WORKER_KV` | KV Namespace | 必填，存放主数据 `ynav:data:v1`、30 天自动过期备份快照、API Token 哈希（`ynav:api-tokens:v1`）及只读分享记录（`ynav:share:v1:*`） |
 | `SYNC_PASSWORD` | Secret Text | 线上必填，控制写入同步、备份管理与站长模式解锁编辑权限；未配置时线上 fail-closed |
 | `VIEW_PASSWORD` | Secret Text | 可选配置，用于在站长只读模式下供访客只读解锁隐藏分类与链接 |
 
@@ -91,35 +133,43 @@ npm run deploy:workers
 
 ```text
 Dataoer-Nav/
+├── .github/
+│   └── workflows/
+│       └── ci.yml              # GitHub Actions CI（类型检查、单测、构建与 E2E）
+├── CHANGELOG.md                # 各版本中文更新日志
 ├── index.html                  # 页面入口
 ├── public/
 │   ├── theme-init.js           # 首屏防闪烁主题初始化（满足 CSP script-src 'self'）
 │   ├── manifest.webmanifest    # PWA 配置与 Web Share Target
 │   ├── sw.js                   # 应用壳 / 静态资源离线缓存
-│   └── _headers                # 静态资源长期缓存与全站安全响应头（CSP / HSTS 等）
+│   └── _headers                # 静态资源缓存策略与全站安全响应头（CSP / HSTS 等）
 ├── extension/                  # MV3 浏览器扩展（安装说明见 extension/README.md）
+├── tests/                      # 单元与 Worker 测试（14 个测试文件及辅助模块）
 ├── e2e/                        # Playwright 端到端测试
 ├── docs/
-│   └── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
+│   ├── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
+│   └── screenshots/            # 英文设置页与 AI 批量整理截图（12 张）
 ├── worker/
-│   ├── index.ts                # Worker 路由：/api/v1/sync、/favicon/* 与 SPA 回退
+│   ├── index.ts                # Worker 路由：/api/v1/*（9 组接口）、/favicon/* 与 SPA 回退
+│   ├── siteMeta.ts             # 站点元信息抓取与解析
 │   └── tsconfig.json           # Worker 独立严格 TypeScript 编译配置
 ├── src/
 │   ├── App.tsx                 # 主界面编排与全局视图状态
 │   ├── components/             # 布局组件、弹窗面板（按需懒加载）与基础 UI
 │   ├── hooks/                  # useCloudSync、useWebmasterAuth、usePrivateVault 等状态钩子
 │   ├── i18n/                   # 中英文界面消息与语言状态
-│   ├── services/               # 书签 HTML 解析与 Gemini / OpenAI REST 请求封装
+│   ├── services/               # 书签解析、Gemini / OpenAI、图标库、站点元信息与分享 API 封装
 │   └── utils/                  # 协议安全校验、图标压缩、加密保险箱、存储容错等工具
 ├── playwright.config.ts        # E2E 开发服务器与浏览器配置
 ├── vite.config.ts              # Vite 构建与分包策略
-└── wrangler.toml               # Cloudflare Workers 与 Static Assets 配置
+└── wrangler.toml               # Cloudflare Workers 与 Static Assets 模板配置
 ```
 
 ## 缓存与路由约定
 
 * **防资源误回退**：`wrangler.toml` 设置 `not_found_handling = "none"`，由 Worker 仅对带 `text/html` 请求头的浏览器导航请求回退 `index.html`，确保 `/assets/*`、`/favicon/*`、`/api/*` 下缺失路径直接返回带有 `Cache-Control: no-store` 的 404。
-* **缓存与安全响应头**：`public/_headers` 对带内容哈希的 `/assets/*` 启用一年 `immutable` 强缓存，同时为全站补充 CSP、HSTS、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN` 与 `Referrer-Policy`；所有 `/api/sync` 与 `/api/v1/sync` 接口精确匹配并返回 `Cache-Control: no-store`。
+* **缓存与安全响应头**：`public/_headers` 对带内容哈希的 `/assets/*` 启用一年 `immutable` 强缓存，对 `/sw.js` 设置 `no-cache`，对 `/manifest.webmanifest` 设置 `max-age=3600`；同时为全站补充 CSP、HSTS、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy`、`Permissions-Policy` 与 `Cross-Origin-Opener-Policy`。
+* **API 路由与防缓存**：Worker 精确匹配 9 组 API 路由（`/api/v1/` 下的 `sync`、`ai-proxy`、`meta`、`icon-library`、`health-check`、`feed`、`tokens`、`shares`、`share`，同时兼容无 `v1` 前缀的 `/api/*`），并统一返回 `Cache-Control: no-store`。
 
 ## 开源协议与来源
 
