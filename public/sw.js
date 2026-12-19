@@ -1,4 +1,7 @@
-const CACHE_VERSION = 'dataoer-nav-v1';
+const CACHE_VERSION = 'dataoer-nav-v2';
+// 单个缓存最多保留的条目数，避免历史哈希资源无限累积占用用户空间。
+const MAX_ASSET_ENTRIES = 80;
+const MAX_RUNTIME_ENTRIES = 60;
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
@@ -43,6 +46,13 @@ async function networkFirstNavigation(request) {
   }
 }
 
+async function trimCache(cache, maxEntries) {
+  const keys = await cache.keys();
+  const excess = keys.length - maxEntries;
+  if (excess <= 0) return;
+  await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+}
+
 async function cacheFirstAsset(request) {
   const cache = await caches.open(ASSET_CACHE);
   const cached = await cache.match(request);
@@ -50,6 +60,7 @@ async function cacheFirstAsset(request) {
   const response = await fetch(request);
   if (isCacheableResponse(response)) {
     await cache.put(request, response.clone());
+    await trimCache(cache, MAX_ASSET_ENTRIES);
   }
   return response;
 }
@@ -61,6 +72,7 @@ async function staleWhileRevalidate(request) {
     .then(async (response) => {
       if (isCacheableResponse(response)) {
         await cache.put(request, response.clone());
+        await trimCache(cache, MAX_RUNTIME_ENTRIES);
       }
       return response;
     })

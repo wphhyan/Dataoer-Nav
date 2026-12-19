@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.4.4] - 2026-12-20
+
+### 首屏性能与缓存优化
+- 图标按需加载：冷门 Lucide 图标改用 `dynamicIconImports` 只加载对应单图标模块，并把默认分类用到的 `Palette`、`Gamepad2` 加入首屏内联图标；图标选择器仅在输入自定义图标名时按需校验，不再在打开时拉取整套图标库。
+- 空闲预取收敛：首屏加载完成后仅预取最高频的新增/编辑链接弹窗，其余弹窗留到打开时按需加载，减少空闲流量与首屏资源争用。
+- 移除未使用的 Outfit 字体声明与 `@fontsource/outfit` 依赖，构建产物不再包含 4 个无用的 woff2 字体文件。
+- Service Worker 缓存版本升至 `v2`，旧版本缓存自动清理，并为静态资源与运行时缓存增加条目上限（80 / 60），防止历史哈希文件无限累积占用用户空间。
+
+完整提交记录：[v0.4.3...v0.4.4 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.4.3...v0.4.4)
+
 ## [v0.4.3] - 2026-12-17
 
 ### 部署配置与安全

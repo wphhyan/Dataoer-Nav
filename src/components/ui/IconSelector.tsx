@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, ExternalLink } from 'lucide-react';
 import { CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { isImageIconValue } from '../../utils/iconUrl';
-import { loadLucideIcons, type LucideIcon } from '../../utils/lucideLoader';
+import { resolveLucideIconName } from '../../utils/lucideLoader';
 import Icon from './Icon';
 import IconLibraryBrowser from './IconLibraryBrowser';
 
@@ -38,36 +38,6 @@ const commonIcons = [
   'MessageSquare', 'MessageCircle', 'Send', 'AtSign', 'Percent'
 ];
 
-// 将 kebab-case 转换为 PascalCase
-const kebabToPascal = (kebabName: string): string => {
-  return kebabName
-    .split('-')
-    .filter(Boolean)
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join('');
-};
-
-const resolveIconName = (iconName: string, icons: Record<string, LucideIcon> | null): string | null => {
-  const trimmed = iconName.trim();
-  if (!trimmed) return null;
-
-  const lower = trimmed.toLowerCase();
-  const commonMatch = commonIcons.find(item => item === trimmed || item.toLowerCase() === lower);
-  if (commonMatch) return commonMatch;
-
-  if (icons) {
-    if (trimmed in icons) return trimmed;
-    if (trimmed.includes('-')) {
-      const pascalName = kebabToPascal(trimmed);
-      if (pascalName in icons) return pascalName;
-    }
-    const capitalizedName = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
-    if (capitalizedName in icons) return capitalizedName;
-  }
-
-  return null;
-};
-
 const IconSelector: React.FC<IconSelectorProps> = ({
   onSelectIcon,
   initialIcon,
@@ -85,32 +55,32 @@ const IconSelector: React.FC<IconSelectorProps> = ({
   const [selectedIcon, setSelectedIcon] = useState(initialIcon || 'Folder');
   const [customIconName, setCustomIconName] = useState('');
   const [isValidIcon, setIsValidIcon] = useState(true);
-  const [lucideIcons, setLucideIcons] = useState<Record<string, LucideIcon> | null>(null);
 
+  // 只在用户真正输入冷门图标名时才按需校验，避免打开选择器就加载完整图标库。
   useEffect(() => {
+    const trimmed = customIconName.trim();
+    if (!trimmed) {
+      setIsValidIcon(true);
+      return;
+    }
     let alive = true;
-    loadLucideIcons()
-      .then((icons) => {
-        if (alive) setLucideIcons(icons);
+    resolveLucideIconName(trimmed)
+      .then((resolved) => {
+        if (!alive) return;
+        if (resolved) {
+          setIsValidIcon(true);
+          setSelectedIcon(resolved);
+        } else {
+          setIsValidIcon(false);
+        }
       })
       .catch(() => {
-        // 加载失败时仍可使用常用图标
+        if (alive) setIsValidIcon(false);
       });
     return () => {
       alive = false;
     };
-  }, []);
-
-  useEffect(() => {
-    if (!lucideIcons || !customIconName.trim()) return;
-    const resolved = resolveIconName(customIconName, lucideIcons);
-    if (resolved) {
-      setIsValidIcon(true);
-      setSelectedIcon(resolved);
-    } else {
-      setIsValidIcon(false);
-    }
-  }, [lucideIcons, customIconName]);
+  }, [customIconName]);
 
   // 过滤图标
   const filteredIcons = commonIcons.filter(icon =>
@@ -125,20 +95,8 @@ const IconSelector: React.FC<IconSelectorProps> = ({
 
   const handleCustomIconChange = (iconName: string) => {
     setCustomIconName(iconName);
-
     if (!iconName.trim()) {
       setIsValidIcon(true);
-      return;
-    }
-
-    const resolved = resolveIconName(iconName, lucideIcons);
-    if (resolved) {
-      setIsValidIcon(true);
-      setSelectedIcon(resolved);
-    } else if (!lucideIcons) {
-      setIsValidIcon(true);
-    } else {
-      setIsValidIcon(false);
     }
   };
 

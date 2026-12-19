@@ -29,34 +29,6 @@
     font-weight: 700;
     src: url("@fontsource/manrope/files/manrope-latin-700-normal.woff2") format("woff2");
 }
-@font-face {
-    font-family: 'Outfit';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 400;
-    src: url("@fontsource/outfit/files/outfit-latin-400-normal.woff2") format("woff2");
-}
-@font-face {
-    font-family: 'Outfit';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 500;
-    src: url("@fontsource/outfit/files/outfit-latin-500-normal.woff2") format("woff2");
-}
-@font-face {
-    font-family: 'Outfit';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 600;
-    src: url("@fontsource/outfit/files/outfit-latin-600-normal.woff2") format("woff2");
-}
-@font-face {
-    font-family: 'Outfit';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 700;
-    src: url("@fontsource/outfit/files/outfit-latin-700-normal.woff2") format("woff2");
-}
 @variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -66,7 +38,6 @@
     --color-dark: #0f172a;
     --color-card: #1e293b;
 
-    --font-display: "Outfit", "Manrope", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 
 @layer base {

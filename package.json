@@ -5,7 +5,7 @@
     "url": "https://github.com/wphhyan/Dataoer-Nav.git"
   },
   "private": true,
-  "version": "0.4.3",
+  "version": "0.4.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,7 +25,6 @@
     "@dnd-kit/sortable": "^8.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource/manrope": "^5.2.8",
-    "@fontsource/outfit": "^5.2.8",
     "lucide-react": "^0.554.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

@@ -17,6 +17,8 @@ import {
     Lock,
     MessageCircle,
     Music,
+    Palette,
+    Gamepad2,
     Pin,
     Rocket,
     Send,
@@ -29,7 +31,7 @@ import {
     Users
 } from 'lucide-react';
 import { isCorsSafeIconUrl, isImageIconValue, resolveIconUrl } from '../../utils/iconUrl';
-import { loadLucideIcons, isRenderableIcon, type LucideIcon } from '../../utils/lucideLoader';
+import { loadLucideIcon, type LucideIcon } from '../../utils/lucideLoader';
 
 interface IconProps {
     name: string;
@@ -42,7 +44,7 @@ interface IconProps {
  *
  * 覆盖应用自身在首屏用到的图标 + 分类图标里常见的那些。
  * 完整 lucide 图标库有 863KB，此前被 `import * as LucideIcons` 整包拽进
- * 入口关键路径；现在只有落到下面"冷门名字"的图标才会异步加载完整库。
+ * 入口关键路径；现在只有落到下面"冷门名字"的图标才会按名称异步加载单个图标。
  */
 const eagerIcons: Record<string, LucideIcon> = {
     BookOpen,
@@ -62,6 +64,8 @@ const eagerIcons: Record<string, LucideIcon> = {
     Lock,
     MessageCircle,
     Music,
+    Palette,
+    Gamepad2,
     Pin,
     Rocket,
     Send,
@@ -79,7 +83,7 @@ const eagerIcons: Record<string, LucideIcon> = {
  *
  * `Category.icon` 的类型注释是"Lucide 图标名或 emoji"，历史数据/导入数据里也可能
  * 出现小写或其它脏字符串。这些名字永远不可能命中 lucide，必须直接兜底 ——
- * 否则每渲染一次就会白拉一次 154KB 的完整图标库。
+ * 否则每渲染一次就会白拉一次图标索引与无效的异步加载。
  */
 const LUCIDE_NAME_SHAPE = /^[A-Z][A-Za-z0-9]*$/;
 
@@ -88,8 +92,7 @@ const LUCIDE_NAME_SHAPE = /^[A-Z][A-Za-z0-9]*$/;
  *
  * lucide 移除了大部分品牌图标，但 `IconSelector` 的常用列表和用户的历史数据里
  * 仍可能留着这类名字（例如用户数据里的 `Firefox`）。这批名字形状合法、但永远
- * 命中不了，必须直接兜底：否则每渲染一次就会触发一次完整图标库
- * （154KB gzip）的下载，反而比改动前更慢。
+ * 命中不了，必须直接兜底，避免无谓的索引加载与失败请求。
  */
 const unavailableIcons = new Set([
     'Firefox', 'Safari', 'Edge',
@@ -100,15 +103,16 @@ const unavailableIcons = new Set([
     'Linux', 'Windows'
 ]);
 
-/** 冷门但有效的图标：异步取完整库，取到之前先用 Link 兜底（与原行为一致） */
+/** 冷门但有效的图标：按名称异步加载单个图标，取到之前先用 Link 兜底（与原行为一致） */
 const DeferredIcon: React.FC<{ name: string; size: number; className?: string }> = ({ name, size, className }) => {
-    const [icons, setIcons] = React.useState<Record<string, LucideIcon> | null>(null);
+    const [IconComponent, setIconComponent] = React.useState<LucideIcon | null>(null);
 
     React.useEffect(() => {
         let alive = true;
-        loadLucideIcons()
-            .then((mod) => {
-                if (alive) setIcons(mod);
+        setIconComponent(null);
+        loadLucideIcon(name)
+            .then((Loaded) => {
+                if (alive) setIconComponent(() => Loaded);
             })
             .catch(() => {
                 // 加载失败时保持兜底图标
@@ -116,14 +120,12 @@ const DeferredIcon: React.FC<{ name: string; size: number; className?: string }>
         return () => {
             alive = false;
         };
-    }, []);
+    }, [name]);
 
-    const Deferred = icons && isRenderableIcon(icons[name]) ? icons[name] : null;
-
-    if (!Deferred) {
+    if (!IconComponent) {
         return <Link size={size} className={className} />;
     }
-    return <Deferred size={size} className={className} />;
+    return <IconComponent size={size} className={className} />;
 };
 
 const ImageCategoryIcon: React.FC<{ name: string; size: number; className?: string }> = ({

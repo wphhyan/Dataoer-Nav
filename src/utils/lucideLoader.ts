@@ -2,38 +2,71 @@ import type { LucideIcon } from 'lucide-react';
 
 export type { LucideIcon };
 
-let cachedIcons: Record<string, LucideIcon> | null = null;
-let pendingLoad: Promise<Record<string, LucideIcon>> | null = null;
+const normalizeName = (name: string): string => name.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+
+const toPascalCase = (kebabName: string): string => {
+    return kebabName
+        .split('-')
+        .filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join('');
+};
+
+type IconLoader = () => Promise<unknown>;
+
+let dynamicMapPromise: Promise<{ byKey: Record<string, IconLoader>; byNormalized: Record<string, string> }> | null = null;
 
 /**
- * 判断某个导出值是否是可渲染的图标组件。
- *
- * `lucide-react` 的命名空间里除了图标还有 `createLucideIcon`、`icons` 等
- * 非组件导出，直接当组件用会抛错，所以这里做一次过滤。
+ * 懒加载 lucide 的单图标动态导入表（gzip 约 51KB），不会拉起完整的 863KB 图标库。
+ * 每个图标对应一个独立的小 chunk，只在真正用到该图标时才下载。
  */
-export const isRenderableIcon = (value: unknown): value is LucideIcon => {
-    if (typeof value === 'function') return true;
-    return typeof value === 'object' && value !== null && '$$typeof' in (value as Record<string, unknown>);
+const loadDynamicIconMap = () => {
+    if (!dynamicMapPromise) {
+        dynamicMapPromise = import('lucide-react/dynamicIconImports')
+            .then((mod) => {
+                const byKey = (mod.default || {}) as Record<string, IconLoader>;
+                const byNormalized: Record<string, string> = {};
+                for (const key of Object.keys(byKey)) {
+                    const normalized = normalizeName(key);
+                    if (!(normalized in byNormalized)) byNormalized[normalized] = key;
+                }
+                return { byKey, byNormalized };
+            });
+    }
+    return dynamicMapPromise;
 };
 
 /**
- * 按需加载完整的 lucide 图标库（只在真正遇到"冷门图标名"时才调用）。
- *
- * 完整图标库约 863KB（gzip 158KB）。此前 `Icon.tsx` 用 `import * as LucideIcons`
- * 静态引用它，导致整个库被塞进入口关键路径：首屏必须先下载并解析它才能渲染。
- * 现在只有不在首屏常用表里的图标名才会触发这里，且是异步进行，不再阻塞首屏。
+ * 把用户输入的图标名（PascalCase / kebab-case / 小写）解析为 lucide 的标准 PascalCase 名称。
+ * 找不到时返回 null。只解析名称，不加载图标组件代码。
  */
-export const loadLucideIcons = (): Promise<Record<string, LucideIcon>> => {
-    if (cachedIcons) return Promise.resolve(cachedIcons);
-    if (!pendingLoad) {
-        pendingLoad = import('lucide-react').then((mod) => {
-            const icons: Record<string, LucideIcon> = {};
-            for (const [key, value] of Object.entries(mod)) {
-                if (isRenderableIcon(value)) icons[key] = value;
-            }
-            cachedIcons = icons;
-            return icons;
-        });
+export const resolveLucideIconName = async (name: string): Promise<string | null> => {
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    const { byKey, byNormalized } = await loadDynamicIconMap();
+    const key = byNormalized[normalizeName(trimmed)];
+    if (!key || !byKey[key]) return null;
+    return toPascalCase(key);
+};
+
+/**
+ * 按图标名只加载单个 lucide 图标组件。名称不存在或加载失败时返回 null。
+ */
+export const loadLucideIcon = async (name: string): Promise<LucideIcon | null> => {
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    const { byKey, byNormalized } = await loadDynamicIconMap();
+    const key = byNormalized[normalizeName(trimmed)];
+    const loader = key ? byKey[key] : undefined;
+    if (!loader) return null;
+    try {
+        const mod = await loader();
+        const candidate = (mod as { default?: unknown })?.default;
+        if (candidate && (typeof candidate === 'function' || (typeof candidate === 'object' && candidate !== null && '$$typeof' in candidate))) {
+            return candidate as LucideIcon;
+        }
+        return null;
+    } catch {
+        return null;
     }
-    return pendingLoad;
 };

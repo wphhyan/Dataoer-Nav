@@ -708,13 +708,9 @@ function App() {
 
     const prefetchModals = () => {
       if (cancelled) return;
+      // 只预取最高频的新增/编辑链接弹窗，其余弹窗留到实际打开时再加载，
+      // 避免空闲时拉起几十个依赖 chunk 与首屏资源争抢带宽。
       void import('./components/modals/LinkModal');
-      void import('./components/modals/CategoryManagerModal');
-      void import('./components/modals/ImportModal');
-      void import('./components/modals/ExportModal');
-      void import('./components/modals/SettingsModal');
-      void import('./components/modals/SearchConfigModal');
-      void import('./components/modals/SyncConflictModal');
     };
 
     const scheduleIdlePrefetch = () => {
