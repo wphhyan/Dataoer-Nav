@@ -5,6 +5,7 @@ export const CJK_END = 0x9fff;
 
 let tables: PinyinTables | null = null;
 let loadingPromise: Promise<void> | null = null;
+let revision = 0;
 
 /**
  * 懒加载拼音数据（约 30KB gzip 的独立 chunk），首屏不加载。
@@ -15,9 +16,11 @@ export function ensurePinyinLoaded(): Promise<void> {
         loadingPromise = import('./pinyinData')
             .then((mod) => {
                 tables = mod.default;
+                revision++;
             })
             .catch(() => {
                 tables = { initials: '', syllableIndex: '', syllables: [] };
+                revision++;
             });
     }
     return loadingPromise;
@@ -30,7 +33,10 @@ export function isPinyinLoaded(): boolean {
 export function setPinyinTables(next: PinyinTables | null): void {
     tables = next;
     loadingPromise = null;
+    revision++;
 }
+
+export const getPinyinRevision = (): number => revision;
 
 function lookupSyllable(ch: string): string {
     if (!tables) return '';
@@ -90,4 +96,27 @@ export function matchesPinyin(text: string, token: string): boolean {
     if (full && full.includes(token)) return true;
     const initials = toPinyinInitials(text);
     return initials.length > 0 && initials.includes(token);
+}
+
+export function getPinyinMatchRanges(text: string, token: string): Array<[number, number]> {
+    if (!tables || !/^[a-z0-9]{2,}$/.test(token)) return [];
+    if (!/[\u4e00-\u9fff]/.test(text) && !text.toLowerCase().replace(/[^a-z0-9]/g, '').includes(token)) return [];
+    for (const lookup of [lookupSyllable, lookupInitial]) {
+        let value = '';
+        const source: Array<[number, number]> = [];
+        let offset = 0;
+        for (const character of text) {
+            const lower = character.toLowerCase();
+            const projected = /^[a-z0-9]$/.test(lower) ? lower : lookup(character);
+            value += projected;
+            for (let index = 0; index < projected.length; index++) source.push([offset, offset + character.length]);
+            offset += character.length;
+        }
+        const ranges: Array<[number, number]> = [];
+        for (let index = value.indexOf(token); index >= 0; index = value.indexOf(token, index + token.length)) {
+            ranges.push([source[index][0], source[index + token.length - 1][1]]);
+        }
+        if (ranges.length) return ranges;
+    }
+    return [];
 }

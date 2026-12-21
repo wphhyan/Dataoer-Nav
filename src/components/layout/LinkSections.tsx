@@ -78,6 +78,8 @@ interface LinkSectionsProps {
   streamSections?: StreamCategorySection[];
   selectedCategory: string;
   searchQuery: string;
+  searchTerms: string[];
+  searchPinyin: boolean;
   categories: Category[];
   siteTitle: string;
   siteCardStyle: CardStyle;
@@ -149,6 +151,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   streamSections: propStreamSections,
   selectedCategory,
   searchQuery,
+  searchTerms,
+  searchPinyin,
   categories,
   siteTitle,
   siteCardStyle,
@@ -211,7 +215,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   onTagFilterModeChange,
   widgetsSlot
 }) => {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const tagCounts: Array<{ tag: string; count: number }> = availableTags ?? [];
   const selectedTagList: string[] = selectedTags ?? [];
   const tagMode: 'and' | 'or' = tagFilterMode ?? 'and';
@@ -220,6 +224,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const checkedHealthLinks = healthCheckedCount ?? 0;
   const problemHealthLinks = healthProblemCount ?? 0;
   const isPrivateCategory = selectedCategory === PRIVATE_CATEGORY_ID;
+  const hasSearchQuery = Boolean(searchQuery.trim());
   const isStreamView = navigationLayout === 'stream' && !isPrivateCategory && !searchQuery.trim();
   const showPinnedSection = !isStreamView && pinnedLinks.length > 0 && !searchQuery && (selectedCategory === 'all');
   const showMainSection = !isStreamView && (selectedCategory !== 'all' || Boolean(searchQuery));
@@ -263,6 +268,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   categoriesRef.current = categories;
   const collapsedSubgroupsRef = React.useRef(collapsedSubgroups);
   collapsedSubgroupsRef.current = collapsedSubgroups;
+
+  React.useLayoutEffect(() => {
+    if (hasSearchQuery) scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [hasSearchQuery, searchTerms, searchPinyin]);
 
   React.useEffect(() => {
     onCollapsedSubgroupsChange?.(collapsedSubgroups);
@@ -356,6 +365,9 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       link={link}
       siteCardStyle={siteCardStyle}
       activeRouteName={activeRouteName}
+      searchTerms={searchTerms}
+      searchPinyin={searchPinyin}
+      searchLanguage={language}
       isBatchEditMode={isBatchEditMode}
       isSelected={selectedLinks.has(link.id)}
       readOnly={readOnly}
@@ -1439,8 +1451,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     : (activeCategory?.name || '未命名分类')
                   }
                 </h2>
-                {displayedLinks.length > 0 && (
-                  <span className="px-2 py-0.5 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full">
+                {(displayedLinks.length > 0 || hasSearchQuery) && (
+                  <span aria-live={hasSearchQuery ? 'polite' : undefined} className="px-2 py-0.5 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full">
                     {displayedLinks.length}
                   </span>
                 )}

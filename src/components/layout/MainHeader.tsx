@@ -354,9 +354,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             ref={searchInputRef}
             type="text"
             aria-label={t('header.searchAria')}
+            title={searchMode === 'internal' ? t('header.searchSyntax') : undefined}
             placeholder={
               searchMode === 'internal'
-                ? t('header.searchPlaceholder')
+                ? t('header.searchInternalPlaceholder')
                 : selectedSearchSource
                   ? `${selectedSearchSource.name} · ${t('header.searchPlaceholder')}`
                   : t('header.searchWebPlaceholder')

@@ -134,3 +134,13 @@ test('manual scrolling cancels jump correction, and responsive layout still alig
   await expect(search).toHaveValue('');
   await expectAligned(page, last.id);
 });
+
+test('searching from a distant category returns to the top of broad results', async ({ page }) => {
+  const { far } = await seedAnchors(page, true);
+  await clickCategory(page, far);
+  const scrollRoot = page.locator(SCROLL_ROOT);
+  await expect.poll(() => scrollRoot.evaluate(element => element.scrollTop)).toBeGreaterThan(1000);
+  await page.getByLabel('搜索站内链接或全网内容').fill('anchor link');
+  await expect(scrollRoot.locator('h3 mark').first()).toBeInViewport();
+  await expect.poll(() => scrollRoot.evaluate(element => element.scrollTop)).toBeLessThanOrEqual(1);
+});

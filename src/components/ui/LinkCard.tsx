@@ -7,11 +7,16 @@ import { getSafeHref } from '../../utils/urlSafety';
 import LazyIcon from './LazyIcon';
 import { HEALTH_STATE_META, HealthResult, isProblemHealthState } from '../../utils/healthCheck';
 import { normalizeTags } from '../../utils/tags';
+import { getSearchHighlightRanges, splitSearchText } from '../../utils/search';
+import { translate, type Language } from '../../i18n';
 
 interface LinkCardProps {
     link: LinkItem;
     siteCardStyle: CardStyle;
     activeRouteName?: string | null;
+    searchTerms?: string[];
+    searchPinyin?: boolean;
+    searchLanguage?: Language;
     isBatchEditMode: boolean;
     isSelected: boolean;
     readOnly?: boolean;
@@ -25,6 +30,9 @@ const LinkCard: React.FC<LinkCardProps> = ({
     link,
     siteCardStyle,
     activeRouteName = null,
+    searchTerms = [],
+    searchPinyin = false,
+    searchLanguage,
     isBatchEditMode,
     isSelected,
     readOnly = false,
@@ -97,6 +105,52 @@ const LinkCard: React.FC<LinkCardProps> = ({
         }
     `;
 
+    const highlight = (value: string, terms = searchTerms, limit?: number) => {
+        if (!terms.length) return value;
+        return splitSearchText(value, terms, searchPinyin, limit).map((part, index) => part.matched
+            ? <mark key={index} className="rounded-sm bg-amber-200/80 text-inherit dark:bg-amber-400/30">{part.text}</mark>
+            : part.text);
+    };
+
+    const matchingDetails = React.useMemo(() => {
+        if (!searchTerms.length) return [];
+        const visible = [link.title, ...(isDetailedView && link.description ? [link.description] : []),
+            ...(!isCompactView ? normalizeTags(link.tags).slice(0, 3) : []), ...(showRouteBadge && activeRoute.routeName ? [activeRoute.routeName] : [])];
+        const remaining = new Set(searchTerms.filter(term => !visible.some(value => getSearchHighlightRanges(value, [term], searchPinyin).length)));
+        const candidates: Array<{ field: 'description' | 'tag' | 'note' | 'url' | 'route'; text: string }> = [];
+        if (!isDetailedView && link.description) candidates.push({ field: 'description', text: link.description });
+        normalizeTags(link.tags).slice(isCompactView ? 0 : 3).forEach(tag => candidates.push({ field: 'tag', text: tag }));
+        if (link.note) candidates.push({ field: 'note', text: link.note });
+        candidates.push({ field: 'url', text: link.url });
+        if (Array.isArray(link.routes)) link.routes.forEach(route => {
+            candidates.push({ field: 'route', text: route.name });
+            candidates.push({ field: 'route', text: route.url });
+        });
+        const details: Array<{ field: typeof candidates[number]['field']; text: string; terms: string[] }> = [];
+        for (const candidate of candidates) {
+            if (!remaining.size) break;
+            const matched = [...remaining].filter(term => getSearchHighlightRanges(candidate.text, [term], searchPinyin).length);
+            if (matched.length) {
+                details.push({ ...candidate, terms: matched });
+                matched.forEach(term => remaining.delete(term));
+            }
+        }
+        return details;
+    }, [link, isDetailedView, isCompactView, showRouteBadge, activeRoute.routeName, searchTerms, searchPinyin]);
+
+    const contentLayout = isDetailedView || isCompactView || matchingDetails.length > 0 ? 'flex-col' : 'items-center';
+
+    const renderMatchingDetails = () => matchingDetails.length > 0 && (
+        <div className="mt-2 w-full min-w-0 space-y-0.5 text-left text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            {matchingDetails.map((detail, index) => (
+                <div key={index} className="truncate" title={detail.text}>
+                    <span className="font-medium">{translate(`search.field.${detail.field}`, searchLanguage)} · </span>
+                    {highlight(detail.text, detail.terms, isCompactView ? 28 : 96)}
+                </div>
+            ))}
+        </div>
+    );
+
     const renderContent = () => {
         if (isCompactView) {
             return (
@@ -116,8 +170,9 @@ const LinkCard: React.FC<LinkCardProps> = ({
                         )}
                     </div>
                     <h3 className={titleClasses} title={link.title}>
-                        {link.title}
+                        {highlight(link.title, searchTerms, 42)}
                     </h3>
+                    {renderMatchingDetails()}
                 </div>
             );
         }
@@ -141,14 +196,14 @@ const LinkCard: React.FC<LinkCardProps> = ({
                         )}
                     </div>
                     <h3 className={titleClasses} title={link.title}>
-                        {link.title}
+                        {highlight(link.title, searchTerms, 72)}
                     </h3>
                     {showRouteBadge && (
                         <span
                             title={`当前已切换至「${activeRoute.routeName}」线路`}
                             className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-accent/15 text-accent"
                         >
-                            {activeRoute.routeName}
+                            {highlight(activeRoute.routeName || '')}
                         </span>
                     )}
                     {link.note && (
@@ -161,7 +216,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                 {/* Description */}
                 {isDetailedView && link.description && (
                     <p className={descriptionClasses}>
-                        {link.description}
+                        {highlight(link.description, searchTerms, 140)}
                     </p>
                 )}
 
@@ -185,7 +240,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                                 key={tag}
                                 className="inline-flex items-center max-w-[96px] truncate px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400"
                             >
-                                #{tag}
+                                #{highlight(tag)}
                             </span>
                         ))}
                         {tags.length > 3 && (
@@ -193,6 +248,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                         )}
                     </div>
                 )}
+                {renderMatchingDetails()}
             </>
         );
     };
@@ -216,7 +272,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             onContextMenu={(e) => onContextMenu(e, link)}
         >
             {isBatchEditMode ? (
-                <div className={`flex ${isDetailedView || isCompactView ? 'flex-col' : 'items-center'} min-w-0`}>
+                <div className={`flex ${contentLayout} min-w-0`}>
                     {renderContent()}
                 </div>
             ) : safeHref ? (
@@ -224,14 +280,14 @@ const LinkCard: React.FC<LinkCardProps> = ({
                     href={safeHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`flex ${isDetailedView || isCompactView ? 'flex-col' : 'items-center'} min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900`}
+                    className={`flex ${contentLayout} min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900`}
                     title={anchorTitle}
                 >
                     {renderContent()}
                 </a>
             ) : (
                 <div
-                    className={`flex ${isDetailedView || isCompactView ? 'flex-col' : 'items-center'} min-w-0 opacity-60 cursor-not-allowed`}
+                    className={`flex ${contentLayout} min-w-0 opacity-60 cursor-not-allowed`}
                     title="不支持的链接协议（仅支持 http/https）"
                 >
                     {renderContent()}
@@ -252,7 +308,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                     title={`当前线路：${activeRoute.routeName}`}
                     className="absolute top-1.5 left-1.5 max-w-[60%] truncate px-1.5 py-0.5 rounded-md text-[9px] leading-none font-semibold bg-accent/15 text-accent pointer-events-none"
                 >
-                    {activeRoute.routeName}
+                    {highlight(activeRoute.routeName || '')}
                 </div>
             )}
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback } from 'react';
+import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback, useDeferredValue } from 'react';
 import { Activity, Download, Folder, Grid3X3, LayoutGrid, List, Monitor, Moon, Plus, Settings, Sun, Trash2, Upload, Sparkles, HelpCircle, Compass } from 'lucide-react';
 import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySource } from './types';
 import type { PaletteCommand } from './components/modals/CommandPalette';
@@ -59,7 +59,7 @@ import { applyContentMaxWidthCssVar } from './utils/pageWidth';
 import { safeGetStorage, safeSetStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 import { collectAllTags, filterLinksByTags } from './utils/tags';
-import { ensurePinyinLoaded, searchLinks } from './utils/search';
+import { ensurePinyinLoaded, searchLinks, parseSearchQuery, queryNeedsPinyin } from './utils/search';
 import { extractUrlsFromText } from './utils/batchUrls';
 import { isProblemHealthState } from './utils/healthCheck';
 import { LinkOrganizeSuggestion, applyOrganizeSuggestions } from './utils/aiOrganize';
@@ -190,6 +190,9 @@ function App() {
     restoreSearchConfig,
     toggleMobileSearch
   } = useSearch();
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const resultSearchQuery = searchQuery.trim() && deferredSearchQuery.trim() ? deferredSearchQuery : searchQuery;
+  const parsedSearch = useMemo(() => parseSearchQuery(resultSearchQuery), [resultSearchQuery]);
   const {
     isModalOpen,
     editingLink,
@@ -257,7 +260,8 @@ function App() {
     selectedCategory,
     setSelectedCategory,
     setSidebarOpen,
-    searchQuery,
+    searchQuery: parsedSearch,
+    pinyinReady,
     ensureEditable,
     notify,
     confirm
@@ -362,25 +366,25 @@ function App() {
     });
   }, [tagFilteredLinks]);
 
-  const displayedLinks = useMemo(() => {
-    let result = tagFilteredLinks;
-
-    // 父分类聚合：包含自身与所有子分类的链接
+  const scopedLinks = useMemo(() => {
     if (selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID) {
       const scopeIds = new Set(getCategoryScopeIds(categories, selectedCategory));
-      result = result.filter(l => scopeIds.has(l.categoryId));
+      return tagFilteredLinks.filter(l => scopeIds.has(l.categoryId));
+    }
+    return tagFilteredLinks;
+  }, [tagFilteredLinks, selectedCategory, categories]);
+
+  const displayedLinks = useMemo(() => {
+    if (parsedSearch.groups.length) {
+      return searchLinks(scopedLinks, parsedSearch, { pinyin: pinyinReady });
     }
 
-    if (searchQuery.trim()) {
-      return searchLinks(result, searchQuery, { pinyin: pinyinReady });
-    }
-
-    return result.slice().sort((a, b) => {
+    return scopedLinks.slice().sort((a, b) => {
       const aOrder = a.order !== undefined ? a.order : a.createdAt;
       const bOrder = b.order !== undefined ? b.order : b.createdAt;
       return aOrder - bOrder;
     });
-  }, [tagFilteredLinks, selectedCategory, searchQuery, categories, pinyinReady]);
+  }, [scopedLinks, parsedSearch, pinyinReady]);
 
   const activeDisplayedLinks = isPrivateView ? displayedPrivateLinks : displayedLinks;
 
@@ -1220,7 +1224,7 @@ function App() {
 
   // 拼音数据按需加载完成后触发搜索结果重排，不阻塞首屏
   useEffect(() => {
-    if (pinyinReady || !searchQuery.trim()) return;
+    if (pinyinReady || !queryNeedsPinyin(searchQuery)) return;
     let cancelled = false;
     void ensurePinyinLoaded().then(() => {
       if (!cancelled) setPinyinReady(true);
@@ -1608,6 +1612,8 @@ function App() {
             streamSections={streamSections}
             selectedCategory={selectedCategory}
             searchQuery={searchQuery}
+            searchTerms={parsedSearch.terms}
+            searchPinyin={pinyinReady}
             categories={visibleCategories}
             siteTitle={siteSettings.title}
             siteCardStyle={effectiveSiteSettings.cardStyle}

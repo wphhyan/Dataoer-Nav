@@ -16,6 +16,7 @@ import { sanitizeLinkRoutes } from '../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
 import { translate } from '../i18n';
+import { searchLinks, type ParsedSearchQuery } from '../utils/search';
 import {
   safeGetStorage,
   safeSetStorage,
@@ -29,7 +30,8 @@ interface UsePrivateVaultOptions {
   selectedCategory: string;
   setSelectedCategory: (category: string) => void;
   setSidebarOpen: (open: boolean) => void;
-  searchQuery: string;
+  searchQuery: ParsedSearchQuery;
+  pinyinReady: boolean;
   ensureEditable: (actionName?: string) => boolean;
   notify: DialogContextValue['notify'];
   confirm: DialogContextValue['confirm'];
@@ -40,6 +42,7 @@ export function usePrivateVault({
   setSelectedCategory,
   setSidebarOpen,
   searchQuery,
+  pinyinReady,
   ensureEditable,
   notify,
   confirm
@@ -78,25 +81,13 @@ export function usePrivateVault({
   const isPrivateView = selectedCategory === PRIVATE_CATEGORY_ID;
 
   const displayedPrivateLinks = useMemo(() => {
-    let result = privateLinks;
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(l =>
-        l.title.toLowerCase().includes(q) ||
-        l.url.toLowerCase().includes(q) ||
-        (l.description && l.description.toLowerCase().includes(q)) ||
-        (l.note && l.note.toLowerCase().includes(q)) ||
-        (l.routes && l.routes.some(r => r.name.toLowerCase().includes(q) || r.url.toLowerCase().includes(q)))
-      );
-    }
-
-    return result.slice().sort((a, b) => {
+    if (searchQuery.groups.length) return searchLinks(privateLinks, searchQuery, { pinyin: pinyinReady });
+    return privateLinks.slice().sort((a, b) => {
       const aOrder = a.order !== undefined ? a.order : a.createdAt;
       const bOrder = b.order !== undefined ? b.order : b.createdAt;
       return aOrder - bOrder;
     });
-  }, [privateLinks, searchQuery]);
+  }, [privateLinks, searchQuery, pinyinReady]);
 
   const resolvePrivacyPassword = useCallback((input?: string) => {
     const trimmed = input?.trim();
