@@ -27,7 +27,8 @@ import {
 } from '../../utils/subgroupCollapse';
 import {
   buildStreamSections,
-  estimateStreamSectionHeight,
+  getStreamAnchorScrollTop,
+  getStreamTailHeight,
   getStreamCollapseKey,
   getStreamSectionDomId,
   resolveActiveStreamAnchor,
@@ -63,6 +64,7 @@ interface HitokotoPayload {
 
 const HITOKOTO_CACHE_KEY = 'ynav_hitokoto_cache_v1';
 const PROGRESSIVE_GRID_THRESHOLD = 200;
+const STREAM_JUMP_SETTLE_MS = 1500;
 
 const getTodayKey = () => {
   return new Date().toLocaleDateString('sv-SE');
@@ -236,6 +238,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const hitokotoFetchingRef = React.useRef(false);
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
   const contentWrapperRef = React.useRef<HTMLDivElement | null>(null);
+  const streamTailRef = React.useRef<HTMLDivElement | null>(null);
   const clickLockRef = React.useRef<{ targetId: string; until: number } | null>(null);
   const lastActiveAnchorRef = React.useRef<string>(
     streamAnchorStore ? streamAnchorStore.getSnapshot() : activeStreamAnchor
@@ -307,11 +310,20 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       const el = node as HTMLElement;
       const id = el.dataset.streamAnchor || '';
       if (!id) return;
+      const heading = el.querySelector(':scope > [data-stream-heading]') ?? el;
       nextAnchors.push({
         id,
-        top: scrollTop + (el.getBoundingClientRect().top - containerRect.top),
+        top: scrollTop + heading.getBoundingClientRect().top - containerRect.top - container.clientTop,
       });
     });
+    const tail = streamTailRef.current;
+    const lastAnchor = nextAnchors.at(-1);
+    if (tail) {
+      const tailTop = scrollTop + tail.getBoundingClientRect().top - containerRect.top - container.clientTop;
+      const height = lastAnchor && lastAnchor.id !== 'all'
+        ? getStreamTailHeight(lastAnchor.top, tailTop, container.clientHeight) : 0;
+      if (tail.style.height !== `${height}px`) tail.style.height = `${height}px`;
+    }
     anchorsCacheRef.current = nextAnchors;
     metricsCacheRef.current = {
       clientHeight: container.clientHeight,
@@ -414,43 +426,33 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     });
   };
 
-  const scrollToStreamTarget = React.useCallback((targetId: string, waitTwoFrames = false) => {
+  const alignActiveStreamJump = React.useCallback((remeasure = true) => {
     const container = scrollContainerRef.current;
-    if (!container) return;
+    const jump = clickLockRef.current;
+    if (!container || !jump || Date.now() >= jump.until) return;
+    if (jump.targetId === 'all') {
+      if (container.scrollTop > 0) container.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+    if (remeasure) measureAnchors();
+    const anchor = anchorsCacheRef.current.find(item => item.id === jump.targetId);
+    if (!anchor) return;
+    const nextTop = getStreamAnchorScrollTop(anchor.top, container.clientHeight, container.scrollHeight);
+    if (Math.abs(container.scrollTop - nextTop) > 0.5) container.scrollTo({ top: nextTop, behavior: 'instant' });
+  }, [measureAnchors]);
 
-    const performScroll = () => {
-      const activeContainer = scrollContainerRef.current;
-      if (!activeContainer) return;
-      if (targetId === 'all') {
-        activeContainer.scrollTo({ top: 0, behavior: 'auto' });
-        return;
-      }
-      const targetEl = document.getElementById(getStreamSectionDomId(targetId));
-      if (!targetEl) return;
-      const containerRect = activeContainer.getBoundingClientRect();
-      const targetRect = targetEl.getBoundingClientRect();
-      const nextTop = Math.max(0, activeContainer.scrollTop + (targetRect.top - containerRect.top) - 16);
-      activeContainer.scrollTo({ top: nextTop, behavior: 'auto' });
-    };
-
-    requestAnimationFrame(() => {
-      if (waitTwoFrames) {
-        requestAnimationFrame(performScroll);
-      } else {
-        performScroll();
-      }
-    });
-  }, []);
+  const scrollToStreamTarget = React.useCallback((targetId: string) => {
+    clickLockRef.current = { targetId, until: Date.now() + STREAM_JUMP_SETTLE_MS };
+    alignActiveStreamJump();
+  }, [alignActiveStreamJump]);
 
   // 处理点击侧边栏后的锚点定位与折叠自动展开
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!isStreamView || !scrollRequest) return;
     if (lastHandledNonceRef.current === scrollRequest.nonce) return;
     lastHandledNonceRef.current = scrollRequest.nonce;
 
     const { targetId } = scrollRequest;
-    let expandedAny = false;
-
     if (targetId !== 'all') {
       const targetCat = categoriesRef.current.find((c) => c.id === targetId);
       const keysToExpand = [getStreamCollapseKey(targetId)];
@@ -458,7 +460,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         keysToExpand.push(getStreamCollapseKey(targetCat.parentId));
       }
       if (keysToExpand.some((k) => collapsedSubgroupsRef.current.has(k))) {
-        expandedAny = true;
         setCollapsedSubgroups((prev) => {
           const next = new Set(prev);
           keysToExpand.forEach((k) => next.delete(k));
@@ -469,11 +470,18 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     }
 
     publishActiveAnchor(targetId);
-    clickLockRef.current = { targetId, until: Date.now() + 800 };
-    scrollToStreamTarget(targetId, expandedAny);
+    scrollToStreamTarget(targetId);
   }, [isStreamView, scrollRequest, publishActiveAnchor, scrollToStreamTarget]);
 
-  // 结构或可视高度变动时重建锚点缓存（含 content-visibility 展开引起的变化）
+  React.useLayoutEffect(() => {
+    if (!isStreamView) {
+      clickLockRef.current = null;
+      return;
+    }
+    alignActiveStreamJump();
+  }, [isStreamView, collapsedSubgroups, alignActiveStreamJump]);
+
+  // 结构或可视高度变动时重建标题锚点缓存
   React.useEffect(() => {
     if (!isStreamView) {
       anchorsCacheRef.current = [];
@@ -484,6 +492,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     let rafId: number | null = requestAnimationFrame(() => {
       rafId = null;
       measureAnchors();
+      alignActiveStreamJump(false);
     });
 
     const scheduleMeasure = () => {
@@ -491,6 +500,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       rafId = requestAnimationFrame(() => {
         rafId = null;
         measureAnchors();
+        alignActiveStreamJump(false);
       });
     };
 
@@ -499,6 +509,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       resizeObserver = new ResizeObserver(scheduleMeasure);
       if (scrollContainerRef.current) resizeObserver.observe(scrollContainerRef.current);
       if (contentWrapperRef.current) resizeObserver.observe(contentWrapperRef.current);
+      scrollContainerRef.current?.querySelectorAll('[data-stream-anchor]').forEach(anchor => resizeObserver?.observe(anchor));
     }
 
     return () => {
@@ -515,7 +526,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     showGreeting,
     showClock,
     isBatchEditMode,
-    measureAnchors
+    measureAnchors,
+    alignActiveStreamJump
   ]);
 
   // 瀑布流滚动监听（仅读 cached 几何坐标与 scrollTop，零布局重排）
@@ -574,6 +586,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     container.addEventListener('scroll', handleScroll, { passive: true });
     container.addEventListener('wheel', handleUserScrollIntent, { passive: true });
     container.addEventListener('touchstart', handleUserScrollIntent, { passive: true });
+    container.addEventListener('pointerdown', handleUserScrollIntent, { passive: true });
     container.addEventListener('keydown', handleUserScrollIntent);
 
     return () => {
@@ -581,13 +594,13 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       container.removeEventListener('scroll', handleScroll);
       container.removeEventListener('wheel', handleUserScrollIntent);
       container.removeEventListener('touchstart', handleUserScrollIntent);
+      container.removeEventListener('pointerdown', handleUserScrollIntent);
       container.removeEventListener('keydown', handleUserScrollIntent);
     };
   }, [isStreamView, isSortingPinned, isSortingMode, measureAnchors, publishActiveAnchor, updateBackToTop]);
 
   const handleBackToTop = React.useCallback(() => {
     publishActiveAnchor('all');
-    clickLockRef.current = { targetId: 'all', until: Date.now() + 800 };
     scrollToStreamTarget('all');
   }, [publishActiveAnchor, scrollToStreamTarget]);
 
@@ -965,24 +978,13 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         {/* Stream Mode: Continuous Waterfall Layout */}
         {isStreamView && (
           <div className="pb-6">
-            {pinnedLinks.length > 0 && (() => {
-              const pinnedEstimatedHeight = estimateStreamSectionHeight({
-                ownCount: pinnedLinks.length,
-                cardStyle: siteCardStyle,
-                contentMaxWidth,
-              });
-              return (
+            {pinnedLinks.length > 0 && (
                 <section
                   id={getStreamSectionDomId('all')}
                   data-stream-anchor="all"
                   className="pt-6 scroll-mt-4"
-                  style={isSortingPinned || progressiveCards ? undefined : {
-                    contentVisibility: 'auto',
-                    containIntrinsicSize: `auto ${pinnedEstimatedHeight}px`,
-                    contain: 'layout style',
-                  }}
                 >
-                <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-200/50 dark:border-white/5">
+                <div data-stream-heading className="relative z-20 flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-200/50 dark:border-white/5">
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-lg bg-accent/10">
                       <Pin size={16} className="text-accent" />
@@ -1051,8 +1053,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   renderCardGrid(pinnedLinks)
                 )}
               </section>
-              );
-            })()}
+            )}
 
             {computedStreamSections.map((section) => {
               const parentKey = getStreamCollapseKey(section.category.id);
@@ -1061,32 +1062,15 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               const childIds = section.children.map((c) => c.category.id);
               const allChildrenCollapsed = hasChildren && areAllSubgroupsCollapsed(STREAM_COLLAPSE_SCOPE, childIds, collapsedSubgroups);
               const isSortingThisParent = isSortingMode === section.category.id;
-              const isSectionSorting = isSortingThisParent || section.children.some((c) => isSortingMode === c.category.id);
-              const estimatedHeight = estimateStreamSectionHeight({
-                ownCount: section.ownLinks.length,
-                children: section.children.map((c) => ({
-                  count: c.links.length,
-                  collapsed: collapsedSubgroups.has(getStreamCollapseKey(c.category.id)),
-                })),
-                cardStyle: siteCardStyle,
-                isParentCollapsed,
-                contentMaxWidth,
-              });
-
               return (
                 <section
                   key={section.category.id}
                   id={getStreamSectionDomId(section.category.id)}
                   data-stream-anchor={section.category.id}
                   className="pt-8 scroll-mt-4"
-                  style={isSectionSorting || progressiveCards ? undefined : {
-                    contentVisibility: 'auto',
-                    containIntrinsicSize: `auto ${estimatedHeight}px`,
-                    contain: 'layout style',
-                  }}
                 >
                   {/* Top-Level Category Header */}
-                  <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/50 dark:border-white/5">
+                  <div data-stream-heading className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/50 dark:border-white/5">
                     <button
                       type="button"
                       onClick={() => handleToggleStreamBlock(section.category.id)}
@@ -1261,7 +1245,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                               data-stream-anchor={child.category.id}
                               className="scroll-mt-4"
                             >
-                              <div className={`flex items-center justify-between gap-2 pb-2 border-b border-slate-200/50 dark:border-white/5 ${isChildCollapsed ? 'mb-1' : 'mb-3'}`}>
+                              <div data-stream-heading className={`flex items-center justify-between gap-2 pb-2 border-b border-slate-200/50 dark:border-white/5 ${isChildCollapsed ? 'mb-1' : 'mb-3'}`}>
                                 <button
                                   type="button"
                                   onClick={() => handleToggleStreamBlock(child.category.id)}
@@ -1385,6 +1369,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 </section>
               );
             })}
+            <div ref={streamTailRef} aria-hidden="true" />
           </div>
         )}
 

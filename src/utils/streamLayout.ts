@@ -6,6 +6,7 @@ import { buildSubgroupCollapseKey } from './subgroupCollapse';
 
 export const STREAM_SECTION_ID_PREFIX = 'stream-section-';
 export const STREAM_COLLAPSE_SCOPE = '__stream__';
+export const STREAM_ANCHOR_GAP = 16;
 
 export interface StreamSubcategoryBlock {
   category: Category;
@@ -39,6 +40,12 @@ export function getStreamSectionDomId(anchorId: string): string {
 export function getStreamCollapseKey(categoryId: string): string {
   return buildSubgroupCollapseKey(STREAM_COLLAPSE_SCOPE, categoryId);
 }
+
+export const getStreamAnchorScrollTop = (anchorTop: number, clientHeight: number, scrollHeight: number): number =>
+  Math.max(0, Math.min(anchorTop - STREAM_ANCHOR_GAP, scrollHeight - clientHeight));
+
+export const getStreamTailHeight = (lastAnchorTop: number, tailTop: number, clientHeight: number): number =>
+  Math.max(0, Math.ceil(lastAnchorTop - STREAM_ANCHOR_GAP + clientHeight - tailTop));
 
 const sortCategoryLinks = (links: LinkItem[]): LinkItem[] =>
   links.slice().sort((a, b) => {

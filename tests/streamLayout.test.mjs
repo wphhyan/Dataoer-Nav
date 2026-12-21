@@ -6,6 +6,8 @@ const {
     STREAM_SECTION_ID_PREFIX,
     getStreamSectionDomId,
     getStreamCollapseKey,
+    getStreamAnchorScrollTop,
+    getStreamTailHeight,
     buildStreamSections,
     collectStreamVisualLinkIds,
     resolveActiveStreamAnchor,
@@ -15,6 +17,15 @@ const {
 const {
     normalizeSiteSettings,
 } = await loadTsModule('src/hooks/useConfig.ts');
+
+test('stream anchor alignment clamps to the scroll range and adds only the missing tail space', () => {
+    assert.equal(getStreamAnchorScrollTop(2000, 800, 5000), 1984);
+    assert.equal(getStreamAnchorScrollTop(8, 800, 5000), 0);
+    assert.equal(getStreamAnchorScrollTop(4900, 800, 5000), 4200);
+    assert.equal(getStreamTailHeight(4900, 5000, 800), 684);
+    assert.equal(getStreamAnchorScrollTop(4900, 800, 5684), 4884);
+    assert.equal(getStreamTailHeight(1000, 2000, 800), 0);
+});
 
 test('buildStreamSections preserves 2-level tree, link order, empty sections, and dirty parentId fallback', () => {
     const categories = [
