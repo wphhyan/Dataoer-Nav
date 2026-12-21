@@ -81,6 +81,25 @@ const withMockFetch = async (fetchImpl, fn) => {
     }
 };
 
+test('sync retries with the same device and mutation ID acknowledge the committed snapshot without another version increment', async () => {
+    const env = makeEnv();
+    const initial = { links: [], categories: [], meta: { updatedAt: 1, deviceId: 'device-a', version: 0, mutationId: 'mutation-one' } };
+    const push = (data, expectedVersion) => worker.fetch(new Request('https://nav.example.com/api/v1/sync', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' },
+        body: JSON.stringify({ data, expectedVersion }),
+    }), env, mockCtx);
+    const saved = await (await push(initial, 0)).json();
+    assert.equal(saved.data.meta.version, 1);
+    const replay = await push(initial, 0);
+    assert.equal(replay.status, 200);
+    assert.deepEqual((await replay.json()).data, saved.data);
+    const other = { ...initial, meta: { ...initial.meta, deviceId: 'device-b', mutationId: 'mutation-two' } };
+    assert.equal((await (await push(other, 1)).json()).data.meta.version, 2);
+    const stale = await push(initial, 0);
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).data.meta.version, 2);
+});
+
 test('sync API enforces authentication, whoami flags, and optimistic version conflict', async () => {
     const seed = {
         links: [{ id: 'l1', title: 'GitHub', url: 'https://github.com', categoryId: 'dev', createdAt: 1 }],

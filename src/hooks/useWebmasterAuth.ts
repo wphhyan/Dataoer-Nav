@@ -8,6 +8,7 @@ import {
 } from '../utils/constants';
 import { safeGetSession, safeGetStorage, safeRemoveSession, safeSetSession } from '../utils/storage';
 import { translate } from '../i18n';
+import { fetchSyncJson } from '../utils/syncTransport';
 
 export interface RemoteAuthState {
   passwordRequired: boolean;
@@ -40,9 +41,8 @@ export function useWebmasterAuth({ isLoaded, notify }: UseWebmasterAuthOptions) 
 
   const refreshRemoteAuth = useCallback(async () => {
     try {
-      const response = await fetch(`${SYNC_API_ENDPOINT}?action=whoami`, { headers: buildRemoteAuthHeaders() });
-      const result = await response.json();
-      if (!result?.success) {
+      const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=whoami`, { headers: buildRemoteAuthHeaders() });
+      if (!response.ok || !result?.success) {
         setRemoteAuth(null);
         return;
       }
@@ -68,7 +68,9 @@ export function useWebmasterAuth({ isLoaded, notify }: UseWebmasterAuthOptions) 
 
   useEffect(() => {
     if (!isLoaded) return;
-    refreshRemoteAuth();
+    void refreshRemoteAuth();
+    window.addEventListener('online', refreshRemoteAuth);
+    return () => window.removeEventListener('online', refreshRemoteAuth);
   }, [isLoaded, refreshRemoteAuth]);
 
   // Strong read-only is enforced only when the remote (cloud) config is webmaster mode.

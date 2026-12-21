@@ -54,6 +54,7 @@ interface SyncMetadata {
     version: number;
     browser?: string;
     os?: string;
+    mutationId?: string;
 }
 
 interface YNavSyncData {
@@ -536,6 +537,13 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
 
     const existingData = await loadCurrentData(env);
 
+    if (existingData && typeof body.data.meta?.mutationId === 'string'
+        && body.data.meta.mutationId.length > 0 && body.data.meta.mutationId.length <= 128
+        && body.data.meta.mutationId === existingData.meta?.mutationId
+        && body.data.meta.deviceId === existingData.meta?.deviceId) {
+        return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data: existingData, message: '同步成功' });
+    }
+
     // 版本冲突检测：缺少 expectedVersion 不再跳过检查，只有显式 force: true 才允许覆盖
     if (existingData && body.force !== true) {
         const currentVersion = existingData.meta?.version ?? 0;
@@ -631,6 +639,7 @@ async function handleRestore(request: Request, env: Env): Promise<Response> {
         ...backupData,
         meta: {
             ...(backupData.meta || {}),
+            mutationId: undefined,
             updatedAt: now,
             deviceId: body.deviceId || backupData.meta?.deviceId || 'unknown',
             version: newVersion

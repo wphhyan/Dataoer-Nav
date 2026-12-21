@@ -34,12 +34,19 @@ import {
 import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage } from '../utils/storage';
 import { mergeSyncData } from '../utils/syncDiff';
 import { translate } from '../i18n';
+import { generateId } from '../utils/id';
+import { fetchSyncJson, getSyncRetryDelay, isRetryableSyncStatus, parseSyncRetryAt, SyncTimeoutError } from '../utils/syncTransport';
 
 export interface SyncOutboxEntry {
     data: Omit<YNavSyncData, 'meta'>;
     force: boolean;
     savedAt: number;
     attempts: number;
+    mutationId: string;
+    attempted?: boolean;
+    previousMutationId?: string;
+    retryBlocked?: boolean;
+    retryAt?: number;
 }
 
 const readOutbox = (): SyncOutboxEntry | null => {
@@ -49,14 +56,20 @@ const readOutbox = (): SyncOutboxEntry | null => {
         data: stored.data,
         force: Boolean(stored.force),
         savedAt: typeof stored.savedAt === 'number' ? stored.savedAt : Date.now(),
-        attempts: typeof stored.attempts === 'number' ? stored.attempts : 0
+        attempts: typeof stored.attempts === 'number' ? stored.attempts : 0,
+        mutationId: typeof stored.mutationId === 'string' && stored.mutationId ? stored.mutationId : generateId(),
+        attempted: typeof stored.attempted === 'boolean' ? stored.attempted : stored.attempts > 0,
+        previousMutationId: stored.previousMutationId,
+        retryBlocked: Boolean(stored.retryBlocked),
+        retryAt: typeof stored.retryAt === 'number' ? stored.retryAt : undefined
     };
 };
 
 // 同步引擎配置
 interface UseSyncEngineOptions {
+    autoSyncEnabled?: boolean;
     onConflict?: (conflict: SyncConflict) => void;
-    onSyncComplete?: (data: YNavSyncData) => void;
+    onSyncComplete?: (data: YNavSyncData, source?: 'push') => void;
     onError?: (error: string) => void;
 }
 
@@ -89,7 +102,13 @@ interface UseSyncEngineReturn {
     // 工具
     cancelPendingSync: () => void;
     getLastPullStatus: () => number | null;
+    reconcileOutbox: (data: YNavSyncData) => 'acknowledged' | 'predecessor' | null;
+    getPendingOutbox: () => SyncOutboxEntry | null;
+    allowOutboxRetry: () => void;
 }
+
+type PushOutcome = { type: 'synced'; data: YNavSyncData } | { type: 'conflict'; conflict: SyncConflict }
+    | { type: 'error'; status: number; message: string; retryAt?: number };
 
 // 获取当前本地的 sync meta
 const getLocalSyncMeta = (): SyncMetadata | null => {
@@ -115,12 +134,18 @@ const getNetworkErrorMessage = (error: unknown): string => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         return translate('syncEngine.offline');
     }
+    if (error instanceof SyncTimeoutError) return translate('syncEngine.timeout');
     if (error instanceof Error && error.message) return error.message;
     return translate('syncEngine.networkError');
 };
 
+const hasAutoSyncCredentials = (): boolean => {
+    const host = typeof window === 'undefined' ? '' : window.location.hostname.toLowerCase();
+    return Boolean((safeGetStorage(SYNC_PASSWORD_KEY) || '').trim()) || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
+};
+
 export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngineReturn {
-    const { onConflict, onSyncComplete, onError } = options;
+    const { autoSyncEnabled = true, onConflict, onSyncComplete, onError } = options;
 
     // 状态
     const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
@@ -134,16 +159,14 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
 
     // Refs for debounce and serialized pushes
     const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const pendingData = useRef<Omit<YNavSyncData, 'meta'> | null>(null);
-    const isPushingRef = useRef(false);
+    const inFlightRef = useRef<Promise<boolean> | null>(null);
+    const activeMutationRef = useRef<string | null>(null);
+    const conflictRef = useRef<SyncConflict | null>(null);
+    const autoSyncEnabledRef = useRef(autoSyncEnabled);
+    autoSyncEnabledRef.current = autoSyncEnabled;
     const outboxRef = useRef<SyncOutboxEntry | null>(outbox);
     // 最近一次拉取结果：null=成功（含云端无数据），0=网络异常，其余为 HTTP 状态码
     const lastPullStatusRef = useRef<number | null>(null);
-    const queuedPushRef = useRef<{
-        data: Omit<YNavSyncData, 'meta'>;
-        force: boolean;
-        preferKeepalive: boolean;
-    } | null>(null);
 
     const persistOutbox = useCallback((entry: SyncOutboxEntry | null) => {
         outboxRef.current = entry;
@@ -156,28 +179,50 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     }, []);
 
     const reportConflict = useCallback((conflict: SyncConflict) => {
+        conflictRef.current = conflict;
         setSyncStatus('conflict');
         setCurrentConflict(conflict);
         onConflict?.(conflict);
     }, [onConflict]);
 
     const getLastPullStatus = useCallback(() => lastPullStatusRef.current, []);
+    const getPendingOutbox = useCallback(() => outboxRef.current, []);
+    const allowOutboxRetry = useCallback(() => {
+        const latest = outboxRef.current;
+        if (latest?.retryBlocked) persistOutbox({ ...latest, retryBlocked: false, retryAt: undefined, attempts: 0 });
+    }, [persistOutbox]);
+
+    const reconcileOutbox = useCallback((data: YNavSyncData): 'acknowledged' | 'predecessor' | null => {
+        const entry = outboxRef.current;
+        if (!entry || !data.meta?.mutationId || data.meta.deviceId !== getDeviceId()) return null;
+        if (data.meta.mutationId === entry.mutationId) {
+            saveLocalSyncMeta(data.meta);
+            persistOutbox(null);
+            setLastError(null);
+            setSyncStatus('synced');
+            return 'acknowledged';
+        }
+        if (data.meta.mutationId === entry.previousMutationId) {
+            saveLocalSyncMeta(data.meta);
+            return 'predecessor';
+        }
+        return null;
+    }, [persistOutbox]);
 
     // 从云端拉取数据
     const pullFromCloud = useCallback(async (): Promise<YNavSyncData | null> => {
         setSyncStatus('syncing');
 
         try {
-            const response = await fetch(SYNC_API_ENDPOINT, {
+            const { response, result } = await fetchSyncJson(SYNC_API_ENDPOINT, {
                 headers: getAuthHeaders()
             });
-            const result = await response.json();
 
-            if (!result.success) {
+            if (!response.ok || !result?.success) {
                 lastPullStatusRef.current = response.status;
                 const message = response.status === 401
                     ? translate('syncEngine.authRequired')
-                    : (result.error || translate('syncEngine.pullFailed'));
+                    : (result?.error || translate('syncEngine.pullFailed'));
                 setLastError(message);
                 setSyncStatus('error');
                 onError?.(message);
@@ -189,18 +234,18 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
 
             if (!result.data) {
                 // 云端无数据
-                setSyncStatus('idle');
+                setSyncStatus(outboxRef.current ? 'pending' : 'idle');
                 return null;
             }
 
-            setSyncStatus('synced');
+            setSyncStatus(conflictRef.current ? 'conflict' : outboxRef.current ? 'pending' : 'synced');
             setLastSyncTime(result.data.meta.updatedAt);
 
             // 仅在版本一致或站长公开只读模式时直接写入本地 meta，避免未解决冲突前覆盖版本号
             const prevLocalMeta = getLocalSyncMeta();
             if (
                 prevLocalMeta?.version === result.data.meta.version
-                || (result.data as any)?.siteSettings?.siteMode === 'webmaster'
+                || (result.data.siteSettings?.siteMode === 'webmaster' && !result.data.meta.deviceId && !outboxRef.current)
             ) {
                 saveLocalSyncMeta(result.data.meta);
             }
@@ -216,214 +261,164 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     }, [onError]);
 
     // 执行单次推送请求
-    const executeSinglePush = useCallback(async (
-        data: Omit<YNavSyncData, 'meta'>,
-        force: boolean = false,
-        preferKeepalive: boolean = false
-    ): Promise<'synced' | 'conflict' | 'error'> => {
+    const executeSinglePush = useCallback(async (entry: SyncOutboxEntry, preferKeepalive = false): Promise<PushOutcome> => {
         setSyncStatus('syncing');
-
         const localMeta = getLocalSyncMeta();
-        const deviceId = getDeviceId();
         const deviceInfo = getDeviceInfo();
-
-        // 构建完整的同步数据
         const syncData: YNavSyncData = {
-            ...data,
+            ...entry.data,
             meta: {
                 updatedAt: Date.now(),
-                deviceId,
-                version: localMeta?.version || 0,
+                deviceId: getDeviceId(),
+                version: localMeta?.version ?? 0,
                 browser: deviceInfo?.browser,
-                os: deviceInfo?.os
+                os: deviceInfo?.os,
+                mutationId: entry.mutationId
             }
         };
-
-        const bodyStr = JSON.stringify({
+        const body = JSON.stringify({
             data: syncData,
-            // 没有本地 meta 时以 0 作为基线，避免服务端把“缺省”当成跳过冲突检查
-            expectedVersion: force ? undefined : (localMeta?.version ?? 0),
-            force: force ? true : undefined
+            expectedVersion: entry.force && !entry.attempted ? undefined : (localMeta?.version ?? 0),
+            force: entry.force && !entry.attempted ? true : undefined
         });
-        // Fetch 规范要求 keepalive 请求体不超过 64 KiB
-        const canUseKeepalive = preferKeepalive && new TextEncoder().encode(bodyStr).length <= 60 * 1024;
+        const keepalive = preferKeepalive && new TextEncoder().encode(body).length <= 60 * 1024;
 
         try {
-            const response = await fetch(SYNC_API_ENDPOINT, {
+            const { response, result } = await fetchSyncJson(SYNC_API_ENDPOINT, {
                 method: 'POST',
                 headers: getAuthHeaders(),
-                body: bodyStr,
-                ...(canUseKeepalive ? { keepalive: true } : {})
+                body,
+                ...(keepalive ? { keepalive: true } : {})
             });
-
-            const result = await response.json();
-
-            // 处理冲突
-            if (result.conflict && result.data) {
-                setLastError(null);
-                reportConflict({
-                    localData: syncData,
-                    remoteData: result.data
-                });
-                return 'conflict';
+            if (response.status === 409 && result?.conflict && result.data?.meta) {
+                return { type: 'conflict', conflict: { localData: syncData, remoteData: result.data } };
             }
-
-            if (!result.success) {
-                const message = response.status === 401
+            if (!response.ok || !result?.success || !result.data?.meta || !Array.isArray(result.data.links) || !Array.isArray(result.data.categories)) {
+                const message = response.status === 401 || response.status === 403
                     ? translate('syncEngine.authRequired')
-                    : (result.error || translate('syncEngine.pushFailed'));
-                setLastError(message);
-                setSyncStatus('error');
-                onError?.(message);
-                return 'error';
+                    : (result?.error || translate('syncEngine.pushFailed'));
+                return { type: 'error', status: response.ok ? 0 : response.status, message, retryAt: parseSyncRetryAt(response.headers.get('Retry-After')) };
             }
-
-            // 成功，更新本地 meta
-            setLastError(null);
-            if (result.data?.meta) {
-                saveLocalSyncMeta(result.data.meta);
-                setLastSyncTime(result.data.meta.updatedAt);
-            }
-
-            const hasMorePending = Boolean(pendingData.current || queuedPushRef.current);
-            if (hasMorePending) {
-                setSyncStatus('pending');
-            } else {
-                setSyncStatus('synced');
-                onSyncComplete?.(result.data);
-            }
-            return 'synced';
-        } catch (error: any) {
-            setLastError(getNetworkErrorMessage(error));
-            setSyncStatus('error');
-            onError?.(getNetworkErrorMessage(error));
-            return 'error';
+            return { type: 'synced', data: result.data };
+        } catch (error) {
+            return { type: 'error', status: 0, message: getNetworkErrorMessage(error) };
         }
-    }, [reportConflict, onSyncComplete, onError]);
+    }, []);
 
-    // 串行化推送队列，避免并发产生版本号自冲突
-    const pushToCloudInternal = useCallback(async (
-        data: Omit<YNavSyncData, 'meta'>,
-        force: boolean = false,
-        preferKeepalive: boolean = false
-    ): Promise<boolean> => {
-        if (isPushingRef.current) {
-            queuedPushRef.current = {
-                data,
-                force: force || Boolean(queuedPushRef.current?.force),
-                preferKeepalive: preferKeepalive || Boolean(queuedPushRef.current?.preferKeepalive)
-            };
-            return true;
-        }
+    const clearDebounce = useCallback(() => {
+        if (debounceTimer.current) clearTimeout(debounceTimer.current);
+        debounceTimer.current = null;
+    }, []);
 
-        isPushingRef.current = true;
-        let current: {
-            data: Omit<YNavSyncData, 'meta'>;
-            force: boolean;
-            preferKeepalive: boolean;
-        } | null = { data, force, preferKeepalive };
-        let allSynced = true;
+    const pushToCloudInternal = useCallback((preferKeepalive = false): Promise<boolean> => {
+        if (conflictRef.current) return Promise.resolve(false);
+        if (inFlightRef.current) return inFlightRef.current;
+        if (!outboxRef.current) return Promise.resolve(true);
 
-        try {
-            while (current) {
-                const outcome = await executeSinglePush(
-                    current.data,
-                    current.force,
-                    current.preferKeepalive
-                );
-                if (outcome !== 'synced') {
-                    if (outcome === 'error') {
-                        const latest = outboxRef.current;
-                        if (latest) {
-                            // 记录失败次数，由指数退避 effect 或 online 事件触发重试
-                            persistOutbox({ ...latest, attempts: latest.attempts + 1 });
-                        } else {
-                            persistOutbox({
-                                data: current.data,
-                                force: current.force,
-                                savedAt: Date.now(),
-                                attempts: 1
-                            });
-                        }
-                    }
-                    queuedPushRef.current = null;
-                    allSynced = false;
-                    break;
+        const run = async () => {
+            let rebased = false;
+            while (outboxRef.current && !conflictRef.current) {
+                const current = outboxRef.current;
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    setLastError(translate('syncEngine.offline'));
+                    setSyncStatus('pending');
+                    return false;
                 }
-                current = queuedPushRef.current;
-                queuedPushRef.current = null;
+                activeMutationRef.current = current.mutationId;
+                if (!current.attempted) persistOutbox({ ...current, attempted: true });
+                const outcome = await executeSinglePush(current, preferKeepalive);
+                const latest = outboxRef.current;
+                if (outcome.type === 'synced') {
+                    if (outcome.data.meta.version >= (getLocalSyncMeta()?.version ?? 0)) {
+                        saveLocalSyncMeta(outcome.data.meta);
+                        setLastSyncTime(outcome.data.meta.updatedAt);
+                    }
+                    if (!latest) return false;
+                    if (latest.mutationId === current.mutationId) {
+                        persistOutbox(null);
+                        setLastError(null);
+                        setSyncStatus('synced');
+                        onSyncComplete?.(outcome.data, 'push');
+                        return true;
+                    }
+                    setSyncStatus('pending');
+                    if (debounceTimer.current || !autoSyncEnabledRef.current) return false;
+                    rebased = false;
+                    continue;
+                }
+                if (!latest) return false;
+                if (outcome.type === 'conflict') {
+                    const remote = outcome.conflict.remoteData;
+                    if (!rebased && remote.meta.deviceId === getDeviceId()
+                        && remote.meta.mutationId && remote.meta.mutationId === latest.previousMutationId) {
+                        saveLocalSyncMeta(remote.meta);
+                        rebased = true;
+                        continue;
+                    }
+                    clearDebounce();
+                    setLastError(null);
+                    reportConflict({ localData: { ...latest.data, meta: outcome.conflict.localData.meta }, remoteData: remote });
+                    return false;
+                }
+                clearDebounce();
+                persistOutbox({ ...latest, attempts: latest.attempts + 1,
+                    retryBlocked: !isRetryableSyncStatus(outcome.status), retryAt: outcome.retryAt });
+                setLastError(outcome.message);
+                setSyncStatus('error');
+                onError?.(outcome.message);
+                return false;
             }
-        } finally {
-            isPushingRef.current = false;
-        }
+            return false;
+        };
 
-        if (allSynced && !pendingData.current && !queuedPushRef.current) {
-            persistOutbox(null);
-        }
-
-        return allSynced;
-    }, [executeSinglePush, persistOutbox]);
-
-    // 推送数据到云端
-    const pushToCloud = useCallback(async (
-        data: Omit<YNavSyncData, 'meta'>,
-        force: boolean = false
-    ): Promise<boolean> => {
-        if (debounceTimer.current) {
-            clearTimeout(debounceTimer.current);
-            debounceTimer.current = null;
-        }
-        pendingData.current = null;
-        persistOutbox({
-            data,
-            force,
-            savedAt: Date.now(),
-            attempts: outboxRef.current?.attempts ?? 0
+        const promise = run().finally(() => {
+            inFlightRef.current = null;
+            activeMutationRef.current = null;
         });
-        return pushToCloudInternal(data, force, false);
-    }, [pushToCloudInternal, persistOutbox]);
+        inFlightRef.current = promise;
+        return promise;
+    }, [clearDebounce, executeSinglePush, onError, onSyncComplete, persistOutbox, reportConflict]);
 
-    // 带 debounce 的推送调度
+    const createOutboxEntry = useCallback((data: Omit<YNavSyncData, 'meta'>, force = false): SyncOutboxEntry => {
+        const previous = outboxRef.current;
+        return {
+            data, force, savedAt: Date.now(), attempts: 0, mutationId: generateId(), attempted: false,
+            previousMutationId: activeMutationRef.current || (previous?.attempted ? previous.mutationId : previous?.previousMutationId)
+        };
+    }, []);
+
+    const pushToCloud = useCallback(async (data: Omit<YNavSyncData, 'meta'>, force = false): Promise<boolean> => {
+        if (conflictRef.current) return false;
+        clearDebounce();
+        const previous = outboxRef.current;
+        persistOutbox(previous && previous.force === force && JSON.stringify(previous.data) === JSON.stringify(data)
+            ? { ...previous, retryBlocked: false, retryAt: undefined } : createOutboxEntry(data, force));
+        return pushToCloudInternal();
+    }, [clearDebounce, createOutboxEntry, pushToCloudInternal, persistOutbox]);
+
     const schedulePush = useCallback((data: Omit<YNavSyncData, 'meta'>) => {
-        // 存储待推送数据
-        pendingData.current = data;
-        persistOutbox({
-            data,
-            force: false,
-            savedAt: Date.now(),
-            attempts: 0
-        });
-        if (!isPushingRef.current) {
-            setSyncStatus('pending');
+        if (conflictRef.current) return;
+        const previous = outboxRef.current;
+        if (previous && JSON.stringify(previous.data) === JSON.stringify(data)) return;
+        const entry = createOutboxEntry(data);
+        clearDebounce();
+        if (previous?.retryBlocked || previous?.attempts) {
+            persistOutbox({ ...entry, attempts: previous.attempts, retryBlocked: previous.retryBlocked, retryAt: previous.retryAt });
+            return;
         }
-
-        // 清除之前的定时器
-        if (debounceTimer.current) {
-            clearTimeout(debounceTimer.current);
-        }
-
-        // 设置新的定时器（先取出数据并清空暂存，防止异步等待期间吃掉新变更）
+        persistOutbox(entry);
+        if (!inFlightRef.current) setSyncStatus('pending');
         debounceTimer.current = setTimeout(() => {
             debounceTimer.current = null;
-            const dataToPush = pendingData.current;
-            pendingData.current = null;
-            if (dataToPush) {
-                void pushToCloudInternal(dataToPush, false, false);
-            }
+            if (autoSyncEnabledRef.current && hasAutoSyncCredentials()) void pushToCloudInternal();
         }, SYNC_DEBOUNCE_MS);
-    }, [pushToCloudInternal, persistOutbox]);
+    }, [clearDebounce, createOutboxEntry, pushToCloudInternal, persistOutbox]);
 
-    // 取消待处理的同步
     const cancelPendingSync = useCallback(() => {
-        if (debounceTimer.current) {
-            clearTimeout(debounceTimer.current);
-            debounceTimer.current = null;
-        }
-        pendingData.current = null;
-        queuedPushRef.current = null;
+        clearDebounce();
         persistOutbox(null);
         setSyncStatus('idle');
-    }, [persistOutbox]);
+    }, [clearDebounce, persistOutbox]);
 
     // 创建备份
     const createBackup = useCallback(async (
@@ -445,18 +440,16 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         };
 
         try {
-            const response = await fetch(`${SYNC_API_ENDPOINT}?action=backup`, {
+            const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=backup`, {
                 method: 'POST',
                 headers: getAuthHeaders(),
                 body: JSON.stringify({ data: syncData })
             });
 
-            const result = await response.json();
-
-            if (!result.success) {
+            if (!response.ok || !result?.success) {
                 const message = response.status === 401
                     ? translate('syncEngine.authRequired')
-                    : (result.error || translate('syncEngine.backupFailed'));
+                    : (result?.error || translate('syncEngine.backupFailed'));
                 setLastError(message);
                 setSyncStatus('error');
                 onError?.(message);
@@ -479,17 +472,15 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         setSyncStatus('syncing');
 
         try {
-            const response = await fetch(`${SYNC_API_ENDPOINT}?action=restore`, {
+            const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=restore`, {
                 method: 'POST',
                 headers: getAuthHeaders(),
                 body: JSON.stringify({ backupKey, deviceId: getDeviceId() })
             });
-            const result = await response.json();
-
-            if (!result.success || !result.data) {
+            if (!response.ok || !result?.success || !result.data) {
                 const message = response.status === 401
                     ? translate('syncEngine.authRequired')
-                    : (result.error || translate('syncEngine.restoreFailed'));
+                    : (result?.error || translate('syncEngine.restoreFailed'));
                 setLastError(message);
                 setSyncStatus('error');
                 onError?.(message);
@@ -513,15 +504,13 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     // 删除备份
     const deleteBackup = useCallback(async (backupKey: string): Promise<boolean> => {
         try {
-            const response = await fetch(`${SYNC_API_ENDPOINT}?action=backup`, {
+            const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=backup`, {
                 method: 'DELETE',
                 headers: getAuthHeaders(),
                 body: JSON.stringify({ backupKey })
             });
-            const result = await response.json();
-
-            if (!result.success) {
-                const message = result.error || translate('syncEngine.deleteFailed');
+            if (!response.ok || !result?.success) {
+                const message = result?.error || translate('syncEngine.deleteFailed');
                 setLastError(message);
                 onError?.(message);
                 return false;
@@ -541,73 +530,66 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         if (!currentConflict) return;
 
         const conflictToResolve = currentConflict;
+        conflictRef.current = null;
         setCurrentConflict(null);
+        clearDebounce();
+        persistOutbox(null);
+        saveLocalSyncMeta(conflictToResolve.remoteData.meta);
 
         if (choice === 'local') {
-            // 使用本地版本，强制推送
             const { meta: _meta, ...payload } = conflictToResolve.localData;
-            void pushToCloud(payload, true);
+            onSyncComplete?.({ ...payload, meta: conflictToResolve.remoteData.meta });
+            void pushToCloud(payload);
         } else if (choice === 'merge') {
-            // 合并两版（同 id 以本地为准，云端独有链接/分类补入），强制推送合并结果
             const merged = mergeSyncData(conflictToResolve.localData, conflictToResolve.remoteData);
             const { meta: _meta, ...payload } = merged;
-            void pushToCloud(payload, true);
+            onSyncComplete?.({ ...payload, meta: conflictToResolve.remoteData.meta });
+            void pushToCloud(payload);
         } else {
             // 使用云端版本
-            persistOutbox(null);
-            saveLocalSyncMeta(conflictToResolve.remoteData.meta);
             setLastSyncTime(conflictToResolve.remoteData.meta.updatedAt);
             setSyncStatus('synced');
             onSyncComplete?.(conflictToResolve.remoteData);
         }
-    }, [currentConflict, pushToCloud, onSyncComplete, persistOutbox]);
+    }, [currentConflict, clearDebounce, pushToCloud, onSyncComplete, persistOutbox]);
 
-    // 页面隐藏或离开时尽量刷出尚在防抖期的待同步数据
+    // 页面隐藏时尝试提交已持久化的待同步快照
     useEffect(() => {
         const flushPendingSync = () => {
-            if (debounceTimer.current) {
-                clearTimeout(debounceTimer.current);
-                debounceTimer.current = null;
-            }
-            if (pendingData.current) {
-                const dataToPush = pendingData.current;
-                pendingData.current = null;
-                void pushToCloudInternal(dataToPush, false, true);
-            }
+            const latest = outboxRef.current;
+            if (!latest || latest.retryBlocked || (latest.retryAt ?? 0) > Date.now()
+                || conflictRef.current || !autoSyncEnabledRef.current || !hasAutoSyncCredentials()
+                || inFlightRef.current || !navigator.onLine) return;
+            clearDebounce();
+            void pushToCloudInternal(true);
         };
-
         const handleVisibilityChange = () => {
-            if (document.visibilityState === 'hidden') {
-                flushPendingSync();
-            }
+            if (document.visibilityState === 'hidden') flushPendingSync();
         };
-
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('pagehide', flushPendingSync);
-
         return () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('pagehide', flushPendingSync);
         };
-    }, [pushToCloudInternal]);
+    }, [clearDebounce, pushToCloudInternal]);
 
-    // 网络状态跟踪 + 恢复在线后立即重试 outbox
     useEffect(() => {
-        const canAutoRetry = () => {
-            if (typeof window === 'undefined') return false;
-            const hasPassword = Boolean((safeGetStorage(SYNC_PASSWORD_KEY) || '').trim());
-            const host = window.location.hostname.toLowerCase();
-            const isLocalDev = host === 'localhost' || host === '127.0.0.1' || host === '::1';
-            return hasPassword || isLocalDev;
-        };
-
         const handleOnline = () => {
             setIsOnline(true);
             const latest = outboxRef.current;
-            if (!latest || !canAutoRetry() || isPushingRef.current || debounceTimer.current) return;
-            void pushToCloudInternal(latest.data, latest.force, false);
+            if (!latest || latest.retryBlocked || (latest.retryAt ?? 0) > Date.now() || conflictRef.current
+                || !autoSyncEnabledRef.current || !hasAutoSyncCredentials() || inFlightRef.current) return;
+            clearDebounce();
+            void pushToCloudInternal();
         };
-        const handleOffline = () => setIsOnline(false);
+        const handleOffline = () => {
+            setIsOnline(false);
+            if (outboxRef.current && !conflictRef.current && !inFlightRef.current) {
+                setLastError(translate('syncEngine.offline'));
+                setSyncStatus('pending');
+            }
+        };
 
         window.addEventListener('online', handleOnline);
         window.addEventListener('offline', handleOffline);
@@ -615,61 +597,42 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             window.removeEventListener('online', handleOnline);
             window.removeEventListener('offline', handleOffline);
         };
-    }, [pushToCloudInternal]);
+    }, [clearDebounce, pushToCloudInternal]);
 
-    // outbox 指数退避自动重试（5s → 10s → 20s → 40s → 80s → 160s → 300s 封顶）
     useEffect(() => {
-        if (!outbox || currentConflict || !isOnline) return;
-        if (syncStatus === 'syncing' || syncStatus === 'pending') return;
-        if (debounceTimer.current) return;
-        if (typeof window === 'undefined') return;
+        if (!outbox || outbox.retryBlocked || currentConflict || !isOnline || !autoSyncEnabled
+            || !hasAutoSyncCredentials() || debounceTimer.current || inFlightRef.current) return;
 
-        const hasPassword = Boolean((safeGetStorage(SYNC_PASSWORD_KEY) || '').trim());
-        const host = window.location.hostname.toLowerCase();
-        const isLocalDev = host === 'localhost' || host === '127.0.0.1' || host === '::1';
-        if (!hasPassword && !isLocalDev) return;
-
-        const delay = Math.min(5000 * (2 ** Math.min(outbox.attempts, 6)), 5 * 60 * 1000);
+        const delay = outbox.attempts > 0 ? getSyncRetryDelay(outbox.attempts, outbox.retryAt) : 0;
         const timer = setTimeout(() => {
-            if (isPushingRef.current || debounceTimer.current) return;
             const latest = outboxRef.current;
-            if (!latest) return;
-            void pushToCloudInternal(latest.data, latest.force, false);
+            if (!latest || latest.retryBlocked || conflictRef.current || inFlightRef.current || debounceTimer.current
+                || !autoSyncEnabledRef.current || !hasAutoSyncCredentials() || !navigator.onLine) return;
+            void pushToCloudInternal();
         }, delay);
         return () => clearTimeout(timer);
-    }, [outbox, currentConflict, isOnline, syncStatus, pushToCloudInternal]);
+    }, [outbox, currentConflict, isOnline, autoSyncEnabled, syncStatus, pushToCloudInternal]);
 
     const retryOutbox = useCallback(async (): Promise<boolean> => {
         const latest = outboxRef.current;
         if (!latest) return true;
-        if (debounceTimer.current) {
-            clearTimeout(debounceTimer.current);
-            debounceTimer.current = null;
-        }
-        pendingData.current = null;
-        return pushToCloudInternal(latest.data, latest.force, false);
-    }, [pushToCloudInternal]);
+        if (conflictRef.current) return false;
+        clearDebounce();
+        persistOutbox({ ...latest, retryBlocked: false, retryAt: undefined });
+        return pushToCloudInternal();
+    }, [clearDebounce, persistOutbox, pushToCloudInternal]);
 
     const discardOutbox = useCallback(() => {
-        if (debounceTimer.current) {
-            clearTimeout(debounceTimer.current);
-            debounceTimer.current = null;
-        }
-        pendingData.current = null;
-        queuedPushRef.current = null;
+        clearDebounce();
         persistOutbox(null);
         setLastError(null);
-        setSyncStatus('idle');
-    }, [persistOutbox]);
+        setSyncStatus(conflictRef.current ? 'conflict' : 'idle');
+    }, [clearDebounce, persistOutbox]);
 
     // 清理定时器
     useEffect(() => {
-        return () => {
-            if (debounceTimer.current) {
-                clearTimeout(debounceTimer.current);
-            }
-        };
-    }, []);
+        return clearDebounce;
+    }, [clearDebounce]);
 
     return {
         syncStatus,
@@ -688,6 +651,9 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         currentConflict,
         cancelPendingSync,
         getLastPullStatus,
+        reconcileOutbox,
+        getPendingOutbox,
+        allowOutboxRetry,
         retryOutbox,
         discardOutbox
     };

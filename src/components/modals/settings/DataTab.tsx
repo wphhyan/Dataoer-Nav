@@ -3,6 +3,7 @@ import { Database, Upload, Download } from 'lucide-react';
 import { SiteSettings, SyncStatus } from '../../../types';
 import { SYNC_API_ENDPOINT, SYNC_META_KEY, SYNC_PASSWORD_KEY, VIEW_PASSWORD_KEY } from '../../../utils/constants';
 import { safeGetJsonStorage, safeGetStorage, safeSetStorage } from '../../../utils/storage';
+import { fetchSyncJson, SyncTimeoutError } from '../../../utils/syncTransport';
 import { BackupItem, LocalSyncMeta, RemoteAuthInfo, RemoteSyncInfo } from './data/types';
 import SyncCredentialsCard from './data/SyncCredentialsCard';
 import SyncStatusCard from './data/SyncStatusCard';
@@ -127,11 +128,10 @@ const DataTab: React.FC<DataTabProps> = ({
         setIsLoadingRemote(true);
         setRemoteError(null);
         try {
-            const response = await fetch(SYNC_API_ENDPOINT, { headers: getAuthHeaders() });
-            const result = await response.json();
-            if (!result.success) {
+            const { response, result } = await fetchSyncJson(SYNC_API_ENDPOINT, { headers: getAuthHeaders() });
+            if (!response.ok || !result?.success) {
                 setRemoteInfo(null);
-                setRemoteError(result.error || t('settings.data.remoteStatusFailed'));
+                setRemoteError(result?.error || t('settings.data.remoteStatusFailed'));
                 return;
             }
             const data = result.data || null;
@@ -142,7 +142,7 @@ const DataTab: React.FC<DataTabProps> = ({
             });
         } catch (error: any) {
             setRemoteInfo(null);
-            setRemoteError(error.message || t('settings.data.networkError'));
+            setRemoteError(error instanceof SyncTimeoutError ? t('syncEngine.timeout') : error.message || t('settings.data.networkError'));
         } finally {
             setIsLoadingRemote(false);
         }
@@ -153,12 +153,11 @@ const DataTab: React.FC<DataTabProps> = ({
         setIsCheckingAuth(true);
         setAuthError(null);
         try {
-            const response = await fetch(`${SYNC_API_ENDPOINT}?action=whoami`, { headers: getAuthHeaders() });
-            const result = await response.json();
+            const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=whoami`, { headers: getAuthHeaders() });
             if (seq !== authCheckSeqRef.current) return null;
-            if (!result.success) {
+            if (!response.ok || !result?.success) {
                 setAuthInfo(null);
-                setAuthError(result.error || t('settings.data.authCheckFailed'));
+                setAuthError(result?.error || t('settings.data.authCheckFailed'));
                 return null;
             }
             const next = {
@@ -172,7 +171,7 @@ const DataTab: React.FC<DataTabProps> = ({
         } catch (error: any) {
             if (seq !== authCheckSeqRef.current) return null;
             setAuthInfo(null);
-            setAuthError(error.message || t('settings.data.networkError'));
+            setAuthError(error instanceof SyncTimeoutError ? t('syncEngine.timeout') : error.message || t('settings.data.networkError'));
             return null;
         } finally {
             if (seq === authCheckSeqRef.current) {
@@ -185,12 +184,11 @@ const DataTab: React.FC<DataTabProps> = ({
         setIsLoadingBackups(true);
         setBackupError(null);
         try {
-            const response = await fetch(`${SYNC_API_ENDPOINT}?action=backups`, {
+            const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=backups`, {
                 headers: getAuthHeaders()
             });
-            const result = await response.json();
-            if (!result.success) {
-                setBackupError(result.error || t('settings.data.backupListFailed'));
+            if (!response.ok || !result?.success) {
+                setBackupError(result?.error || t('settings.data.backupListFailed'));
                 setBackups([]);
                 return;
             }

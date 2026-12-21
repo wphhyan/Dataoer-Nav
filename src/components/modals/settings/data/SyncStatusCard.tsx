@@ -152,7 +152,8 @@ const SyncStatusCard: React.FC<SyncStatusCardProps> = ({
                         <button
                             type="button"
                             onClick={() => onDiscardOutbox?.()}
-                            className="px-2.5 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:text-red-500 hover:border-red-300 transition-colors"
+                            disabled={syncStatus === 'syncing'}
+                            className="px-2.5 py-1 rounded-md text-[11px] font-medium border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 hover:text-red-500 hover:border-red-300 transition-colors disabled:opacity-50"
                         >
                             {t('settings.data.discardPending')}
                         </button>

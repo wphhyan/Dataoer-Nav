@@ -19,8 +19,9 @@ import {
   VIEW_PASSWORD_KEY,
   getDeviceId
 } from '../utils/constants';
-import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage, safeSetStorage } from '../utils/storage';
 import { translate } from '../i18n';
+import { getSyncRetryDelay, isRetryableSyncStatus } from '../utils/syncTransport';
 
 interface UseCloudSyncOptions {
   isLoaded: boolean;
@@ -76,9 +77,11 @@ export function useCloudSync({
   const [syncConflictOpen, setSyncConflictOpen] = useState(false);
   const [initialCloudCheckDone, setInitialCloudCheckDone] = useState(false);
   const [needsUnlock, setNeedsUnlock] = useState(false);
+  const [initialPullAttempts, setInitialPullAttempts] = useState(0);
+  const [passwordRefreshing, setPasswordRefreshing] = useState(false);
 
   const hasInitialSyncRun = useRef(false);
-  const hasInitialCloudCheckCompletedRef = useRef(false);
+  const initialPullInFlightRef = useRef(false);
   const suppressNextAutoSyncRef = useRef(false);
   const prevSyncDataRef = useRef<string | null>(null);
   const syncPasswordRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -105,12 +108,20 @@ export function useCloudSync({
     siteSettings,
     privateVaultCipher || undefined
   ), [links, categories, searchMode, externalSearchSources, selectedSearchSourceId, aiConfig, siteSettings, privateVaultCipher]);
+  const currentDataRef = useRef(buildCurrentSyncData);
+  currentDataRef.current = buildCurrentSyncData;
 
   const handleSyncConflict = useCallback((_conflict: SyncConflict) => {
     setSyncConflictOpen(true);
   }, []);
 
-  const handleSyncComplete = useCallback((data: YNavSyncData) => {
+  const updateRemoteMode = useCallback((data: YNavSyncData) => {
+    if (data.siteSettings) setRemoteSiteMode(data.siteSettings.siteMode === 'webmaster' ? 'webmaster' : 'personal');
+  }, [setRemoteSiteMode]);
+
+  const handleSyncComplete = useCallback((data: YNavSyncData, source?: 'push') => {
+    updateRemoteMode(data);
+    if (source === 'push') return;
     if (data.links && data.categories) {
       updateData(data.links, data.categories);
       suppressNextAutoSyncRef.current = true;
@@ -123,12 +134,6 @@ export function useCloudSync({
     }
     if (data.siteSettings) {
       restoreSiteSettings(data.siteSettings);
-      const mode = (data.siteSettings as any)?.siteMode;
-      if (mode === 'webmaster' || mode === 'personal') {
-        setRemoteSiteMode(mode);
-      } else if (mode === undefined) {
-        setRemoteSiteMode('personal');
-      }
     }
     if (typeof data.privateVault === 'string') {
       applyRemotePrivateVault(data.privateVault);
@@ -159,7 +164,7 @@ export function useCloudSync({
     restoreSearchConfig,
     restoreAIConfig,
     restoreSiteSettings,
-    setRemoteSiteMode,
+    updateRemoteMode,
     applyRemotePrivateVault
   ]);
 
@@ -184,55 +189,88 @@ export function useCloudSync({
     currentConflict,
     cancelPendingSync,
     getLastPullStatus,
+    reconcileOutbox,
+    getPendingOutbox,
+    allowOutboxRetry,
     retryOutbox,
     discardOutbox
   } = useSyncEngine({
+    autoSyncEnabled: initialCloudCheckDone && initialPullAttempts === 0 && !passwordRefreshing && !needsUnlock && !isReadOnly && !isSortingMode && !isSortingPinned,
     onConflict: handleSyncConflict,
     onSyncComplete: handleSyncComplete,
     onError: handleSyncError
   });
 
-  // Initial Load Check
-  useEffect(() => {
-    if (!isLoaded || hasInitialSyncRun.current) return;
-    hasInitialSyncRun.current = true;
-    hasInitialCloudCheckCompletedRef.current = false;
-
-    const checkCloudData = async () => {
+  const checkCloudData = useCallback(async () => {
+    if (initialPullInFlightRef.current) return;
+    initialPullInFlightRef.current = true;
+    try {
       const localMeta = getLocalSyncMeta();
       const localVersion = localMeta?.version ?? 0;
-      const localUpdatedAt = typeof localMeta?.updatedAt === 'number' ? localMeta.updatedAt : 0;
-      const localDeviceId = localMeta?.deviceId || getDeviceId();
       const cloudData = await pullFromCloud();
+      const status = getLastPullStatus();
 
-      // 新设备（本地没有任何数据）遇到 401：进入同步密码解锁引导，而不是展示示例数据
-      if (!cloudData && !hasPersistedData && getLastPullStatus() === 401) {
+      if (status !== null && isRetryableSyncStatus(status)) {
+        setInitialPullAttempts(attempts => attempts + 1);
+        return;
+      }
+      setInitialPullAttempts(0);
+      if (!cloudData && !hasPersistedData && status === 401) {
         setNeedsUnlock(true);
         return;
       }
 
-      if (cloudData && cloudData.links && cloudData.categories) {
-        // Webmaster mode: always use remote data for visitors (read-only public site)
-        if ((cloudData as any).siteSettings?.siteMode === 'webmaster') {
+      const pending = getPendingOutbox();
+      if (cloudData?.links && cloudData.categories) {
+        updateRemoteMode(cloudData);
+        const reconciliation = reconcileOutbox(cloudData);
+        if (reconciliation === 'acknowledged') {
           handleSyncComplete(cloudData);
           return;
         }
-        // 版本不一致时提示用户选择
+        if (reconciliation === 'predecessor') return;
+        if (cloudData.siteSettings?.siteMode === 'webmaster' && !cloudData.meta.deviceId) {
+          handleSyncComplete(cloudData);
+          return;
+        }
+        const localData = pending?.data ?? currentDataRef.current();
+        if (!hasPersistedData && !pending && JSON.stringify(localData) === prevSyncDataRef.current) {
+          safeSetJsonStorage(SYNC_META_KEY, cloudData.meta);
+          handleSyncComplete(cloudData);
+          return;
+        }
         if (cloudData.meta.version !== localVersion) {
-          const localData = buildCurrentSyncData();
           reportConflict({
-            localData: { ...localData, meta: { updatedAt: localUpdatedAt, deviceId: localDeviceId, version: localVersion } },
+            localData: { ...localData, meta: { updatedAt: localMeta?.updatedAt ?? 0, deviceId: localMeta?.deviceId || getDeviceId(), version: localVersion } },
             remoteData: cloudData
           });
         }
+      } else if (status === null && hasPersistedData && !pending) {
+        schedulePush(currentDataRef.current());
       }
-    };
-
-    checkCloudData().finally(() => {
-      hasInitialCloudCheckCompletedRef.current = true;
+    } finally {
+      initialPullInFlightRef.current = false;
       setInitialCloudCheckDone(true);
-    });
-  }, [isLoaded, hasPersistedData, pullFromCloud, buildCurrentSyncData, reportConflict, getLocalSyncMeta, handleSyncComplete, getLastPullStatus]);
+    }
+  }, [getLocalSyncMeta, pullFromCloud, getLastPullStatus, hasPersistedData, getPendingOutbox, reconcileOutbox, handleSyncComplete, updateRemoteMode, reportConflict, schedulePush]);
+
+  useEffect(() => {
+    if (!isLoaded || hasInitialSyncRun.current) return;
+    hasInitialSyncRun.current = true;
+    prevSyncDataRef.current = JSON.stringify(currentDataRef.current());
+    void checkCloudData();
+  }, [isLoaded, checkCloudData]);
+
+  useEffect(() => {
+    if (!initialPullAttempts) return;
+    const retry = () => { if (navigator.onLine) void checkCloudData(); };
+    const timer = isOnline ? setTimeout(retry, getSyncRetryDelay(initialPullAttempts)) : null;
+    window.addEventListener('online', retry);
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [initialPullAttempts, isOnline, checkCloudData]);
 
   const unlockWithPassword = useCallback(async (password: string): Promise<{ ok: boolean; error?: string }> => {
     const trimmed = password.trim();
@@ -243,7 +281,9 @@ export function useCloudSync({
 
     const cloudData = await pullFromCloud();
     if (cloudData && cloudData.links && cloudData.categories) {
+      safeSetJsonStorage(SYNC_META_KEY, cloudData.meta);
       handleSyncComplete(cloudData);
+      setInitialPullAttempts(0);
       setNeedsUnlock(false);
       void refreshRemoteAuth();
       return { ok: true };
@@ -253,6 +293,7 @@ export function useCloudSync({
     if (status === null) {
       // 请求成功但云端还没有数据：密码正确，以空白站点开始
       setNeedsUnlock(false);
+      setInitialPullAttempts(0);
       void refreshRemoteAuth();
       return { ok: true };
     }
@@ -268,7 +309,6 @@ export function useCloudSync({
   useEffect(() => {
     // 跳过初始加载阶段与排序预览阶段
     if (!isLoaded || !hasInitialSyncRun.current || currentConflict) return;
-    if (!hasInitialCloudCheckCompletedRef.current) return;
     if (isSyncPasswordRefreshingRef.current) return;
     if (needsUnlock) return;
     if (isReadOnly || isSortingMode || isSortingPinned) return;
@@ -286,7 +326,7 @@ export function useCloudSync({
       prevSyncDataRef.current = serialized;
       schedulePush(syncData);
     }
-  }, [isLoaded, buildCurrentSyncData, schedulePush, currentConflict, isReadOnly, isSortingMode, isSortingPinned, needsUnlock]);
+  }, [isLoaded, buildCurrentSyncData, schedulePush, currentConflict, isReadOnly, isSortingMode, isSortingPinned, needsUnlock, passwordRefreshing]);
 
   useEffect(() => {
     return () => {
@@ -323,8 +363,11 @@ export function useCloudSync({
   }, [currentConflict, isReadOnly, createBackup, notify, resolveSyncConflict]);
 
   const handleManualSync = useCallback(async () => {
-    await pushToCloud(buildCurrentSyncData());
-  }, [buildCurrentSyncData, pushToCloud]);
+    if (!ensureEditable(translate('cloudSync.actionRetry')) || currentConflict || needsUnlock) return;
+    if (initialPullAttempts > 0) { await checkCloudData(); return; }
+    if (getPendingOutbox()) await retryOutbox();
+    else await pushToCloud(buildCurrentSyncData());
+  }, [buildCurrentSyncData, pushToCloud, ensureEditable, currentConflict, needsUnlock, initialPullAttempts, checkCloudData, getPendingOutbox, retryOutbox]);
 
   const handleCreateBackup = useCallback(async () => {
     if (!ensureEditable(translate('cloudSync.actionCreateBackup'))) return false;
@@ -343,22 +386,36 @@ export function useCloudSync({
     const localUpdatedAt = typeof localMeta?.updatedAt === 'number' ? localMeta.updatedAt : 0;
     const localDeviceId = localMeta?.deviceId || getDeviceId();
     const cloudData = await pullFromCloud();
+    if (getLastPullStatus() === null) setInitialPullAttempts(0);
     if (cloudData && cloudData.links && cloudData.categories) {
-      if ((cloudData as any).siteSettings?.siteMode === 'webmaster') {
+      updateRemoteMode(cloudData);
+      const reconciliation = reconcileOutbox(cloudData);
+      if (reconciliation === 'acknowledged' || (cloudData.siteSettings?.siteMode === 'webmaster' && !cloudData.meta.deviceId)) {
         handleSyncComplete(cloudData);
         return;
       }
+      if (reconciliation === 'predecessor') {
+        allowOutboxRetry();
+        return;
+      }
+      const pending = getPendingOutbox();
       if (cloudData.meta.version !== localVersion) {
-        const localData = buildCurrentSyncData();
+        const localData = pending?.data ?? currentDataRef.current();
         reportConflict({
           localData: { ...localData, meta: { updatedAt: localUpdatedAt, deviceId: localDeviceId, version: localVersion } },
           remoteData: cloudData
         });
         return;
       }
+      if (pending) {
+        allowOutboxRetry();
+        return;
+      }
       handleSyncComplete(cloudData);
+    } else if (getLastPullStatus() === null) {
+      allowOutboxRetry();
     }
-  }, [pullFromCloud, handleSyncComplete, getLocalSyncMeta, buildCurrentSyncData, reportConflict]);
+  }, [pullFromCloud, handleSyncComplete, updateRemoteMode, getLocalSyncMeta, reconcileOutbox, getPendingOutbox, allowOutboxRetry, getLastPullStatus, reportConflict]);
 
   const handleSyncPasswordChange = useCallback((nextPassword: string) => {
     const trimmed = nextPassword.trim();
@@ -372,11 +429,12 @@ export function useCloudSync({
 
     if (!trimmed) {
       isSyncPasswordRefreshingRef.current = false;
+      setPasswordRefreshing(false);
       return;
     }
 
-    cancelPendingSync();
     isSyncPasswordRefreshingRef.current = true;
+    setPasswordRefreshing(true);
     syncPasswordRefreshIdRef.current += 1;
     const refreshId = syncPasswordRefreshIdRef.current;
     syncPasswordRefreshTimerRef.current = setTimeout(() => {
@@ -385,11 +443,12 @@ export function useCloudSync({
         .finally(() => {
           if (syncPasswordRefreshIdRef.current === refreshId) {
             isSyncPasswordRefreshingRef.current = false;
+            setPasswordRefreshing(false);
             refreshRemoteAuth();
           }
         });
     }, 600);
-  }, [cancelPendingSync, handleManualPull, refreshRemoteAuth]);
+  }, [handleManualPull, refreshRemoteAuth]);
 
   const handleViewPasswordChange = useCallback((nextPassword: string) => {
     const trimmed = nextPassword.trim();
@@ -430,10 +489,11 @@ export function useCloudSync({
       return false;
     }
 
+    cancelPendingSync();
     handleSyncComplete(restoredData);
     notify(translate('cloudSync.restoreSuccess'), 'success');
     return true;
-  }, [ensureEditable, confirm, restoreBackup, handleSyncComplete, notify]);
+  }, [ensureEditable, confirm, restoreBackup, cancelPendingSync, handleSyncComplete, notify]);
 
   const handleDeleteBackup = useCallback(async (backupKey: string) => {
     if (!ensureEditable(translate('cloudSync.actionDeleteBackup'))) return false;
@@ -458,6 +518,11 @@ export function useCloudSync({
 
   const handleRetryOutbox = useCallback(async () => {
     if (!ensureEditable(translate('cloudSync.actionRetry'))) return false;
+    if (needsUnlock || currentConflict) return false;
+    if (initialPullAttempts > 0) {
+      await checkCloudData();
+      if (getLastPullStatus() !== null) return false;
+    }
     const success = await retryOutbox();
     if (success) {
       notify(translate('cloudSync.retrySuccess'), 'success');
@@ -465,7 +530,7 @@ export function useCloudSync({
       notify(translate('cloudSync.retryFailed'), 'error');
     }
     return success;
-  }, [ensureEditable, retryOutbox, notify]);
+  }, [ensureEditable, retryOutbox, notify, needsUnlock, currentConflict, initialPullAttempts, checkCloudData, getLastPullStatus]);
 
   const handleDiscardOutbox = useCallback(async () => {
     if (!ensureEditable(translate('cloudSync.actionDiscard'))) return;

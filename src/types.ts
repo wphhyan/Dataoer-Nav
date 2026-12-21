@@ -189,6 +189,7 @@ export interface SyncMetadata {
   version: number;        // 数据版本号(递增,防止并发冲突)
   browser?: string;       // 浏览器信息
   os?: string;            // 操作系统信息
+  mutationId?: string;
 }
 
 // Main sync data structure

@@ -621,6 +621,7 @@ const messages: Record<MessageKey, { zh: string; en: string }> = {
 
   'syncEngine.offline': { zh: '当前处于离线状态，网络恢复后将自动重试', en: 'You are offline. The request will retry when the network returns.' },
   'syncEngine.networkError': { zh: '网络错误', en: 'Network error' },
+  'syncEngine.timeout': { zh: '同步请求超时，待同步数据已保留', en: 'Sync request timed out. Pending data is retained.' },
   'syncEngine.authRequired': { zh: '同步密码不正确或未填写', en: 'Sync password is missing or incorrect' },
   'syncEngine.pullFailed': { zh: '拉取失败', en: 'Pull failed' },
   'syncEngine.pushFailed': { zh: '推送失败', en: 'Push failed' },
