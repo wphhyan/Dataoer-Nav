@@ -135,6 +135,26 @@ test('manual scrolling cancels jump correction, and responsive layout still alig
   await expectAligned(page, last.id);
 });
 
+test('category interaction restores batch deletion including child links', async ({ page }) => {
+  const { parent, child, last } = await seedAnchors(page, false);
+  await page.getByTitle('管理分类').click();
+  const manager = page.getByRole('dialog', { name: '分类管理' });
+  await manager.getByText('多选', { exact: true }).click();
+  for (const category of [parent, last]) {
+    await manager.getByRole('button', { name: `选择分类 ${category.name}`, exact: true }).click();
+  }
+  await manager.getByText('删除选中').click();
+  await page.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(manager.getByText(child.name, { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '撤销' }).click();
+  await page.keyboard.press('Escape');
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), LOCAL_STORAGE_KEY);
+  expect(saved.categories).toContainEqual(expect.objectContaining({ id: child.id, parentId: parent.id }));
+  for (const category of [parent, child, last]) {
+    expect(saved.links).toContainEqual(expect.objectContaining({ id: `${category.id}-link-0`, categoryId: category.id }));
+  }
+});
+
 test('searching from a distant category returns to the top of broad results', async ({ page }) => {
   const { far } = await seedAnchors(page, true);
   await clickCategory(page, far);

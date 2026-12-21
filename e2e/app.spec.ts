@@ -279,6 +279,57 @@ test('mobile sidebar navigation and read-only shared view work', async ({ page }
   await expect(page.getByText('Read-only share', { exact: true })).toBeVisible();
 });
 
+for (const mobile of [false, true]) {
+  test.describe(`card interaction mobile=${mobile}`, () => {
+    test.use({ hasTouch: mobile, viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 } });
+    test('padding opens the link and edit stays independent', async ({ page }) => {
+      await mockApi(page);
+      await seedLocalState(page);
+      await page.goto('/');
+      const link = page.locator('a[href^="https://react.dev"]').first();
+      await expect(link).toBeVisible();
+      const hits = await link.evaluate(anchor => {
+        const rect = anchor.parentElement!.getBoundingClientRect();
+        return [0.25, 0.5, 0.75].filter(y =>
+          document.elementFromPoint(rect.left + 5, rect.top + rect.height * y)?.closest('a') === anchor
+        ).length;
+      });
+      console.log('padding hits', hits);
+      expect.soft(hits).toBe(3);
+      const edit = page.getByRole('button', { name: '编辑 React Docs' }).first();
+      if (mobile) await edit.tap();
+      else await edit.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      expect(page.context().pages()).toHaveLength(1);
+    });
+  });
+}
+
+for (const undo of [false, true]) {
+  test(`category interaction undo=${undo}`, async ({ page }) => {
+    await mockApi(page);
+    await seedLocalState(page);
+    await page.goto('/');
+    await page.getByTitle('管理分类').click();
+    const dialogs = page.getByRole('dialog');
+    const remove = dialogs.getByRole('button', { name: '删除分类 Reading' });
+    await remove.click();
+    await expect(dialogs).toHaveCount(2);
+    if (!undo) {
+      await page.keyboard.press('Escape');
+      await expect(dialogs).toHaveCount(1);
+      await expect(remove).toBeFocused();
+      return;
+    }
+    await page.getByRole('button', { name: '删除', exact: true }).click();
+    await expect(dialogs.getByText('Reading', { exact: true }).first()).toHaveCount(0);
+    await page.getByRole('button', { name: '撤销' }).click({ timeout: 3000 });
+    await expect(dialogs.getByText('Reading', { exact: true }).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#stream-section-reading a[href*="/reading"]')).toBeVisible();
+  });
+}
+
 test('category icon selector resolves uncommon names and aliases and blocks invalid input', async ({ page }) => {
   await mockApi(page);
   await seedLocalState(page);

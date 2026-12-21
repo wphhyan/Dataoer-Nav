@@ -423,34 +423,47 @@ export const useDataStore = () => {
         }
     }, [links, categories, updateData]);
 
-    const deleteCategory = useCallback((catId: string) => {
-        // 级联：删除父分类时，其子分类一并删除
-        const removedIds = new Set(getCategoryCascadeIds(categories, [catId]));
-        const newCats = categories.filter(c => !removedIds.has(c.id));
-        if (newCats.length === 0) {
-            notify('至少保留一个分类', 'warning');
-            return;
-        }
-        const fallbackCategory = newCats.find(c => c.id === 'common') || newCats[0];
-        const newLinks = links.map(l => removedIds.has(l.categoryId) ? { ...l, categoryId: fallbackCategory.id } : l);
-        updateData(newLinks, newCats);
-    }, [links, categories, updateData, notify]);
-
     const deleteCategories = useCallback((catIds: string[]) => {
-        if (catIds.length === 0) return;
-
-        // 级联：选中父分类时，其子分类一并删除
-        const removedIds = new Set(getCategoryCascadeIds(categories, catIds));
-        const newCats = categories.filter(c => !removedIds.has(c.id));
-        if (newCats.length <= 0) {
+        const original = categoriesRef.current;
+        const removedIds = new Set(getCategoryCascadeIds(original, catIds));
+        const remaining = original.filter(category => !removedIds.has(category.id));
+        if (remaining.length === original.length) return;
+        if (!remaining.length) {
             notify('至少保留一个分类', 'warning');
             return;
         }
 
-        const fallbackCategory = newCats.find(c => c.id === 'common') || newCats[0];
-        const newLinks = links.map(l => removedIds.has(l.categoryId) ? { ...l, categoryId: fallbackCategory.id } : l);
-        updateData(newLinks, newCats);
-    }, [links, categories, updateData, notify]);
+        const fallback = remaining.find(category => category.id === 'common') || remaining[0];
+        const moved = new Map<string, string>();
+        const nextLinks = linksRef.current.map(link => {
+            if (!removedIds.has(link.categoryId)) return link;
+            moved.set(link.id, link.categoryId);
+            return { ...link, categoryId: fallback.id };
+        });
+        updateData(nextLinks, remaining);
+        notify(`已删除 ${original.length - remaining.length} 个分类`, 'info', {
+            actionLabel: '撤销',
+            onAction: () => {
+                // 只恢复本次删除的分类和仍在接收分类里的链接，保留后续编辑。
+                const restored = [...categoriesRef.current];
+                const existing = new Set(restored.map(category => category.id));
+                original.forEach((category, index) => {
+                    if (removedIds.has(category.id) && !existing.has(category.id)) {
+                        const parentId = category.parentId;
+                        const missingParent = parentId && !existing.has(parentId) && !removedIds.has(parentId);
+                        restored.splice(index, 0, missingParent ? { ...category, parentId: undefined } : category);
+                    }
+                });
+                const restoredLinks = linksRef.current.map(link => {
+                    const categoryId = moved.get(link.id);
+                    return categoryId && link.categoryId === fallback.id ? { ...link, categoryId } : link;
+                });
+                updateData(restoredLinks, restored);
+            }
+        });
+    }, [updateData, notify]);
+
+    const deleteCategory = useCallback((id: string) => deleteCategories([id]), [deleteCategories]);
 
     const importData = useCallback((newLinks: LinkItem[], newCategories: Category[]) => {
         const mergedCategories = [...categories];

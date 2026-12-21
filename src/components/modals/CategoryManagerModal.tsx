@@ -346,6 +346,8 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 {isBatchMode && (
                   <button
                     onClick={() => toggleCategorySelection(cat.id)}
+                    aria-label={`选择分类 ${cat.name}`}
+                    aria-pressed={selectedCategories.has(cat.id)}
                     className="flex-shrink-0 p-1"
                   >
                     {selectedCategories.has(cat.id) ? (
@@ -472,6 +474,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                           <Edit2 size={14} />
                         </button>
                         <button
+                          aria-label={`删除分类 ${cat.name}`}
                           onClick={() => handleDeleteClick(cat)}
                           className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-slate-200 dark:hover:bg-slate-600 rounded"
                         >

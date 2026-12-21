@@ -180,7 +180,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
         return (
             <>
                 {/* Icon + Title Row */}
-                <div className="flex items-center gap-3 min-w-0">
+                <div className={`flex items-center gap-3 min-w-0 ${!readOnly && !isBatchEditMode ? 'pointer-coarse:pr-11' : ''}`}>
                     <div className={iconContainerClasses} style={customToneStyle}>
                         <LazyIcon
                             src={link.icon}
@@ -280,7 +280,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                     href={safeHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`flex ${contentLayout} min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900`}
+                    className={`flex ${contentLayout} min-w-0 before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900`}
                     title={anchorTitle}
                 >
                     {renderContent()}
@@ -323,7 +323,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             {/* Hover Actions */}
             {!isBatchEditMode && !readOnly && (
                 <div className={`
-                    absolute touch-visible opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150
+                    absolute z-10 touch-visible opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150
                     ${isDetailedView
                         ? 'top-3 right-3'
                         : isCompactView
