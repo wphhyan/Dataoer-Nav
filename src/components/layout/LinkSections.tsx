@@ -46,6 +46,7 @@ import {
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
+import ProgressiveLinkGrid from '../ui/ProgressiveLinkGrid';
 import { useDialog } from '../ui/DialogProvider';
 import { HealthResult } from '../../utils/healthCheck';
 import ClockWidget from './ClockWidget';
@@ -61,6 +62,7 @@ interface HitokotoPayload {
 }
 
 const HITOKOTO_CACHE_KEY = 'ynav_hitokoto_cache_v1';
+const PROGRESSIVE_GRID_THRESHOLD = 200;
 
 const getTodayKey = () => {
   return new Date().toLocaleDateString('sv-SE');
@@ -220,6 +222,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const showPinnedSection = !isStreamView && pinnedLinks.length > 0 && !searchQuery && (selectedCategory === 'all');
   const showMainSection = !isStreamView && (selectedCategory !== 'all' || Boolean(searchQuery));
   const isCompactView = siteCardStyle === 'compact';
+  const progressiveCards = !isBatchEditMode && !isSortingPinned && isSortingMode === null
+    && (isStreamView ? linksCount >= PROGRESSIVE_GRID_THRESHOLD : Math.max(displayedLinks.length, pinnedLinks.length) >= PROGRESSIVE_GRID_THRESHOLD);
   const gridClassName = '';
   const gridStyle = React.useMemo<React.CSSProperties>(
     () => ({ gridTemplateColumns: getCardGridTemplateColumns(siteCardStyle) }),
@@ -348,6 +352,21 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       onContextMenu={onLinkContextMenu}
       onEdit={onLinkEdit}
     />
+  );
+
+  const renderCardGrid = (items: LinkItem[]) => progressiveCards ? (
+    <ProgressiveLinkGrid
+      links={items}
+      cardStyle={siteCardStyle}
+      gridStyle={gridStyle}
+      gapClassName={gridGapClassName}
+      scrollRoot={scrollContainerRef}
+      renderCard={renderLinkCard}
+    />
+  ) : (
+    <div className={`grid ${gridGapClassName}`} style={gridStyle}>
+      {items.map(renderLinkCard)}
+    </div>
   );
 
   const handleToggleSubgroup = (groupId: string) => {
@@ -957,7 +976,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   id={getStreamSectionDomId('all')}
                   data-stream-anchor="all"
                   className="pt-6 scroll-mt-4"
-                  style={isSortingPinned ? undefined : {
+                  style={isSortingPinned || progressiveCards ? undefined : {
                     contentVisibility: 'auto',
                     containIntrinsicSize: `auto ${pinnedEstimatedHeight}px`,
                     contain: 'layout style',
@@ -1029,9 +1048,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     />
                   </React.Suspense>
                 ) : (
-                  <div className={`grid ${gridGapClassName}`} style={gridStyle}>
-                    {pinnedLinks.map(renderLinkCard)}
-                  </div>
+                  renderCardGrid(pinnedLinks)
                 )}
               </section>
               );
@@ -1062,7 +1079,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   id={getStreamSectionDomId(section.category.id)}
                   data-stream-anchor={section.category.id}
                   className="pt-8 scroll-mt-4"
-                  style={isSectionSorting ? undefined : {
+                  style={isSectionSorting || progressiveCards ? undefined : {
                     contentVisibility: 'auto',
                     containIntrinsicSize: `auto ${estimatedHeight}px`,
                     contain: 'layout style',
@@ -1209,9 +1226,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                           />
                         </React.Suspense>
                       ) : (
-                        <div className={`grid ${gridGapClassName}`} style={gridStyle}>
-                          {section.ownLinks.map(renderLinkCard)}
-                        </div>
+                        renderCardGrid(section.ownLinks)
                       )
                     ) : (
                       <div className="space-y-5">
@@ -1230,9 +1245,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                               />
                             </React.Suspense>
                           ) : (
-                            <div className={`grid ${gridGapClassName}`} style={gridStyle}>
-                              {section.ownLinks.map(renderLinkCard)}
-                            </div>
+                            renderCardGrid(section.ownLinks)
                           )
                         )}
 
@@ -1360,9 +1373,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                     />
                                   </React.Suspense>
                                 ) : (
-                                  <div className={`grid ${gridGapClassName}`} style={gridStyle}>
-                                    {child.links.map(renderLinkCard)}
-                                  </div>
+                                  renderCardGrid(child.links)
                                 )
                               )}
                             </div>
@@ -1388,7 +1399,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
         {/* Pinned Section */}
         {showPinnedSection && (
-          <section className="pt-6" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' }}>
+          <section className="pt-6" style={progressiveCards ? undefined : { contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' }}>
             {/* Section Header with Stats Badge */}
             <div className="relative z-30 flex items-center justify-between mb-6 pb-4 border-b border-slate-200/50 dark:border-white/5">
               <div className="flex items-center gap-3">
@@ -1421,16 +1432,14 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 />
               </React.Suspense>
             ) : (
-              <div className={`grid ${gridGapClassName}`} style={gridStyle}>
-                {pinnedLinks.map(renderLinkCard)}
-              </div>
+              renderCardGrid(pinnedLinks)
             )}
           </section>
         )}
 
         {/* Main Section */}
         {showMainSection && (
-          <section className="pt-6" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' }}>
+          <section className="pt-6" style={progressiveCards ? undefined : { contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' }}>
             {/* Section Header */}
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-200/50 dark:border-white/5">
               <div className="flex items-center gap-3">
@@ -1599,18 +1608,14 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                             </span>
                           </button>
                           {!isGroupCollapsed && (
-                            <div className={`grid ${gridGapClassName}`} style={gridStyle}>
-                              {group.links.map(renderLinkCard)}
-                            </div>
+                            renderCardGrid(group.links)
                           )}
                         </div>
                       );
                     })}
                   </div>
                 ) : (
-                  <div className={`grid ${gridGapClassName}`} style={gridStyle}>
-                    {displayedLinks.map(renderLinkCard)}
-                  </div>
+                  renderCardGrid(displayedLinks)
                 )
               )
             )}

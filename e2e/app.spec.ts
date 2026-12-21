@@ -301,3 +301,39 @@ test('category icon selector resolves uncommon names and aliases and blocks inva
   await expect(page.getByText('无效图标')).toBeVisible();
   await expect(confirm).toBeDisabled();
 });
+
+test('large card collections mount progressively and preserve category navigation and search', async ({ page }) => {
+  await mockApi(page);
+  const categories = Array.from({ length: 8 }, (_, index) => ({ id: `large-${index}`, name: `Large category ${index}`, icon: 'Folder' }));
+  const links = Array.from({ length: 400 }, (_, index) => ({
+    id: `large-link-${index}`,
+    title: `Large link ${index}`,
+    url: `https://large.example/${index}`,
+    categoryId: categories[Math.floor(index / 50)].id,
+    createdAt: index + 1,
+    order: index,
+  }));
+  await page.addInitScript(({ data, storage, settings, onboarding }) => {
+    localStorage.setItem(storage, JSON.stringify(data));
+    localStorage.setItem(settings, JSON.stringify({ navigationLayout: 'stream', cardStyle: 'detailed' }));
+    localStorage.setItem(onboarding, '1');
+  }, { data: { categories, links }, storage: LOCAL_STORAGE_KEY, settings: SITE_SETTINGS_KEY, onboarding: ONBOARDING_DONE_KEY });
+  await page.goto('/');
+
+  const cards = page.locator('a[href^="https://large.example/"]');
+  await expect(page.locator('a[href="https://large.example/0"]')).toBeVisible();
+  expect(await cards.count()).toBeLessThan(200);
+
+  await page.locator('aside').getByRole('button', { name: /^Large category 6/ }).click();
+  const target = page.locator('a[href="https://large.example/300"]');
+  await expect(target).toBeInViewport();
+
+  await page.setViewportSize({ width: 900, height: 780 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('aside').getByRole('button', { name: /^Large category 6/ }).click();
+  await expect(target).toBeInViewport();
+
+  await page.getByLabel('搜索站内链接或全网内容').fill('Large link 399');
+  await expect(page.locator('a[href="https://large.example/399"]')).toBeVisible();
+  await expect(cards).toHaveCount(1);
+});
