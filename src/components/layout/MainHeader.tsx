@@ -1,3 +1,7 @@
+import ClockWidget from './ClockWidget';
+import QuickLinks from './QuickLinks';
+import { Layers } from 'lucide-react';
+import type { LinkItem } from '../../types';
 import React, { useState } from 'react';
 import {
   Search,
@@ -40,6 +44,12 @@ import {
 import { useI18n } from '../../i18n';
 
 interface MainHeaderProps {
+  showGreeting: boolean;
+  showClock: boolean;
+  quickLinks: LinkItem[];
+  pinned: LinkItem[];
+  categoryCount: number;
+  privateView: boolean;
   navTitleText: string;
   siteCardStyle: CardStyle;
   contentMaxWidth?: number;
@@ -83,7 +93,7 @@ interface MainHeaderProps {
 }
 
 const MainHeader: React.FC<MainHeaderProps> = ({
-  navTitleText,
+  navTitleText, showGreeting, showClock, quickLinks, pinned, categoryCount, privateView,
   siteCardStyle,
   contentMaxWidth = CONTENT_WIDTH_DEFAULT,
   themeMode,
@@ -246,6 +256,15 @@ const MainHeader: React.FC<MainHeaderProps> = ({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onOpenCommandPalette]);
 
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 11) return t('dashboard.greetingMorning');
+    if (hour < 14) return t('dashboard.greetingNoon');
+    if (hour < 19) return t('dashboard.greetingAfternoon');
+    return t('dashboard.greetingEvening');
+  };
+
+  const expanded = !privateView && (showGreeting || showClock);
   const searchBar = (
     <div className="relative w-full group">
       {searchMode === 'external' && showSearchSourcePopup && (
@@ -292,7 +311,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
         </div>
       )}
 
-      <div className="flex items-center h-11 rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-slate-900 shadow-sm transition-colors duration-150 group-focus-within:ring-2 group-focus-within:ring-accent/20 group-focus-within:border-accent/50 group-focus-within:bg-white dark:group-focus-within:bg-slate-900">
+      <div className="nav-search flex items-center h-11 rounded-2xl border border-slate-200 dark:border-slate-700/70 bg-slate-50 dark:bg-slate-900 shadow-sm transition-colors duration-150 group-focus-within:ring-2 group-focus-within:ring-accent/20 group-focus-within:border-accent/50 group-focus-within:bg-white dark:group-focus-within:bg-slate-900">
         <div className="flex items-center gap-1 pl-1.5 py-1">
           <button
             onClick={() => onSearchModeChange('internal')}
@@ -413,24 +432,25 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-950">
-      <div className="h-14 px-4 lg:px-8 flex items-center gap-4">
+    <header className="nav-header relative z-10 shrink-0">
+      <div className="nav-tools flex items-center gap-3">
         <div className="flex items-center gap-2">
           <button onClick={onOpenSidebar} aria-label={t('header.openSidebar')} className="lg:hidden p-2 -ml-2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
             <Menu size={20} />
           </button>
         </div>
 
-        <div className="flex-1 hidden md:flex justify-center">
+        <div className="nav-brand"><Layers size={26} /><span className="truncate">{navTitleText || 'Dataoer'}</span></div>
+        {!expanded && <div className="flex-1 hidden md:flex justify-center">
           <div className="w-full max-w-xl transition-all duration-300 ease-out focus-within:max-w-2xl">
             {searchBar}
           </div>
-        </div>
+        </div>}
 
         <div className="ml-auto flex items-center gap-2">
           {/* Mobile Search Toggle */}
           <button
-            onClick={onToggleMobileSearch}
+            onClick={expanded ? () => searchInputRef.current?.focus() : onToggleMobileSearch}
             className="md:hidden p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-accent/50"
             title={t('common.search')}
             aria-label={t('common.search')}
@@ -805,19 +825,34 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           {!readOnly && (
             <button
               onClick={onAddLink}
-              className="group flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-accent to-accent/80 hover:from-accent hover:to-accent/90 text-white shadow-md shadow-accent/20 active:scale-95 transition-colors duration-150"
+              className="nav-add flex items-center gap-1 px-3 py-2 text-sm font-semibold rounded-lg"
               title={t('header.addLink')}
               aria-label={t('header.addLink')}
             >
               <span className="flex items-center gap-0.5">
-                <span className="text-lg leading-none">+</span> <span className="hidden sm:inline">{t('common.add')}</span>
+                <span className="text-lg leading-none">+</span> <span className="hidden sm:inline">{t('header.addLink')}</span>
               </span>
             </button>
           )}
         </div>
       </div>
 
-      {isMobileSearchOpen && (
+      {expanded && (
+        <div className="nav-hero">
+          <div className="min-w-0 flex-1">
+            <div className="nav-greeting">
+              {showGreeting && <h1>{getGreeting()}{language === 'en' ? '.' : '。'}</h1>}
+              {showClock && <ClockWidget />}
+            </div>
+            <div className="nav-meta">
+              {language === 'en' ? `${categoryCount} categories · ${quickLinks.length} links` : `${categoryCount} 个分类 · ${quickLinks.length} 个链接`}
+            </div>
+            {searchBar}
+          </div>
+          {quickLinks.length > 0 && <QuickLinks links={quickLinks} pinned={pinned} route={effectiveRouteName} />}
+        </div>
+      )}
+      {!expanded && isMobileSearchOpen && (
         <div className="md:hidden px-4 pb-3">
           {searchBar}
         </div>

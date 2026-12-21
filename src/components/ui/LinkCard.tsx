@@ -60,7 +60,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
         : '';
 
     const cardClasses = `
-        group relative min-w-0 transition-[box-shadow,border-color] duration-200 rounded-2xl
+        nav-card group relative min-w-0 transition-[box-shadow,border-color] duration-200 rounded-2xl
         border bg-white dark:bg-slate-900/85
         ${isBatchEditMode
             ? 'cursor-pointer select-none border-slate-200 dark:border-white/10'
@@ -70,7 +70,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50 dark:bg-rose-900/10'
             : 'border-slate-200/60 dark:border-white/5 hover:border-accent/40 dark:hover:border-accent/40'
         }
-        ${isDetailedView ? 'p-5' : isCompactView ? 'p-2.5 sm:p-3' : 'p-3.5'}
+        ${isDetailedView ? 'p-3.5 min-h-[86px] flex flex-col justify-center' : isCompactView ? 'p-2.5 sm:p-3' : 'p-3.5'}
     `;
 
     const customToneStyle = getIconToneStyle(link.iconTone);
@@ -98,7 +98,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     `;
 
     const descriptionClasses = `
-        leading-relaxed line-clamp-2 mt-1.5
+        leading-normal line-clamp-2 mt-0.5
         ${isDetailedView
             ? 'text-sm text-slate-500 dark:text-slate-400'
             : 'text-xs text-slate-500 dark:text-slate-400'
@@ -181,11 +181,11 @@ const LinkCard: React.FC<LinkCardProps> = ({
             <>
                 {/* Icon + Title Row */}
                 <div className={`flex items-center gap-3 min-w-0 ${!readOnly && !isBatchEditMode ? 'pointer-coarse:pr-11' : ''}`}>
-                    <div className={iconContainerClasses} style={customToneStyle}>
+                    <div className={`${iconContainerClasses} ${!isCompactView && link.icon && !link.iconTone ? "nav-icon" : ""}`} style={customToneStyle}>
                         <LazyIcon
                             src={link.icon}
                             fallback={link.title.charAt(0)}
-                            sizeClassName={isDetailedView ? 'w-6 h-6' : 'w-5 h-5'}
+                            sizeClassName="w-6 h-6"
                         />
                         {showHealthBadge && (
                             <span
@@ -195,30 +195,32 @@ const LinkCard: React.FC<LinkCardProps> = ({
                             />
                         )}
                     </div>
-                    <h3 className={titleClasses} title={link.title}>
-                        {highlight(link.title, searchTerms, 72)}
-                    </h3>
-                    {showRouteBadge && (
-                        <span
-                            title={`当前已切换至「${activeRoute.routeName}」线路`}
-                            className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-accent/15 text-accent"
-                        >
-                            {highlight(activeRoute.routeName || '')}
-                        </span>
-                    )}
-                    {link.note && (
-                        <span title={link.note} className="shrink-0 text-slate-400/80 dark:text-slate-500">
-                            <StickyNote size={13} />
-                        </span>
-                    )}
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                            <h3 className={titleClasses} title={link.title}>
+                                {highlight(link.title, searchTerms, 72)}
+                            </h3>
+                            {showRouteBadge && (
+                                <span
+                                    title={`当前已切换至「${activeRoute.routeName}」线路`}
+                                    className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-accent/15 text-accent"
+                                >
+                                    {highlight(activeRoute.routeName || '')}
+                                </span>
+                            )}
+                            {link.note && (
+                                <span title={link.note} className="shrink-0 text-slate-400/80 dark:text-slate-500">
+                                    <StickyNote size={13} />
+                                </span>
+                            )}
+                        </div>
+                        {isDetailedView && link.description && (
+                            <p className={descriptionClasses}>
+                                {highlight(link.description, searchTerms, 140)}
+                            </p>
+                        )}
+                    </div>
                 </div>
-
-                {/* Description */}
-                {isDetailedView && link.description && (
-                    <p className={descriptionClasses}>
-                        {highlight(link.description, searchTerms, 140)}
-                    </p>
-                )}
 
                 {(showHealthBadge || tags.length > 0) && (
                     <div className="mt-2 flex flex-wrap items-center gap-1 min-w-0">
@@ -278,6 +280,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             ) : safeHref ? (
                 <a
                     href={safeHref}
+                    data-visit-id={link.id}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`flex ${contentLayout} min-w-0 before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900`}

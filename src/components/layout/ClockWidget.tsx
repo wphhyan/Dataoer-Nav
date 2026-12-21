@@ -25,14 +25,10 @@ const ClockWidget: React.FC = React.memo(() => {
   const formatDate = (date: Date) => date.toLocaleDateString(locale, { month: 'long', day: 'numeric', weekday: 'long' });
 
   return (
-    <div className="flex flex-col items-end pointer-events-none select-none">
-      <div className="text-4xl font-mono font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-none bg-clip-text text-transparent bg-gradient-to-br from-slate-700 to-slate-900 dark:from-white dark:to-slate-400">
-        {formatTime(time)}
-      </div>
-      <div className="text-xs font-medium text-accent mt-1 opacity-80">
-        {formatDate(time)}
-      </div>
-    </div>
+    <>
+      <time>{formatTime(time)}</time>
+      <span className="nav-date">{formatDate(time)}</span>
+    </>
   );
 });
 

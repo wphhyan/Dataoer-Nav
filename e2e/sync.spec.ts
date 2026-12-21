@@ -83,7 +83,7 @@ async function addLink(page: Page, title: string, slug: string) {
   await dialog.getByPlaceholder('https://example.com').fill(`https://example.com/${slug}`);
   await dialog.getByPlaceholder('网站标题').fill(title);
   await dialog.getByRole('button', { name: '保存链接' }).click();
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText(title, { exact: true })).toBeVisible();
 }
 
 const pending = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) || 'null'), SYNC_OUTBOX_KEY);
@@ -96,7 +96,7 @@ test('weak network serializes slow pushes and preserves edits made during an in-
     await commit();
   });
   await page.goto('/');
-  await expect(page.getByText('Original link')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Original link')).toBeVisible();
   await addLink(page, 'Slow first link', 'slow-first');
   await expect.poll(() => server.requests.length, { timeout: 8000 }).toBe(1);
   await addLink(page, 'Slow second link', 'slow-second');
@@ -105,7 +105,7 @@ test('weak network serializes slow pushes and preserves edits made during an in-
   expect(hasCloudLink(server, 'Slow first link')).toBe(true);
   expect(server.peak()).toBe(1);
   expect(server.requests.map(request => request.expectedVersion)).toEqual([1, 2]);
-  await expect(page.getByText('Slow second link')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Slow second link')).toBeVisible();
 });
 
 test('offline edits stay in the persistent outbox and reconnect pushes the newest snapshot automatically', async ({ page, context }) => {
@@ -160,7 +160,7 @@ test('authentication failure retains changes and does not auto-retry on reconnec
   await context.setOffline(false);
   await page.waitForTimeout(5500);
   expect(server.requests).toHaveLength(1);
-  await expect(page.getByText('Auth blocked link')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Auth blocked link')).toBeVisible();
   expect(await pending(page)).not.toBeNull();
 });
 
@@ -231,7 +231,7 @@ test('reload reconciles a committed mutation whose response was lost without res
   await expect.poll(async () => (await pending(page))?.attempts, { timeout: 8000 }).toBe(1);
   await page.reload();
   await expect.poll(() => pending(page), { timeout: 8000 }).toBeNull();
-  await expect(page.getByText('Reload recovery link', { exact: true })).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Reload recovery link', { exact: true })).toBeVisible();
   expect(server.requests).toHaveLength(1);
   expect(server.writes()).toBe(1);
   expect(server.cloud().meta.version).toBe(2);

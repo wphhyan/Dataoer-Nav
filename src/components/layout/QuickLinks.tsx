@@ -1,0 +1,68 @@
+import React from 'react';
+import { ArrowUpRight, History, Pin } from 'lucide-react';
+import { LinkItem } from '../../types';
+import { useI18n } from '../../i18n';
+import { resolveLinkActiveUrl } from '../../utils/linkRoutes';
+import { getSafeHref } from '../../utils/urlSafety';
+import LazyIcon from '../ui/LazyIcon';
+
+interface QuickLinksProps {
+  links: LinkItem[];
+  pinned: LinkItem[];
+  route?: string | null;
+}
+
+export default function QuickLinks({ links, pinned, route }: QuickLinksProps) {
+  const { language } = useI18n();
+  const [recent, setRecent] = React.useState<string[]>([]);
+  const [showRecent, setShowRecent] = React.useState(false);
+  const english = language === 'en';
+
+  React.useEffect(() => {
+    const record = (event: MouseEvent) => {
+      if (event.button > 1 || !(event.target instanceof Element)) return;
+      const id = event.target.closest<HTMLAnchorElement>('a[data-visit-id]')?.dataset.visitId;
+      if (id) setRecent(ids => [id, ...ids.filter(key => key !== id)].slice(0, 20));
+    };
+    document.addEventListener('click', record);
+    document.addEventListener('auxclick', record);
+    return () => {
+      document.removeEventListener('click', record);
+      document.removeEventListener('auxclick', record);
+    };
+  }, []);
+
+  const items = React.useMemo(() => {
+    if (!showRecent) return (pinned.length ? pinned : links).slice(0, 3);
+    const visible = new Map(links.map(link => [link.id, link]));
+    return recent.flatMap(id => visible.get(id) ?? []).slice(0, 3);
+  }, [showRecent, recent, links, pinned]);
+
+  return (
+    <div className="quick-links">
+      <div className="flex justify-between px-3 py-2 text-sm">
+        <button aria-pressed={!showRecent} onClick={() => setShowRecent(false)}>
+          <Pin size={15} />{english ? 'Quick links' : '常用链接'}
+        </button>
+        <button aria-pressed={showRecent} onClick={() => setShowRecent(true)}>
+          <History size={15} />{english ? 'Recent' : '最近访问'}
+        </button>
+      </div>
+      <div className="quick-rows">
+        {!items.length && <p className="p-4 text-sm text-zinc-500">{english ? 'No recent links' : '暂无访问记录'}</p>}
+        {items.map(link => {
+          const href = getSafeHref(resolveLinkActiveUrl(link, route ?? null).url);
+          if (!href) return null;
+          return (
+            <a key={link.id} data-visit-id={link.id} href={href} target="_blank" rel="noopener noreferrer">
+              <LazyIcon src={link.icon} fallback={link.title.charAt(0)} />
+              <b className="truncate">{link.title}</b>
+              <span className="truncate">{link.description || href}</span>
+              <ArrowUpRight size={16} className="ml-auto shrink-0 text-zinc-400" />
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

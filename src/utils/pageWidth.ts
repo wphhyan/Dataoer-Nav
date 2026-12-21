@@ -25,14 +25,14 @@ export const CONTENT_WIDTH_PRESETS: ContentWidthPreset[] = [
 ];
 
 export const CARD_GRID_MIN_WIDTH: Record<CardStyle, number> = {
-  detailed: 256,
-  simple: 224,
+  detailed: 182,
+  simple: 182,
   compact: 116
 };
 
 export const CARD_GRID_GAP: Record<CardStyle, number> = {
-  detailed: 16,
-  simple: 16,
+  detailed: 12,
+  simple: 12,
   compact: 12
 };
 
@@ -95,20 +95,20 @@ export function getCardGridTemplateColumns(cardStyle: CardStyle): string {
   switch (cardStyle) {
     case 'compact':
       return 'repeat(auto-fill, minmax(min(100%, clamp(100px, 28vw, 116px)), 1fr))';
-    case 'simple':
-      return 'repeat(auto-fill, minmax(min(100%, 224px), 1fr))';
-    case 'detailed':
     default:
-      return 'repeat(auto-fill, minmax(min(100%, 256px), 1fr))';
+      return 'repeat(auto-fill, minmax(min(100%, max(clamp(148px, (100% - 60px) / 6, 182px), (100% - 84px) / 8)), 1fr))';
   }
 }
 
 export function estimateGridColumns(containerWidthPx: number, cardStyle: CardStyle): number {
   if (!Number.isFinite(containerWidthPx) || containerWidthPx <= 0) return 1;
   const isNarrowCompact = cardStyle === 'compact' && containerWidthPx < 420;
-  const minWidth = isNarrowCompact ? 100 : CARD_GRID_MIN_WIDTH[cardStyle];
+  const minWidth = cardStyle === 'compact'
+    ? (isNarrowCompact ? 100 : CARD_GRID_MIN_WIDTH.compact)
+    : Math.min(CARD_GRID_MIN_WIDTH[cardStyle], Math.max(148, (containerWidthPx - 60) / 6));
   const gap = isNarrowCompact ? 10 : CARD_GRID_GAP[cardStyle];
-  return Math.max(1, Math.floor((containerWidthPx + gap) / (minWidth + gap)));
+  const columns = Math.max(1, Math.floor((containerWidthPx + gap) / (minWidth + gap)));
+  return cardStyle === 'compact' ? columns : Math.min(8, columns);
 }
 
 export function measureAvailableContentWidth(): number | null {

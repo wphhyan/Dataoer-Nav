@@ -42,7 +42,7 @@ async function seedSearch(page: Page, privateLinks = false) {
     return route.fulfill({ json: { success: true, data: { ...data, siteSettings: settings, meta, ...(cipher ? { privateVault: cipher } : {}) } } });
   });
   await page.goto('/');
-  await expect(page.getByText('React Docs', { exact: true })).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('React Docs', { exact: true })).toBeVisible();
 }
 
 test('search supports AND, quoted phrases and OR groups with matched text highlighted', async ({ page }) => {
@@ -59,7 +59,7 @@ test('search supports AND, quoted phrases and OR groups with matched text highli
   await expect(cards).toHaveCount(2);
   await expect(react.locator('h3 mark')).toHaveText('React Docs');
   await expect(cards.filter({ has: page.locator('h3', { hasText: 'Vue UI Kit' }) }).locator('h3 mark')).toHaveText(['Vue', 'UI Kit']);
-  await expect(page.getByText('React Reference Docs')).toHaveCount(0);
+  await expect(page.locator('#ynav-main-scroll').getByText('React Reference Docs')).toHaveCount(0);
 
   await input.fill('framework');
   await expect(cards).toHaveCount(1);

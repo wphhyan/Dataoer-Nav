@@ -171,13 +171,13 @@ test('desktop dashboard supports search, workspace switching, command palette an
   await page.goto('/');
 
   await expect(page.getByText('A quick test note')).toBeVisible();
-  await expect(page.getByText('React Docs')).toBeVisible();
-  await expect(page.getByText('Reading List')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('React Docs')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Reading List')).toBeVisible();
 
   const search = page.getByLabel('搜索站内链接或全网内容');
   await search.fill('react');
-  await expect(page.getByText('React Docs')).toBeVisible();
-  await expect(page.getByText('Reading List')).toHaveCount(0);
+  await expect(page.locator('#ynav-main-scroll').getByText('React Docs')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Reading List')).toHaveCount(0);
   await search.fill('');
 
   await page.keyboard.press(commandPaletteShortcut);
@@ -186,8 +186,8 @@ test('desktop dashboard supports search, workspace switching, command palette an
   await expect(page.getByRole('dialog', { name: '命令面板' })).toHaveCount(0);
 
   await page.locator('#ynav-sidebar-workspace').selectOption('frontend');
-  await expect(page.getByText('React Docs')).toBeVisible();
-  await expect(page.getByText('Reading List')).toHaveCount(0);
+  await expect(page.locator('#ynav-main-scroll').getByText('React Docs')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Reading List')).toHaveCount(0);
 
   await page.locator('body').click({ position: { x: 20, y: 300 } });
   await page.keyboard.press('n');
@@ -197,7 +197,7 @@ test('desktop dashboard supports search, workspace switching, command palette an
   await addDialog.getByPlaceholder('网站标题').fill('Playwright Guide');
   await addDialog.getByRole('button', { name: '保存链接' }).click();
 
-  await expect(page.getByText('Playwright Guide')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Playwright Guide')).toBeVisible();
 });
 
 test('first-run wizard switches to English and completes without reopening', async ({ page }) => {
@@ -286,7 +286,7 @@ for (const mobile of [false, true]) {
       await mockApi(page);
       await seedLocalState(page);
       await page.goto('/');
-      const link = page.locator('a[href^="https://react.dev"]').first();
+      const link = page.locator('#ynav-main-scroll a[href^="https://react.dev"]').first();
       await expect(link).toBeVisible();
       const hits = await link.evaluate(anchor => {
         const rect = anchor.parentElement!.getBoundingClientRect();
@@ -371,12 +371,12 @@ test('large card collections mount progressively and preserve category navigatio
   }, { data: { categories, links }, storage: LOCAL_STORAGE_KEY, settings: SITE_SETTINGS_KEY, onboarding: ONBOARDING_DONE_KEY });
   await page.goto('/');
 
-  const cards = page.locator('a[href^="https://large.example/"]');
-  await expect(page.locator('a[href="https://large.example/0"]')).toBeVisible();
+  const cards = page.locator('#ynav-main-scroll a[href^="https://large.example/"]');
+  await expect(page.locator('#ynav-main-scroll a[href="https://large.example/0"]')).toBeVisible();
   expect(await cards.count()).toBeLessThan(200);
 
   await page.locator('aside').getByRole('button', { name: /^Large category 6/ }).click();
-  const target = page.locator('a[href="https://large.example/300"]');
+  const target = page.locator('#ynav-main-scroll a[href="https://large.example/300"]');
   await expect(target).toBeInViewport();
 
   await page.setViewportSize({ width: 900, height: 780 });
@@ -385,6 +385,6 @@ test('large card collections mount progressively and preserve category navigatio
   await expect(target).toBeInViewport();
 
   await page.getByLabel('搜索站内链接或全网内容').fill('Large link 399');
-  await expect(page.locator('a[href="https://large.example/399"]')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll a[href="https://large.example/399"]')).toBeVisible();
   await expect(cards).toHaveCount(1);
 });

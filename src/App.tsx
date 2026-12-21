@@ -1517,48 +1517,25 @@ function App() {
         />
       )}
 
-      {/* Sidebar */}
-      <Sidebar
-        sidebarOpen={sidebarOpen}
-        sidebarWidthClass={sidebarWidthClass}
-        isSidebarCollapsed={isSidebarCollapsed}
-        navTitleText={navTitleText}
-        navTitleShort={navTitleShort}
-        selectedCategory={selectedCategory}
-        isStreamMode={isStreamMode}
-        streamAnchorStore={streamAnchorStore}
-        categories={visibleCategories}
-        linkCounts={linkCounts}
-        workspaces={workspaces}
-        activeWorkspaceId={activeWorkspaceId}
-        onSelectWorkspace={handleSelectWorkspace}
-        privacyGroupEnabled={privacyGroupEnabled}
-        isPrivateUnlocked={isPrivateUnlocked}
-        privateCount={privateCount}
-        repoUrl={GITHUB_REPO_URL}
-        readOnly={isReadOnly}
-        onSelectAll={handleSidebarSelectAll}
-        onSelectCategory={handleSidebarSelectCategory}
-        onSelectPrivate={handleSelectPrivate}
-        onToggleCollapsed={toggleSidebarCollapsed}
-        onOpenCategoryManager={handleOpenCategoryManager}
-        onOpenSettings={handleOpenSettings}
-        onOpenHelp={handleOpenHelp}
-      />
-
       {/* Main Content */}
-      <main className={`flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}>
-        <AtmosphereBackground
+      <main className={`nav-surface flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}>
+        {useCustomBackground && <AtmosphereBackground
           useCustomBackground={useCustomBackground}
           backgroundImage={safeBackgroundImage}
           backgroundBlur={backgroundBlur}
           backgroundMaskLight={backgroundMaskLight}
           backgroundMaskDark={backgroundMaskDark}
           backgroundMotion={backgroundMotion}
-        />
+        />}
 
-        <div className="relative z-10 flex flex-col h-full">
+        <div className="nav-frame relative flex flex-col h-full">
           <MainHeader
+            showGreeting={effectiveSiteSettings.showGreeting ?? true}
+            showClock={effectiveSiteSettings.showClock ?? true}
+            quickLinks={tagFilteredLinks}
+            pinned={pinnedLinks}
+            categoryCount={visibleCategories.length}
+            privateView={isPrivateView}
             navTitleText={navTitleText}
             siteCardStyle={effectiveSiteSettings.cardStyle}
             contentMaxWidth={effectiveSiteSettings.contentMaxWidth}
@@ -1604,88 +1581,117 @@ function App() {
             }}
           />
 
-          <LinkSections
-            linksCount={visibleLinks.length}
-            pinnedLinks={pinnedLinks}
-            displayedLinks={isStreamBrowsing ? streamDisplayedLinks : activeDisplayedLinks}
-            allVisibleLinks={visibleLinks}
-            streamSections={streamSections}
-            selectedCategory={selectedCategory}
-            searchQuery={searchQuery}
-            searchTerms={parsedSearch.terms}
-            searchPinyin={pinyinReady}
-            categories={visibleCategories}
-            siteTitle={siteSettings.title}
-            siteCardStyle={effectiveSiteSettings.cardStyle}
-            navigationLayout={navigationLayout}
-            contentMaxWidth={effectiveSiteSettings.contentMaxWidth}
-            activeRouteName={resolvedRoute.routeName}
-            streamAnchorStore={streamAnchorStore}
-            scrollRequest={scrollRequest}
-            showGreeting={effectiveSiteSettings.showGreeting ?? true}
-            showClock={effectiveSiteSettings.showClock ?? true}
-            showHitokoto={effectiveSiteSettings.showHitokoto ?? true}
-            isSortingPinned={isSortingPinned}
-            isSortingMode={isSortingMode}
-            isBatchEditMode={effectiveIsBatchEditMode}
-            selectedLinksCount={effectiveSelectedLinksCount}
-            onPinnedReorder={handlePinnedReorder}
-            onCategoryReorder={handleCategoryReorder}
-            onToggleBatchEditMode={effectiveToggleBatchEditMode}
-            onBatchDelete={effectiveBatchDelete}
-            onBatchPin={effectiveBatchPin}
-            onSelectAll={effectiveSelectAll}
-            onBatchMove={effectiveBatchMove}
-            onAddLink={handleAddLinkRequest}
-            onAddLinkInCategory={handleAddLinkInCategory}
-            selectedLinks={effectiveSelectedLinks}
-            onLinkSelect={handleLinkSelect}
-            onLinkContextMenu={handleLinkContextMenu}
-            onLinkEdit={handleLinkEdit}
-            onCollapsedSubgroupsChange={setCollapsedStreamKeys}
-            onStartPinnedSorting={handleStartPinnedSorting}
-            onStartCategorySorting={handleStartStreamCategorySorting}
-            onSavePinnedSorting={savePinnedSorting}
-            onCancelPinnedSorting={cancelPinnedSorting}
-            onSaveCategorySorting={saveSorting}
-            onCancelCategorySorting={cancelSorting}
-            onExitPrivateView={handleExitPrivateView}
-            onClearSearch={handleClearSearch}
-            readOnly={isReadOnly}
-            isPrivateUnlocked={isPrivateUnlocked}
-            onPrivateUnlock={handleUnlockPrivateVault}
-            privateUnlockHint={privateUnlockHint}
-            privateUnlockSubHint={privateUnlockSubHint}
-            availableTags={availableTags}
-            selectedTags={selectedTags}
-            tagFilterMode={tagFilterMode}
-            healthMap={healthResults}
-            healthTotalCount={visibleLinks.length}
-            healthCheckedCount={healthCheckedCount}
-            healthProblemCount={healthProblemCount}
-            isHealthChecking={isHealthChecking}
-            healthProgress={healthProgress}
-            healthError={healthError}
-            onRunHealthCheckCurrent={handleRunHealthCurrentView}
-            onRunHealthCheckAll={handleRunHealthAll}
-            onClearHealthResults={handleClearHealthResults}
-            onToggleTag={handleToggleTag}
-            onClearTags={() => setSelectedTags([])}
-            onTagFilterModeChange={setTagFilterMode}
-            widgetsSlot={
-              (siteSettings.widgets?.note?.enabled
-                || siteSettings.widgets?.countdown?.enabled
-                || siteSettings.widgets?.weather?.enabled) ? (
-                <Suspense fallback={null}>
-                  <WidgetsBar
-                    widgets={siteSettings.widgets}
-                    onChange={(widgets) => updateSiteSettings({ widgets })}
-                    readOnly={isReadOnly}
-                  />
-                </Suspense>
-              ) : undefined
-            }
-          />
+          <div className="nav-body flex min-h-0 flex-1">
+            {/* Sidebar */}
+            <Sidebar
+              sidebarOpen={sidebarOpen}
+              sidebarWidthClass={sidebarWidthClass}
+              isSidebarCollapsed={isSidebarCollapsed}
+              navTitleText={navTitleText}
+              navTitleShort={navTitleShort}
+              selectedCategory={selectedCategory}
+              isStreamMode={isStreamMode}
+              streamAnchorStore={streamAnchorStore}
+              categories={visibleCategories}
+              linkCounts={linkCounts}
+              workspaces={workspaces}
+              activeWorkspaceId={activeWorkspaceId}
+              onSelectWorkspace={handleSelectWorkspace}
+              privacyGroupEnabled={privacyGroupEnabled}
+              isPrivateUnlocked={isPrivateUnlocked}
+              privateCount={privateCount}
+              repoUrl={GITHUB_REPO_URL}
+              readOnly={isReadOnly}
+              onSelectAll={handleSidebarSelectAll}
+              onSelectCategory={handleSidebarSelectCategory}
+              onSelectPrivate={handleSelectPrivate}
+              onToggleCollapsed={toggleSidebarCollapsed}
+              onOpenCategoryManager={handleOpenCategoryManager}
+              onOpenSettings={handleOpenSettings}
+              onOpenHelp={handleOpenHelp}
+            />
+            <LinkSections
+              linksCount={visibleLinks.length}
+              pinnedLinks={pinnedLinks}
+              displayedLinks={isStreamBrowsing ? streamDisplayedLinks : activeDisplayedLinks}
+              allVisibleLinks={visibleLinks}
+              streamSections={streamSections}
+              selectedCategory={selectedCategory}
+              searchQuery={searchQuery}
+              searchTerms={parsedSearch.terms}
+              searchPinyin={pinyinReady}
+              categories={visibleCategories}
+              siteCardStyle={effectiveSiteSettings.cardStyle}
+              navigationLayout={navigationLayout}
+              contentMaxWidth={effectiveSiteSettings.contentMaxWidth}
+              activeRouteName={resolvedRoute.routeName}
+              streamAnchorStore={streamAnchorStore}
+              scrollRequest={scrollRequest}
+              showGreeting={effectiveSiteSettings.showGreeting ?? true}
+              showClock={effectiveSiteSettings.showClock ?? true}
+              showHitokoto={effectiveSiteSettings.showHitokoto ?? true}
+              isSortingPinned={isSortingPinned}
+              isSortingMode={isSortingMode}
+              isBatchEditMode={effectiveIsBatchEditMode}
+              selectedLinksCount={effectiveSelectedLinksCount}
+              onPinnedReorder={handlePinnedReorder}
+              onCategoryReorder={handleCategoryReorder}
+              onToggleBatchEditMode={effectiveToggleBatchEditMode}
+              onBatchDelete={effectiveBatchDelete}
+              onBatchPin={effectiveBatchPin}
+              onSelectAll={effectiveSelectAll}
+              onBatchMove={effectiveBatchMove}
+              onAddLink={handleAddLinkRequest}
+              onAddLinkInCategory={handleAddLinkInCategory}
+              selectedLinks={effectiveSelectedLinks}
+              onLinkSelect={handleLinkSelect}
+              onLinkContextMenu={handleLinkContextMenu}
+              onLinkEdit={handleLinkEdit}
+              onCollapsedSubgroupsChange={setCollapsedStreamKeys}
+              onStartPinnedSorting={handleStartPinnedSorting}
+              onStartCategorySorting={handleStartStreamCategorySorting}
+              onSavePinnedSorting={savePinnedSorting}
+              onCancelPinnedSorting={cancelPinnedSorting}
+              onSaveCategorySorting={saveSorting}
+              onCancelCategorySorting={cancelSorting}
+              onExitPrivateView={handleExitPrivateView}
+              onClearSearch={handleClearSearch}
+              readOnly={isReadOnly}
+              isPrivateUnlocked={isPrivateUnlocked}
+              onPrivateUnlock={handleUnlockPrivateVault}
+              privateUnlockHint={privateUnlockHint}
+              privateUnlockSubHint={privateUnlockSubHint}
+              availableTags={availableTags}
+              selectedTags={selectedTags}
+              tagFilterMode={tagFilterMode}
+              healthMap={healthResults}
+              healthTotalCount={visibleLinks.length}
+              healthCheckedCount={healthCheckedCount}
+              healthProblemCount={healthProblemCount}
+              isHealthChecking={isHealthChecking}
+              healthProgress={healthProgress}
+              healthError={healthError}
+              onRunHealthCheckCurrent={handleRunHealthCurrentView}
+              onRunHealthCheckAll={handleRunHealthAll}
+              onClearHealthResults={handleClearHealthResults}
+              onToggleTag={handleToggleTag}
+              onClearTags={() => setSelectedTags([])}
+              onTagFilterModeChange={setTagFilterMode}
+              widgetsSlot={
+                (siteSettings.widgets?.note?.enabled
+                  || siteSettings.widgets?.countdown?.enabled
+                  || siteSettings.widgets?.weather?.enabled) ? (
+                  <Suspense fallback={null}>
+                    <WidgetsBar
+                      widgets={siteSettings.widgets}
+                      onChange={(widgets) => updateSiteSettings({ widgets })}
+                      readOnly={isReadOnly}
+                    />
+                  </Suspense>
+                ) : undefined
+              }
+            />
+          </div>
         </div>
       </main>
 

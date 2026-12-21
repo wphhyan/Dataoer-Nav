@@ -50,7 +50,6 @@ import LinkCard from '../ui/LinkCard';
 import ProgressiveLinkGrid from '../ui/ProgressiveLinkGrid';
 import { useDialog } from '../ui/DialogProvider';
 import { HealthResult } from '../../utils/healthCheck';
-import ClockWidget from './ClockWidget';
 import StreamBackToTopButton from './StreamBackToTopButton';
 import { useI18n } from '../../i18n';
 
@@ -81,7 +80,6 @@ interface LinkSectionsProps {
   searchTerms: string[];
   searchPinyin: boolean;
   categories: Category[];
-  siteTitle: string;
   siteCardStyle: CardStyle;
   navigationLayout?: NavigationLayout;
   contentMaxWidth?: number;
@@ -154,7 +152,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   searchTerms,
   searchPinyin,
   categories,
-  siteTitle,
   siteCardStyle,
   navigationLayout = 'stream',
   contentMaxWidth = CONTENT_WIDTH_DEFAULT,
@@ -236,7 +233,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     () => ({ gridTemplateColumns: getCardGridTemplateColumns(siteCardStyle) }),
     [siteCardStyle]
   );
-  const gridGapClassName = isCompactView ? 'gap-2.5 sm:gap-3' : 'gap-4';
+  const gridGapClassName = isCompactView ? 'gap-2.5 sm:gap-3' : 'gap-3';
   const { notify } = useDialog();
   const [hitokoto, setHitokoto] = React.useState<HitokotoPayload | null>(null);
   const [isHitokotoLoading, setIsHitokotoLoading] = React.useState(false);
@@ -631,14 +628,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     }
   }, [onPrivateUnlock, privatePassword]);
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 11) return t('dashboard.greetingMorning');
-    if (hour < 14) return t('dashboard.greetingNoon');
-    if (hour < 19) return t('dashboard.greetingAfternoon');
-    return t('dashboard.greetingEvening');
-  };
-
   const readHitokotoCache = () => {
     const parsed = safeGetJsonStorage<{ date?: string; data?: HitokotoPayload } | null>(HITOKOTO_CACHE_KEY, null);
     if (!parsed?.date || !parsed?.data?.hitokoto) return null;
@@ -867,28 +856,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         style={{ maxWidth: `var(${CONTENT_WIDTH_CSS_VAR}, ${getContentMaxWidthCss(contentMaxWidth)})` }}
       >
 
-
-        {/* Dashboard Header / Greeting */}
-        {!searchQuery && (isStreamView || selectedCategory === 'all') && (showGreeting || showClock) && (
-          <div className="pt-8 pb-4 flex items-end justify-between">
-            {showGreeting ? (
-              <div>
-                <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-100 mb-1">
-                  {getGreeting()}，<span className="text-accent">{siteTitle}</span>
-                </h1>
-                <p className="text-slate-500 dark:text-slate-400 text-sm">
-                  {t('dashboard.readyForDay')}
-                </p>
-              </div>
-            ) : <div />}
-            {/* Clock Widget */}
-            {showClock && (
-              <div className="hidden sm:block text-right">
-                <ClockWidget />
-              </div>
-            )}
-          </div>
-        )}
 
         {widgetsSlot}
 

@@ -158,7 +158,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={`
-        fixed lg:static inset-y-0 left-0 z-30 ${sidebarWidthClass} transform transition-[transform,width] duration-200 ease-out
+        nav-sidebar fixed lg:static inset-y-0 left-0 z-30 ${sidebarWidthClass} transform transition-[transform,width] duration-200 ease-out
         bg-white dark:bg-slate-950 border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
       `}
@@ -175,7 +175,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               <span className="font-mono font-black text-xl text-slate-700 dark:text-slate-200 group-hover:text-accent transition-colors">{navTitleShort || '大'}</span>
             </button>
           ) : (
-            <SidebarBrand navTitleText={navTitleText} />
+            <div className="lg:hidden"><SidebarBrand navTitleText={navTitleText} /></div>
           )}
         </div>
 
