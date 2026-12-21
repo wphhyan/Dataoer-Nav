@@ -103,7 +103,7 @@ const unavailableIcons = new Set([
     'Linux', 'Windows'
 ]);
 
-/** 冷门但有效的图标：按名称异步加载单个图标，取到之前先用 Link 兜底（与原行为一致） */
+/** 冷门但有效的图标：按名称分组异步加载，取到之前先用 Link 兜底。 */
 const DeferredIcon: React.FC<{ name: string; size: number; className?: string }> = ({ name, size, className }) => {
     const [IconComponent, setIconComponent] = React.useState<LucideIcon | null>(null);
 
@@ -168,7 +168,7 @@ const Icon: React.FC<IconProps> = ({ name, size = 20, className }) => {
         return <ImageCategoryIcon name={name} size={size} className={className} />;
     }
 
-    const Eager = eagerIcons[name];
+    const Eager = Object.hasOwn(eagerIcons, name) ? eagerIcons[name] : undefined;
     if (Eager) {
         return <Eager size={size} className={className} />;
     }

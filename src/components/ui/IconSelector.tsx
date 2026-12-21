@@ -3,6 +3,7 @@ import { Search, ExternalLink } from 'lucide-react';
 import { CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { isImageIconValue } from '../../utils/iconUrl';
 import { resolveLucideIconName } from '../../utils/lucideLoader';
+import { commonLucideNames as commonIcons } from '../../utils/lucideNames';
 import Icon from './Icon';
 import IconLibraryBrowser from './IconLibraryBrowser';
 
@@ -16,27 +17,6 @@ interface IconSelectorProps {
   onUpdateCustomIconLibraries?: (next: CustomIconLibrarySource[]) => void;
   readOnly?: boolean;
 }
-
-// 常用图标列表，可以根据需要扩展
-const commonIcons = [
-  'Star', 'Heart', 'Bookmark', 'Flag', 'Tag', 'Hash',
-  'Home', 'User', 'Users', 'Settings', 'Bell', 'Mail',
-  'Calendar', 'Clock', 'MapPin', 'Phone', 'Camera', 'Image',
-  'Folder', 'File', 'Archive', 'Trash2', 'Download', 'Upload',
-  'Search', 'Filter', 'Menu', 'MoreVertical', 'ChevronDown', 'ChevronUp',
-  'Plus', 'Minus', 'X', 'Check', 'AlertCircle', 'Info',
-  'Edit', 'Copy', 'Share', 'Link', 'ExternalLink', 'Lock',
-  'Code', 'Terminal', 'Database', 'Server', 'Cloud', 'Wifi',
-  'ShoppingCart', 'CreditCard', 'Package', 'Truck', 'Store',
-  'Music', 'Play', 'Pause', 'Volume2', 'Headphones', 'Mic',
-  'Book', 'BookOpen', 'FileText', 'PenTool', 'Highlighter', 'Type',
-  'Layout', 'Grid', 'List', 'Columns', 'Sidebar', 'Layers',
-  'Circle', 'Square', 'Triangle', 'Hexagon', 'Zap', 'Target',
-  'Rocket', 'Plane', 'Car', 'Bike', 'Ship', 'Train',
-  'Moon', 'Sun', 'CloudRain', 'CloudSnow', 'Wind', 'Thermometer',
-  'Github', 'Gitlab', 'Chrome', 'Firefox', 'Safari', 'Edge',
-  'MessageSquare', 'MessageCircle', 'Send', 'AtSign', 'Percent'
-];
 
 const IconSelector: React.FC<IconSelectorProps> = ({
   onSelectIcon,
@@ -55,32 +35,27 @@ const IconSelector: React.FC<IconSelectorProps> = ({
   const [selectedIcon, setSelectedIcon] = useState(initialIcon || 'Folder');
   const [customIconName, setCustomIconName] = useState('');
   const [isValidIcon, setIsValidIcon] = useState(true);
+  const [isValidatingIcon, setIsValidatingIcon] = useState(false);
 
-  // 只在用户真正输入冷门图标名时才按需校验，避免打开选择器就加载完整图标库。
   useEffect(() => {
     const trimmed = customIconName.trim();
-    if (!trimmed) {
-      setIsValidIcon(true);
-      return;
-    }
+    if (activeMode !== 'lucide' || !trimmed) return;
     let alive = true;
-    resolveLucideIconName(trimmed)
-      .then((resolved) => {
-        if (!alive) return;
-        if (resolved) {
-          setIsValidIcon(true);
-          setSelectedIcon(resolved);
-        } else {
-          setIsValidIcon(false);
-        }
-      })
-      .catch(() => {
-        if (alive) setIsValidIcon(false);
-      });
+    const timer = setTimeout(() => {
+      void resolveLucideIconName(trimmed)
+        .then(resolved => {
+          if (!alive) return;
+          setIsValidIcon(Boolean(resolved));
+          if (resolved) setSelectedIcon(resolved);
+        })
+        .catch(() => { if (alive) setIsValidIcon(false); })
+        .finally(() => { if (alive) setIsValidatingIcon(false); });
+    }, 150);
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
-  }, [customIconName]);
+  }, [activeMode, customIconName]);
 
   // 过滤图标
   const filteredIcons = commonIcons.filter(icon =>
@@ -91,13 +66,13 @@ const IconSelector: React.FC<IconSelectorProps> = ({
     setSelectedIcon(iconName);
     setCustomIconName('');
     setIsValidIcon(true);
+    setIsValidatingIcon(false);
   };
 
   const handleCustomIconChange = (iconName: string) => {
     setCustomIconName(iconName);
-    if (!iconName.trim()) {
-      setIsValidIcon(true);
-    }
+    setIsValidIcon(true);
+    setIsValidatingIcon(Boolean(iconName.trim()));
   };
 
   const handleConfirm = () => {
@@ -126,7 +101,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setActiveMode('library')}
+            onClick={() => { setActiveMode('library'); setCustomIconName(''); setIsValidatingIcon(false); setIsValidIcon(true); }}
             className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
               activeMode === 'library'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
@@ -153,7 +128,8 @@ const IconSelector: React.FC<IconSelectorProps> = ({
         <button
           type="button"
           onClick={handleConfirm}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors text-sm font-medium shrink-0"
+          disabled={isValidatingIcon || !isValidIcon}
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors text-sm font-medium shrink-0 disabled:opacity-50"
         >
           确定选择
         </button>
@@ -252,6 +228,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
               setSelectedIcon(iconUrl);
               setCustomIconName('');
               setIsValidIcon(true);
+              setIsValidatingIcon(false);
             }}
             onUpdateCustomIcons={onUpdateCustomIcons}
             onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}

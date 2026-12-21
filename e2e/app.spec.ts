@@ -278,3 +278,26 @@ test('mobile sidebar navigation and read-only shared view work', async ({ page }
   await expect(page.getByText('Shared React')).toBeVisible();
   await expect(page.getByText('Read-only share', { exact: true })).toBeVisible();
 });
+
+test('category icon selector resolves uncommon names and aliases and blocks invalid input', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.goto('/');
+
+  await page.getByTitle('管理分类').click();
+  await page.getByTitle('选择图标').first().click();
+  const custom = page.getByPlaceholder('例如: star, heart, cloud...');
+  const confirm = page.getByRole('button', { name: '确定选择' });
+
+  await custom.fill('aperture');
+  await expect(confirm).toBeEnabled();
+  await expect(page.getByTitle('Aperture', { exact: true })).toBeVisible();
+
+  await custom.fill('LucideAperture');
+  await expect(confirm).toBeEnabled();
+  await expect(page.getByTitle('LucideAperture', { exact: true })).toBeVisible();
+
+  await custom.fill('not-a-real-lucide-icon');
+  await expect(page.getByText('无效图标')).toBeVisible();
+  await expect(confirm).toBeDisabled();
+});

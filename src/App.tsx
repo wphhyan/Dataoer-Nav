@@ -17,15 +17,6 @@ const WelcomeWizard = lazy(() => import('./components/modals/WelcomeWizard'));
 const HelpModal = lazy(() => import('./components/modals/HelpModal'));
 const WidgetsBar = lazy(() => import('./components/layout/WidgetsBar'));
 
-/**
- * 空闲预取用到的浏览器 API（`requestIdleCallback` 不一定在 TS 的 DOM 类型里，
- * 也并非所有浏览器都实现，所以要自己声明 + 运行时判空）。
- */
-type IdleScheduler = Window & {
-  requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
-  cancelIdleCallback?: (handle: number) => void;
-};
-
 // Eagerly load frequently used components
 import ContextMenu from './components/layout/ContextMenu';
 import Sidebar from './components/layout/Sidebar';
@@ -695,50 +686,6 @@ function App() {
       setWelcomeOpen(true);
     }
   }, [isLoaded, initialCloudCheckDone, needsUnlock, isReadOnly, hasPersistedData, onboardingDone, syncConflictOpen, welcomeOpen]);
-
-  // === Idle Modal Prefetch (skipped for read-only visitors) ===
-  useEffect(() => {
-    if (!isLoaded || !initialCloudCheckDone || isReadOnly || (siteSettings.siteMode === 'webmaster' && !webmasterUnlocked)) {
-      return;
-    }
-
-    let cancelled = false;
-    let idleHandle: number | undefined;
-    let timerHandle: ReturnType<typeof setTimeout> | undefined;
-
-    const prefetchModals = () => {
-      if (cancelled) return;
-      // 只预取最高频的新增/编辑链接弹窗，其余弹窗留到实际打开时再加载，
-      // 避免空闲时拉起几十个依赖 chunk 与首屏资源争抢带宽。
-      void import('./components/modals/LinkModal');
-    };
-
-    const scheduleIdlePrefetch = () => {
-      if (cancelled) return;
-      const idleWindow = window as IdleScheduler;
-      if (typeof idleWindow.requestIdleCallback === 'function') {
-        idleHandle = idleWindow.requestIdleCallback(prefetchModals, { timeout: 2500 });
-      } else {
-        timerHandle = setTimeout(prefetchModals, 1500);
-      }
-    };
-
-    if (document.readyState === 'complete') {
-      scheduleIdlePrefetch();
-    } else {
-      window.addEventListener('load', scheduleIdlePrefetch, { once: true });
-    }
-
-    return () => {
-      cancelled = true;
-      window.removeEventListener('load', scheduleIdlePrefetch);
-      const idleWindow = window as IdleScheduler;
-      if (idleHandle !== undefined && typeof idleWindow.cancelIdleCallback === 'function') {
-        idleWindow.cancelIdleCallback(idleHandle);
-      }
-      if (timerHandle !== undefined) clearTimeout(timerHandle);
-    };
-  }, [isLoaded, initialCloudCheckDone, isReadOnly, siteSettings.siteMode, webmasterUnlocked]);
 
   // === Link & Category Handlers ===
   const handleImportConfirm = (newLinks: LinkItem[], newCategories: Category[]) => {
