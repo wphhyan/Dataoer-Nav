@@ -2,7 +2,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/wphhyan/Dataoer-Nav/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/wphhyan/Dataoer-Nav/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wphhyan/Dataoer-Nav?label=Release&logo=github&logoColor=white)](https://github.com/wphhyan/Dataoer-Nav/releases)
-[![License](https://img.shields.io/github/license/wphhyan/Dataoer-Nav?label=License)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
 [![Last Commit](https://img.shields.io/github/last-commit/wphhyan/Dataoer-Nav?label=Last%20Commit&logo=git&logoColor=white)](https://github.com/wphhyan/Dataoer-Nav/commits/main)
 [![Repo Size](https://img.shields.io/github/repo-size/wphhyan/Dataoer-Nav?label=Repo%20Size)](https://github.com/wphhyan/Dataoer-Nav)
 [![Issues](https://img.shields.io/github/issues/wphhyan/Dataoer-Nav?label=Issues)](https://github.com/wphhyan/Dataoer-Nav/issues)
@@ -193,6 +193,6 @@ Dataoer-Nav/
 
 ## 开源协议与来源
 
-本项目基于 [Apache License 2.0](LICENSE) 开源发布。
+本项目采用 [MITNC-1.0](LICENSE)（MIT + No Claude）许可发布。
 
 Originally forked from [yml2213/Y-Nav](https://github.com/yml2213/Y-Nav).
