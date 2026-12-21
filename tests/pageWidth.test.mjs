@@ -64,8 +64,8 @@ test('getCardGridTemplateColumns uses auto-fill and safe min(100%, ...) tracks f
         assert.ok(value.startsWith('repeat(auto-fill, minmax(min(100%,'));
         assert.ok(!value.includes('auto-fit'));
     }
-    assert.ok(getCardGridTemplateColumns('detailed').includes('256px'));
-    assert.ok(getCardGridTemplateColumns('simple').includes('224px'));
+    assert.ok(getCardGridTemplateColumns('detailed').includes('182px'));
+    assert.ok(getCardGridTemplateColumns('simple').includes('182px'));
     assert.ok(getCardGridTemplateColumns('compact').includes('clamp(100px, 28vw, 116px)'));
 });
 
@@ -86,7 +86,7 @@ test('estimateGridColumns scales columns monotonically with width and guards edg
         assert.ok(cols[cols.length - 1] > cols[0], `Expected ${style} cols at 2240 > 1200`);
     }
 
-    assert.equal(estimateGridColumns(1600, 'detailed'), 5);
+    assert.equal(estimateGridColumns(1600, 'detailed'), 8);
     assert.equal(estimateGridColumns(2240, 'detailed'), 8);
     assert.equal(estimateGridColumns(1600, 'compact'), 12);
 });
