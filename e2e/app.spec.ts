@@ -146,7 +146,7 @@ const mockApi = async (page: Page) => {
   });
 };
 
-const seedLocalState = async (page: Page, settings = seedSettings) => {
+const seedLocalState = async (page: Page, settings = seedSettings, data = seedData) => {
   await page.addInitScript(({ storageKey, settingsKey, workspaceKey, onboardingKey, data, settings }) => {
     localStorage.setItem(storageKey, JSON.stringify(data));
     localStorage.setItem(settingsKey, JSON.stringify(settings));
@@ -158,12 +158,33 @@ const seedLocalState = async (page: Page, settings = seedSettings) => {
     settingsKey: SITE_SETTINGS_KEY,
     workspaceKey: ACTIVE_WORKSPACE_KEY,
     onboardingKey: ONBOARDING_DONE_KEY,
-    data: seedData,
+    data,
     settings,
   });
 };
 
 const commandPaletteShortcut = 'Control+K';
+
+test('legacy saved settings restore the large dashboard header with a bounded pinned list', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await mockApi(page);
+  const links = Array.from({ length: 205 }, (_, index) => ({
+    ...seedData.links[0], id: 'legacy-' + index, title: 'Legacy link ' + index,
+    url: 'https://example.com/' + index, pinned: index < 16, order: index,
+  }));
+  await seedLocalState(page, { ...seedSettings, showGreeting: false, showClock: false } as typeof seedSettings, { links, categories: seedData.categories });
+  await page.goto('/');
+  await expect(page.locator('.nav-greeting h1')).toBeVisible();
+  await expect(page.locator('.nav-greeting time')).toBeVisible();
+  await expect(page.locator('.nav-greeting h1')).toHaveCSS('font-size', '59px');
+  await expect(page.locator('.quick-rows a')).toHaveCount(16);
+  const bounds = await page.locator('.quick-rows').evaluate(el => ({ visible: el.clientHeight, total: el.scrollHeight }));
+  expect(bounds.visible).toBeLessThanOrEqual(183);
+  expect(bounds.total).toBeGreaterThan(bounds.visible);
+  await expect(page.locator('.nav-pinned-collapsed')).toBeHidden();
+  await page.getByRole('button', { name: '展开全部置顶' }).click();
+  await expect(page.locator('#stream-section-all .nav-card').first()).toBeVisible();
+});
 
 test('desktop dashboard supports search, workspace switching, command palette and adding a link', async ({ page }) => {
   await mockApi(page);

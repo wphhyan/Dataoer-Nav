@@ -129,6 +129,8 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         ? 'single'
         : 'stream';
 
+    const restoreDashboardHeader = incoming.dashboardHeaderVersion !== 1 && incoming.showGreeting === false && incoming.showClock === false;
+
     return {
         ...DEFAULT_SITE_SETTINGS,
         ...incoming,
@@ -151,8 +153,9 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         backgroundBlur: clampNumber(incoming.backgroundBlur, 0, 32, DEFAULT_SITE_SETTINGS.backgroundBlur ?? 0),
         backgroundMaskLight: clampNumber(incoming.backgroundMaskLight, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskLight ?? 15),
         backgroundMaskDark: clampNumber(incoming.backgroundMaskDark, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskDark ?? 55),
-        showGreeting: incoming.showGreeting ?? DEFAULT_SITE_SETTINGS.showGreeting,
-        showClock: incoming.showClock ?? DEFAULT_SITE_SETTINGS.showClock,
+        dashboardHeaderVersion: 1,
+        showGreeting: restoreDashboardHeader ? true : incoming.showGreeting ?? DEFAULT_SITE_SETTINGS.showGreeting,
+        showClock: restoreDashboardHeader ? true : incoming.showClock ?? DEFAULT_SITE_SETTINGS.showClock,
         showHitokoto: incoming.showHitokoto ?? DEFAULT_SITE_SETTINGS.showHitokoto,
         routeRules: sanitizeNetworkRouteRules(incoming.routeRules),
         customIcons: sanitizeCustomIcons(incoming.customIcons),

@@ -10,12 +10,13 @@ interface QuickLinksProps {
   links: LinkItem[];
   pinned: LinkItem[];
   route?: string | null;
+  showRecent: boolean;
+  onShowRecent: (value: boolean) => void;
 }
 
-export default function QuickLinks({ links, pinned, route }: QuickLinksProps) {
+export default function QuickLinks({ links, pinned, route, showRecent, onShowRecent }: QuickLinksProps) {
   const { language } = useI18n();
   const [recent, setRecent] = React.useState<string[]>([]);
-  const [showRecent, setShowRecent] = React.useState(false);
   const english = language === 'en';
 
   React.useEffect(() => {
@@ -33,7 +34,7 @@ export default function QuickLinks({ links, pinned, route }: QuickLinksProps) {
   }, []);
 
   const items = React.useMemo(() => {
-    if (!showRecent) return (pinned.length ? pinned : links).slice(0, 3);
+    if (!showRecent) return pinned.length ? pinned : links.slice(0, 3);
     const visible = new Map(links.map(link => [link.id, link]));
     return recent.flatMap(id => visible.get(id) ?? []).slice(0, 3);
   }, [showRecent, recent, links, pinned]);
@@ -41,14 +42,14 @@ export default function QuickLinks({ links, pinned, route }: QuickLinksProps) {
   return (
     <div className="quick-links">
       <div className="flex justify-between px-3 py-2 text-sm">
-        <button aria-pressed={!showRecent} onClick={() => setShowRecent(false)}>
+        <button aria-pressed={!showRecent} onClick={() => onShowRecent(false)}>
           <Pin size={15} />{english ? 'Quick links' : '常用链接'}
         </button>
-        <button aria-pressed={showRecent} onClick={() => setShowRecent(true)}>
+        <button aria-pressed={showRecent} onClick={() => onShowRecent(true)}>
           <History size={15} />{english ? 'Recent' : '最近访问'}
         </button>
       </div>
-      <div className="quick-rows">
+      <div className="quick-rows" aria-label={english ? "Quick access" : "快速访问"}>
         {!items.length && <p className="p-4 text-sm text-zinc-500">{english ? 'No recent links' : '暂无访问记录'}</p>}
         {items.map(link => {
           const href = getSafeHref(resolveLinkActiveUrl(link, route ?? null).url);

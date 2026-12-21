@@ -235,6 +235,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   );
   const gridGapClassName = isCompactView ? 'gap-2.5 sm:gap-3' : 'gap-3';
   const { notify } = useDialog();
+  const [pinnedExpanded, setPinnedExpanded] = React.useState(false);
   const [hitokoto, setHitokoto] = React.useState<HitokotoPayload | null>(null);
   const [isHitokotoLoading, setIsHitokotoLoading] = React.useState(false);
   const hitokotoFetchingRef = React.useRef(false);
@@ -462,6 +463,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     lastHandledNonceRef.current = scrollRequest.nonce;
 
     const { targetId } = scrollRequest;
+    if (targetId === 'all') setPinnedExpanded(true);
     if (targetId !== 'all') {
       const targetCat = categoriesRef.current.find((c) => c.id === targetId);
       const keysToExpand = [getStreamCollapseKey(targetId)];
@@ -1015,6 +1017,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   </div>
                 </div>
 
+                {!isSortingPinned && <button type="button" className="text-xs text-zinc-500 hover:underline" aria-expanded={pinnedExpanded} onClick={() => setPinnedExpanded(value => !value)}>{pinnedExpanded ? (language === 'en' ? 'Collapse' : '收起置顶') : (language === 'en' ? 'Show all pinned' : '展开全部置顶')}</button>}
                 {isSortingPinned ? (
                   <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{pinnedLinks.map(renderLinkCard)}</div>}>
                     <SortableLinkGrid
@@ -1029,7 +1032,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     />
                   </React.Suspense>
                 ) : (
-                  renderCardGrid(pinnedLinks)
+                  <div className={pinnedExpanded || !(showGreeting || showClock) ? "" : "nav-pinned-collapsed"}>{renderCardGrid(pinnedLinks)}</div>
                 )}
               </section>
             )}

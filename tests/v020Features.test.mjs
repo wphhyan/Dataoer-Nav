@@ -179,6 +179,7 @@ test('normalizeSiteSettings preserves default detailed view, supports compact vi
 
     const compact = normalizeSiteSettings({
         cardStyle: 'compact',
+        dashboardHeaderVersion: 1,
         showGreeting: false,
         showClock: false,
         showHitokoto: false,
@@ -189,6 +190,11 @@ test('normalizeSiteSettings preserves default detailed view, supports compact vi
     assert.equal(compact.showClock, false);
     assert.equal(compact.showHitokoto, false);
     assert.equal(compact.routeRules.length, 1);
+
+    const legacyHeader = normalizeSiteSettings({ showGreeting: false, showClock: false });
+    assert.equal(legacyHeader.showGreeting, true);
+    assert.equal(legacyHeader.showClock, true);
+    assert.equal(legacyHeader.dashboardHeaderVersion, 1);
 
     const invalidStyle = normalizeSiteSettings({ cardStyle: 'unknown' });
     assert.equal(invalidStyle.cardStyle, 'detailed');

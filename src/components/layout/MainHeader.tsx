@@ -265,6 +265,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   };
 
   const expanded = !privateView && (showGreeting || showClock);
+  const [quickTab, setQuickTab] = React.useState<"home" | "recent" | "pinned">("home");
   const searchBar = (
     <div className="relative w-full group">
       {searchMode === 'external' && showSearchSourcePopup && (
@@ -441,6 +442,11 @@ const MainHeader: React.FC<MainHeaderProps> = ({
         </div>
 
         <div className="nav-brand"><Layers size={26} /><span className="truncate">{navTitleText || 'Dataoer'}</span></div>
+        {expanded && <nav className="nav-top-tabs" aria-label={language === 'en' ? 'Navigation' : '导航'}>
+          <button onClick={() => { setQuickTab('home'); onSearchQueryChange(''); document.getElementById('ynav-main-scroll')?.scrollTo({ top: 0, behavior: 'instant' }); }} aria-pressed={quickTab === 'home'}>{language === 'en' ? 'My navigation' : '我的导航'}</button>
+          <button onClick={() => setQuickTab('recent')} aria-pressed={quickTab === 'recent'}>{language === 'en' ? 'Recent' : '最近访问'}</button>
+          <button onClick={() => setQuickTab('pinned')} aria-pressed={quickTab === 'pinned'}>{language === 'en' ? 'Quick links' : '常用链接'}</button>
+        </nav>}
         {!expanded && <div className="flex-1 hidden md:flex justify-center">
           <div className="w-full max-w-xl transition-all duration-300 ease-out focus-within:max-w-2xl">
             {searchBar}
@@ -849,7 +855,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             </div>
             {searchBar}
           </div>
-          {quickLinks.length > 0 && <QuickLinks links={quickLinks} pinned={pinned} route={effectiveRouteName} />}
+          {quickLinks.length > 0 && <QuickLinks links={quickLinks} pinned={pinned} route={effectiveRouteName} showRecent={quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} />}
         </div>
       )}
       {!expanded && isMobileSearchOpen && (

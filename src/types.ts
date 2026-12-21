@@ -101,6 +101,7 @@ export interface SiteSettings {
   backgroundBlur?: number; // Custom background blur in px (0-32)
   backgroundMaskLight?: number; // Custom background overlay opacity in light mode (0-90%)
   backgroundMaskDark?: number; // Custom background overlay opacity in dark mode (0-90%)
+  dashboardHeaderVersion?: 1;
   showGreeting?: boolean;
   showClock?: boolean;
   showHitokoto?: boolean;
