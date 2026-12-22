@@ -157,12 +157,34 @@ npm run test:e2e
 
 整体流程：登录 Cloudflare → 创建 KV → 部署 Worker → 设置同步密码 → 打开站点并输入同一密码解锁（→ 可选绑定自定义域名）。
 
+> **开始前确认（Agent 遇到缺失项时先停下来问用户，不要自行猜测）**
+>
+> - 已有可登录的 Cloudflare 账号；如需绑定自定义域名，域名须已托管在同一账号。
+> - 本机 `node -v` 为 **v22 或更高**。
+> - 确定 Worker 名称：模板默认是 `nav`，同名部署会覆盖账号里已有的同名 Worker；请先确认或改成唯一名称。
+> - 准备同步密码 `SYNC_PASSWORD`，由用户在终端隐藏输入或保存在密码管理器中，不要发到聊天、写进 Git 或打印到日志；确认是否需要可选的 `VIEW_PASSWORD`。
+> - 是否需要自定义域名；可以先完成部署，之后再绑定。
+
 #### 1. 🔑 登录并确认账号
+
+**本机有浏览器（推荐）**：
 
 ```bash
 npx wrangler login
 npx wrangler whoami
 ```
+
+远程服务器、容器或无图形界面可使用 `npx wrangler login --device`，按终端提示打开验证链接并输入一次性验证码。
+
+**Agent / CI 非交互环境**：让用户在 Cloudflare 后台 **My Profile → API Tokens** 按 **Edit Cloudflare Workers** 模板创建 Token（至少包含 `Workers Scripts: Write`、`Workers KV Storage: Write`、`Account Settings: Read`、`User Details: Read`；如要在配置里绑定自定义域名，再补对应 Zone 的 Workers Routes 权限），然后设置环境变量并验证：
+
+```bash
+export CLOUDFLARE_API_TOKEN="..."   # 不要提交到 Git、聊天或日志
+export CLOUDFLARE_ACCOUNT_ID="..."
+npx wrangler whoami
+```
+
+`whoami` 应列出目标账号与 Worker 写权限。若提示缺少凭据或权限，请停止并把报错交给用户处理，不要尝试绕过登录。
 
 #### 2. 🗂️ 创建 KV 命名空间并绑定
 
@@ -170,24 +192,61 @@ npx wrangler whoami
 npm run kv:create
 ```
 
-终端会输出一段 `[[kv_namespaces]]` 配置和形如 `id = "..."` 的命名空间 ID。为避免把个人 KV ID 提交进仓库，推荐复制一份已被 `.gitignore` 忽略的本地配置，再把 ID 填进去：
+成功后会输出一段 `[[kv_namespaces]]` 配置，格式类似：
+
+```toml
+[[kv_namespaces]]
+binding = "YNAV_WORKER_KV"
+id = "<复制这里输出的真实 KV ID>"
+```
+
+如果提示同名命名空间已存在，不要重复创建：运行 `npx wrangler kv namespace list`，找到标题为 `YNAV_WORKER_KV` 的条目并复用它的 `id`。
+
+复制本地配置并填入真实 ID，同时确认 `name`：
 
 ```bash
 cp wrangler.toml wrangler.local.toml
-# 编辑 wrangler.local.toml，将 id = "your-kv-namespace-id" 替换为刚才输出的真实 KV ID
+# 编辑 wrangler.local.toml：
+# 1) 将 name = "nav" 改成未被占用的唯一名称（若账号中尚无 nav，可保留 nav）
+# 2) 将 id = "your-kv-namespace-id" 替换为刚才创建或复用的真实 KV ID
 ```
 
-> 也可以直接修改 `wrangler.toml`，但不要把自己的真实 KV ID 或域名提交到 Git。下文命令按使用 `wrangler.local.toml` 给出；若直接修改的是 `wrangler.toml`，请去掉命令中的 `-c wrangler.local.toml`，并把 `deploy:workers:local` 换成 `deploy:workers`。
+> `wrangler.local.toml` 已被 `.gitignore` 忽略，不要提交。也可以直接修改 `wrangler.toml`，但不要提交自己的真实 KV ID 或域名；下文命令按使用 `wrangler.local.toml` 给出，若直接修改的是 `wrangler.toml`，请去掉命令中的 `-c wrangler.local.toml`，并把 `deploy:workers:local` 换成 `deploy:workers`。
 
 #### 3. 🚀 部署 Worker 与静态资源
+
+可先离线预演（不会上传，但**不会校验 KV ID 是否真实存在**，请先确认占位符已替换）：
+
+```bash
+npx wrangler deploy --dry-run -c wrangler.local.toml
+```
+
+确认无误后正式部署：
 
 ```bash
 npm run deploy:workers:local
 ```
 
-脚本会依次执行类型检查、单元/Worker 测试和生产构建（输出到 `dist/`），然后把 `worker/index.ts`、`dist/` 静态资源与 KV 绑定一起部署。部署完成后，可在 Cloudflare Dashboard 的 **Workers & Pages → 对应 Worker → Settings → Domains & Routes** 找到默认的 `https://nav.<你的子域>.workers.dev` 地址（配置已开启 `workers_dev = true`）。
+脚本会依次执行类型检查、单元/Worker 测试和生产构建（输出到 `dist/`），然后把 `worker/index.ts`、`dist/` 静态资源与 KV 绑定一起部署。看到 `Uploaded ...` 和 `Current Version ID:` 表示上传完成。
+
+**获取站点地址**：
+
+- Dashboard：**Workers & Pages → 对应 Worker → Settings → Domains & Routes**。
+- 使用默认 workers.dev 地址时，格式为 `https://<Worker 名称>.<你的 workers.dev 子域>.workers.dev`。
+- 使用 API Token 的 Agent 可查询 workers.dev 子域：
+
+  ```bash
+  curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+    "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain"
+  # 从返回 JSON 的 result.subdomain 读取子域，再拼出站点地址
+  ```
+
+  若接口返回权限错误，请让用户提供 workers.dev 子域或自定义域名。
+- 若账号尚未注册 workers.dev 子域，Wrangler 可能交互式询问是否注册；这是需要用户确认的一步，不要静默假设子域已存在。
 
 #### 4. 🔐 设置同步密码（线上必填）
+
+**交互式终端（站长本人）**：
 
 ```bash
 npx wrangler secret put SYNC_PASSWORD -c wrangler.local.toml
@@ -195,25 +254,41 @@ npx wrangler secret put SYNC_PASSWORD -c wrangler.local.toml
 npx wrangler secret put VIEW_PASSWORD -c wrangler.local.toml
 ```
 
-- 命令会提示输入 Secret 值，粘贴后回车即可，输入内容不会回显。
+**Agent / 非交互环境**：不要把密码放进命令参数；从环境变量或密钥管理器通过标准输入传入（Wrangler 在非 TTY 环境会读取 stdin）：
+
+```bash
+printf '%s' "$SYNC_PASSWORD" | npx wrangler secret put SYNC_PASSWORD -c wrangler.local.toml
+# 可选
+printf '%s' "$VIEW_PASSWORD" | npx wrangler secret put VIEW_PASSWORD -c wrangler.local.toml
+```
+
+核对已配置的 Secret 名称（只显示名称，不显示值）：
+
+```bash
+npx wrangler secret list -c wrangler.local.toml
+# 期望包含 SYNC_PASSWORD（以及可选的 VIEW_PASSWORD）
+```
+
+- 命令输入内容不会回显；Agent 不要把密码值打印到聊天、日志或终端记录。
 - `SYNC_PASSWORD` 未配置时，线上写入、同步和需要站长权限的接口会按 fail-closed 拒绝（仅 `localhost` 本地开发例外）。
 - 建议先完成第 3 步部署，再执行 `secret put`；否则 Wrangler 会提示先创建一个空的草稿 Worker。Secret 更新后即时生效，无需重新部署。
 
 #### 5. ✅ 首次访问与验收
 
-打开 `https://nav.<你的子域>.workers.dev` 或已绑定的自定义域名：
+默认访问 `https://<Worker 名称>.<你的 workers.dev 子域>.workers.dev` 或已绑定的自定义域名；下文用 `$SITE_URL` 代表站点地址。
 
-1. 首次进入会显示「输入同步密码解锁」，输入第 4 步设置的 `SYNC_PASSWORD`。若提示「站长尚未配置同步密码」，请回到第 4 步检查 Secret 名称拼写与登录账号。
-2. 解锁后进入导航首页。之后可在「设置 → 数据」确认同步状态并填写本机保存的同步密码，它必须与 Worker 的 `SYNC_PASSWORD` 保持一致；如需更换密码，先重新执行 `secret put`，再在设置中填入新密码。
-3. 可用以下命令快速确认部署是否正常（将域名换成你的实际地址）：
+1. **服务端验收（可自动执行）**：
 
    ```bash
-   curl -I https://nav.<你的子域>.workers.dev/
+   curl -I "$SITE_URL/"
    # 期望：HTTP 200，并带有 content-security-policy 等安全响应头
 
-   curl -i https://nav.<你的子域>.workers.dev/api/v1/feed
+   curl -i "$SITE_URL/api/v1/feed"
    # 期望：默认个人模式下，未带 Token 时返回 401，且 Cache-Control: no-store
    ```
+
+2. **用户首次解锁**：用浏览器打开站点，首次进入会显示「输入同步密码解锁」，输入第 4 步设置的 `SYNC_PASSWORD`。若提示「站长尚未配置同步密码」，请回到第 4 步检查 Secret 名称拼写与登录账号。Agent 不应输出或记录密码，做到这里即可把站点地址交给用户完成解锁。
+3. **后续使用**：解锁后进入导航首页。之后可在「设置 → 数据」确认同步状态并填写本机保存的同步密码，它必须与 Worker 的 `SYNC_PASSWORD` 保持一致；如需更换密码，先重新执行 `secret put`，再在设置中填入新密码。
 
 #### 6. 🌐 绑定自定义域名（可选）
 
@@ -227,6 +302,17 @@ npx wrangler secret put VIEW_PASSWORD -c wrangler.local.toml
   ```
 
   保存后重新执行 `npm run deploy:workers:local`。
+
+#### 🤖 Agent 执行清单
+
+1. 运行 `node -v`（需 v22+）、`npm ci`、`npm run check`。
+2. 用 `npx wrangler whoami` 确认 Cloudflare 登录状态；需要人工登录或 API Token 时先请用户处理授权，不要让用户把 Token 发进聊天。
+3. 向用户确认 Worker 名称是否可用、同步密码如何提供，以及是否需要自定义域名。
+4. 创建或复用 `YNAV_WORKER_KV`，把唯一 `name` 与真实 KV `id` 写入未跟踪的 `wrangler.local.toml`。
+5. 先执行 `npx wrangler deploy --dry-run -c wrangler.local.toml` 预演，再执行 `npm run deploy:workers:local`。
+6. 通过 stdin 写入 `SYNC_PASSWORD`（及可选的 `VIEW_PASSWORD`），并用 `npx wrangler secret list -c wrangler.local.toml` 核对名称。
+7. 获取站点 URL，执行首页 200 与 `/api/v1/feed` 401 的 `curl` 验收，把站点地址和“请首次打开并输入同步密码”交给用户完成最后一步。
+8. 全程不要把 Token、密码、真实 KV ID 或域名配置写进受版本控制的文件、聊天、命令参数或日志。
 
 ### 📋 绑定与密钥说明
 
