@@ -238,6 +238,16 @@
     .nav-search input { padding-right:6px; }
     .nav-tools > .ml-auto { gap:3px; }
 }
+@media (max-width:767px) {
+    .nav-tools .mobile-toolbar-secondary { display:none; }
+    .mobile-toolbar-more { display:block; }
+    .mobile-more-item { display:flex; width:100%; align-items:center; gap:10px; border-radius:8px; padding:10px 12px; text-align:left; font-size:13px; color:var(--modal-text, #111112); }
+    .dark .mobile-more-item { color:#fafafa; }
+    .mobile-more-item:hover { background:var(--modal-line, #e5e5e8); }
+}
+@media (min-width:768px) {
+    .mobile-toolbar-more { display:none; }
+}
 @media (max-height:650px) {
     .nav-greeting { display:none; }
 }

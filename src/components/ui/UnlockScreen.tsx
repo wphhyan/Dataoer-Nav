@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock, ShieldAlert } from 'lucide-react';
+import { useI18n } from '../../i18n';
 
 interface UnlockScreenProps {
     siteTitle: string;
@@ -8,6 +9,7 @@ interface UnlockScreenProps {
 }
 
 const UnlockScreen: React.FC<UnlockScreenProps> = ({ siteTitle, passwordConfigured, onUnlock }) => {
+    const { t } = useI18n();
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -17,7 +19,7 @@ const UnlockScreen: React.FC<UnlockScreenProps> = ({ siteTitle, passwordConfigur
         event.preventDefault();
         if (isSubmitting) return;
         if (!password.trim()) {
-            setError('请输入同步密码');
+            setError(t('cloudSync.authRequired'));
             return;
         }
         setIsSubmitting(true);
@@ -25,10 +27,10 @@ const UnlockScreen: React.FC<UnlockScreenProps> = ({ siteTitle, passwordConfigur
         try {
             const result = await onUnlock(password);
             if (!result.ok) {
-                setError(result.error || '解锁失败，请重试');
+                setError(result.error || t('unlock.failed'));
             }
         } catch {
-            setError('解锁失败，请检查网络后重试');
+            setError(t('unlock.networkError'));
         } finally {
             setIsSubmitting(false);
         }
@@ -48,26 +50,24 @@ const UnlockScreen: React.FC<UnlockScreenProps> = ({ siteTitle, passwordConfigur
                         </div>
                     </div>
 
-                    <h1 className="text-2xl font-bold tracking-tight">输入同步密码解锁</h1>
+                    <h1 className="text-2xl font-bold tracking-tight">{t('unlock.title')}</h1>
                     <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-                        这是一个受保护的导航站。输入站长设置的同步密码后，链接与设置会从云端同步到这台设备。
+                        {t('unlock.description')}
                     </p>
 
                     {passwordConfigured === false ? (
                         <div className="mt-6 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200 flex gap-3">
                             <ShieldAlert size={18} className="shrink-0 mt-0.5" />
                             <div>
-                                <div className="font-semibold">站长尚未配置同步密码</div>
-                                <p className="mt-1 text-xs leading-relaxed">
-                                    服务端未设置 <code className="font-mono">SYNC_PASSWORD</code> Secret，线上写操作与同步已被禁用。请站长在 Cloudflare Worker 中配置该 Secret 后刷新本页。
-                                </p>
+                                <div className="font-semibold">{t('unlock.notConfiguredTitle')}</div>
+                                <p className="mt-1 text-xs leading-relaxed">{t('unlock.notConfiguredDescription')}</p>
                             </div>
                         </div>
                     ) : (
                         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                             <div>
                                 <label htmlFor="unlock-password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-                                    同步密码
+                                    {t('unlock.passwordLabel')}
                                 </label>
                                 <div className="relative">
                                     <input
@@ -80,13 +80,13 @@ const UnlockScreen: React.FC<UnlockScreenProps> = ({ siteTitle, passwordConfigur
                                         }}
                                         autoFocus
                                         autoComplete="current-password"
-                                        placeholder="请输入同步密码"
+                                        placeholder={t('unlock.passwordPlaceholder')}
                                         className="w-full pl-4 pr-11 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-colors"
                                     />
                                     <button
                                         type="button"
                                         onClick={() => setShowPassword(prev => !prev)}
-                                        aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                                        aria-label={showPassword ? t('unlock.hidePassword') : t('unlock.showPassword')}
                                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
                                     >
                                         {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -101,14 +101,14 @@ const UnlockScreen: React.FC<UnlockScreenProps> = ({ siteTitle, passwordConfigur
                                 disabled={isSubmitting}
                                 className="w-full flex items-center justify-center gap-2 bg-accent text-white font-semibold py-3 px-4 rounded-xl hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-not-allowed text-sm"
                             >
-                                {isSubmitting ? '验证中…' : '解锁'}
+                                {isSubmitting ? t('unlock.submitting') : t('unlock.submit')}
                                 {!isSubmitting && <ArrowRight size={16} />}
                             </button>
                         </form>
                     )}
                 </div>
                 <p className="mt-5 text-center text-xs text-slate-400 dark:text-slate-500">
-                    同步密码仅用于向你的导航站 Worker 验证身份，不会发送给第三方。
+                    {t('unlock.passwordPrivacy')}
                 </p>
             </div>
         </div>

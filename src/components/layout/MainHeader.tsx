@@ -20,6 +20,7 @@ import {
   Check,
   CheckCircle,
   MoveHorizontal,
+  MoreHorizontal,
   RotateCcw
 } from 'lucide-react';
 import { CardStyle, ExternalSearchSource, SearchMode } from '../../types';
@@ -47,6 +48,7 @@ interface MainHeaderProps {
   showGreeting: boolean;
   showClock: boolean;
   quickLinks: LinkItem[];
+  trackableRecentIds?: Set<string> | null;
   pinned: LinkItem[];
   categoryCount: number;
   privateView: boolean;
@@ -95,7 +97,7 @@ interface MainHeaderProps {
 }
 
 const MainHeader: React.FC<MainHeaderProps> = ({
-  navTitleText, showGreeting, showClock, quickLinks, pinned, categoryCount, privateView,
+  navTitleText, showGreeting, showClock, quickLinks, trackableRecentIds = null, pinned, categoryCount, privateView,
   siteCardStyle,
   contentMaxWidth = CONTENT_WIDTH_DEFAULT,
   themeMode,
@@ -153,6 +155,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   // Dropdown states
   const [showRouteMenu, setShowRouteMenu] = useState(false);
   const [showThemeMenu, setShowThemeMenu] = useState(false);
+  const [mobileMenuView, setMobileMenuView] = useState<'closed' | 'main' | 'theme' | 'route'>('closed');
   const showRouteSwitcher = availableRoutes.length > 0 || routeRulesCount > 0;
 
   // Keep the slider in place during a drag; apply the layout once on release.
@@ -458,13 +461,13 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   return (
     <header className="nav-header relative z-10 shrink-0">
       <div className="nav-tools flex items-center gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button onClick={onOpenSidebar} aria-label={t('header.openSidebar')} className="lg:hidden p-2 -ml-2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
             <Menu size={20} />
           </button>
         </div>
 
-        <div className="nav-brand"><Layers size={26} /><span className="truncate">{navTitleText || 'Dataoer'}</span></div>
+        <div className="nav-brand flex-1 md:flex-initial"><Layers size={26} /><span className="truncate">{navTitleText || 'Dataoer'}</span></div>
         {expanded && <nav className="nav-top-tabs" aria-label={language === 'en' ? 'Navigation' : '导航'}>
           <button onClick={() => { setQuickTab('home'); onSelectAll(); }} aria-pressed={quickTab === 'home'}>{language === 'en' ? 'My navigation' : '我的导航'}</button>
           <button onClick={() => setQuickTab('recent')} aria-pressed={quickTab === 'recent'}>{language === 'en' ? 'Recent' : '最近访问'}</button>
@@ -476,7 +479,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           </div>
         </div>}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2 shrink-0">
           {/* Mobile Search Toggle */}
           <button
             onClick={expanded ? () => searchInputRef.current?.focus() : onToggleMobileSearch}
@@ -648,7 +651,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
 
           {/* Multi-Route Switcher */}
           {showRouteSwitcher && onRouteModeChange && (
-            <div className="relative mr-1">
+            <div className="relative mr-1 mobile-toolbar-secondary">
               <button
                 type="button"
                 onClick={() => setShowRouteMenu((prev) => !prev)}
@@ -776,7 +779,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             ) : (
               <button
                 onClick={canSortPinned ? () => { setQuickTab('pinned'); onStartPinnedSorting(); } : onStartCategorySorting}
-                className="p-2 rounded-xl text-slate-500 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 transition-all border border-transparent hover:border-slate-200/50 dark:hover:border-white/5"
+                className="mobile-toolbar-secondary p-2 rounded-xl text-slate-500 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 transition-all border border-transparent hover:border-slate-200/50 dark:hover:border-white/5"
                 title={sortLabel}
                 aria-label={sortLabel}
               >
@@ -787,7 +790,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
 
           {/* Theme Toggle */}
           {/* Settings Group */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 mr-2">
+          <div className="mobile-toolbar-secondary flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 mr-2">
             {/* Theme Dropdown */}
             <div className="relative">
               <button
@@ -865,6 +868,141 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               </span>
             </button>
           )}
+
+          {/* Mobile overflow menu */}
+          <div className="mobile-toolbar-more relative">
+            <button
+              type="button"
+              onClick={() => setMobileMenuView(current => (current === 'closed' ? 'main' : 'closed'))}
+              aria-label={t('header.more')}
+              aria-expanded={mobileMenuView !== 'closed'}
+              className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <MoreHorizontal size={18} />
+            </button>
+            {mobileMenuView !== 'closed' && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMobileMenuView('closed')} />
+                <div className="absolute right-0 top-full mt-2 z-50 w-56 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-1">
+                  {mobileMenuView === 'main' && (
+                    <>
+                      <button type="button" onClick={() => setMobileMenuView('theme')} className="mobile-more-item">
+                        {themeMode === 'system' ? <Monitor size={16} /> : darkMode ? <Moon size={16} /> : <Sun size={16} />}
+                        <span>{t('header.theme')}</span>
+                      </button>
+                      {showRouteSwitcher && onRouteModeChange && (
+                        <button type="button" onClick={() => setMobileMenuView('route')} className="mobile-more-item">
+                          <Network size={16} />
+                          <span className="truncate">{routeButtonLabel}</span>
+                        </button>
+                      )}
+                      {showSortControls && !isSorting && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMenuView('closed');
+                            if (canSortPinned) {
+                              setQuickTab('pinned');
+                              onStartPinnedSorting();
+                            } else {
+                              onStartCategorySorting();
+                            }
+                          }}
+                          className="mobile-more-item"
+                        >
+                          <GripVertical size={16} />
+                          <span>{sortLabel}</span>
+                        </button>
+                      )}
+                      <button type="button" onClick={() => { onOpenSettings(); setMobileMenuView('closed'); }} className="mobile-more-item">
+                        <Settings size={16} />
+                        <span>{t('header.openSettings')}</span>
+                      </button>
+                    </>
+                  )}
+
+                  {mobileMenuView === 'theme' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => { onSetTheme('light'); setMobileMenuView('closed'); }}
+                        className={`mobile-more-item justify-between ${themeMode === 'light' ? 'bg-accent/10 text-accent font-medium' : ''}`}
+                      >
+                        <span className="flex items-center gap-2.5"><Sun size={16} /><span>{t('header.themeLight')}</span></span>
+                        {themeMode === 'light' && <Check size={14} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { onSetTheme('dark'); setMobileMenuView('closed'); }}
+                        className={`mobile-more-item justify-between ${themeMode === 'dark' ? 'bg-accent/10 text-accent font-medium' : ''}`}
+                      >
+                        <span className="flex items-center gap-2.5"><Moon size={16} /><span>{t('header.themeDark')}</span></span>
+                        {themeMode === 'dark' && <Check size={14} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { onSetTheme('system'); setMobileMenuView('closed'); }}
+                        className={`mobile-more-item justify-between ${themeMode === 'system' ? 'bg-accent/10 text-accent font-medium' : ''}`}
+                      >
+                        <span className="flex items-center gap-2.5"><Monitor size={16} /><span>{t('header.themeSystem')}</span></span>
+                        {themeMode === 'system' && <Check size={14} />}
+                      </button>
+                    </>
+                  )}
+
+                  {mobileMenuView === 'route' && onRouteModeChange && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => { onRouteModeChange('auto'); setMobileMenuView('closed'); }}
+                        className={`mobile-more-item justify-between ${activeRouteMode === 'auto' ? 'bg-accent/10 text-accent font-semibold' : ''}`}
+                      >
+                        <div className="text-left min-w-0">
+                          <div>{t('header.routeAuto')}</div>
+                          <div className="text-[10px] opacity-75 truncate">
+                            {activeRouteMode === 'auto' && matchedRulePattern
+                              ? t('header.routeRuleHit', { pattern: matchedRulePattern, route: effectiveRouteName || t('header.defaultRoute') })
+                              : (routeRulesCount > 0 ? t('header.routeByRules') : t('header.routeNoRules'))}
+                          </div>
+                        </div>
+                        {activeRouteMode === 'auto' && <Check size={14} className="shrink-0" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { onRouteModeChange('default'); setMobileMenuView('closed'); }}
+                        className={`mobile-more-item justify-between ${activeRouteMode === 'default' ? 'bg-accent/10 text-accent font-semibold' : ''}`}
+                      >
+                        <span>{t('header.routeDefaultMain')}</span>
+                        {activeRouteMode === 'default' && <Check size={14} className="shrink-0" />}
+                      </button>
+                      {availableRoutes.length > 0 && (
+                        <div className="my-1 border-t border-slate-100 dark:border-slate-700/70" />
+                      )}
+                      {availableRoutes.map((route) => {
+                        const isActive = activeRouteMode.trim().toLowerCase() === route.name.trim().toLowerCase();
+                        return (
+                          <button
+                            key={route.name}
+                            type="button"
+                            onClick={() => { onRouteModeChange(route.name); setMobileMenuView('closed'); }}
+                            className={`mobile-more-item justify-between ${isActive ? 'bg-accent/10 text-accent font-semibold' : ''}`}
+                          >
+                            <span className="truncate">{route.name}</span>
+                            <span className="flex items-center gap-1.5 shrink-0">
+                              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400">
+                                {route.count}
+                              </span>
+                              {isActive && <Check size={13} />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -880,7 +1018,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             </div>
             {searchBar}
           </div>
-          {quickLinks.length > 0 && <QuickLinks links={quickLinks} pinned={pinned} route={effectiveRouteName} showRecent={!isSortingPinned && quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} isSorting={isSortingPinned} onReorder={onPinnedReorder} />}
+          {quickLinks.length > 0 && <QuickLinks links={quickLinks} trackableIds={trackableRecentIds} pinned={pinned} route={effectiveRouteName} showRecent={!isSortingPinned && quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} isSorting={isSortingPinned} onReorder={onPinnedReorder} disabled={privateView} />}
         </div>
       )}
       {!expanded && isMobileSearchOpen && (

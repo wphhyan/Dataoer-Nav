@@ -294,6 +294,15 @@ function App() {
     return links.filter(l => !l.hidden && !hiddenCategoryIds.has(l.categoryId));
   }, [links, canRevealHidden, hiddenCategoryIds]);
 
+  const trackableRecentIds = useMemo(() => {
+    if (!isLoaded) return null;
+    return new Set(
+      links
+        .filter(l => !l.hidden && !hiddenCategoryIds.has(l.categoryId))
+        .map(l => l.id)
+    );
+  }, [isLoaded, links, hiddenCategoryIds]);
+
   const workspaces = siteSettings.workspaces || [];
   const activeWorkspace = useMemo(
     () => workspaces.find(workspace => workspace.id === activeWorkspaceId) || null,
@@ -1550,6 +1559,7 @@ function App() {
             showGreeting={effectiveSiteSettings.showGreeting ?? true}
             showClock={effectiveSiteSettings.showClock ?? true}
             quickLinks={tagFilteredLinks}
+            trackableRecentIds={trackableRecentIds}
             pinned={pinnedLinks}
             categoryCount={visibleCategories.length}
             privateView={isPrivateView}

@@ -4,8 +4,11 @@ import {
   AI_CONFIG_KEY,
   LOCAL_STORAGE_KEY,
   ONBOARDING_DONE_KEY,
+  PRIVATE_VAULT_KEY,
   SITE_SETTINGS_KEY,
+  SYNC_PASSWORD_KEY,
 } from '../src/utils/constants';
+import { encryptPrivateVault } from '../src/utils/privateVault';
 
 const seedData = {
   links: [
@@ -412,7 +415,7 @@ for (const undo of [false, true]) {
 
 test('category icon selector resolves uncommon names and aliases and blocks invalid input', async ({ page }) => {
   await mockApi(page);
-  await seedLocalState(page, { ...seedSettings, closeOnBackdrop: true });
+  await seedLocalState(page, { ...seedSettings, language: 'zh', closeOnBackdrop: true });
   await page.goto('/');
 
   await page.getByTitle('管理分类').click();
@@ -426,7 +429,7 @@ test('category icon selector resolves uncommon names and aliases and blocks inva
   await expect(page.getByTitle('选择图标').first()).toBeFocused();
 
   await page.getByTitle('选择图标').first().click();
-  const custom = page.getByPlaceholder('例如: star, heart, cloud...');
+  const custom = page.getByPlaceholder('例如：star、heart、cloud…');
   const confirm = page.getByRole('button', { name: '确定选择' });
 
   await custom.fill('aperture');
@@ -445,6 +448,68 @@ test('category icon selector resolves uncommon names and aliases and blocks inva
   await page.mouse.click(5, 5);
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(page.getByRole('dialog', { name: '分类管理' })).toBeVisible();
+});
+
+test('recent visits persist locally, show more than three entries, clean deleted links, and skip hidden links', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page);
+  const categories = [{ id: 'recent-cat', name: 'Recent category', icon: 'Folder' }];
+  const links = [
+    ...Array.from({ length: 5 }, (_, index) => ({
+      id: `recent-${index}`,
+      title: `Recent link ${index}`,
+      url: `https://recent.example/${index}`,
+      categoryId: 'recent-cat',
+      description: `Recent item ${index}`,
+      createdAt: index + 1,
+      order: index,
+    })),
+    {
+      id: 'hidden-recent',
+      title: 'Hidden Secret Link',
+      url: 'https://recent.example/hidden',
+      categoryId: 'recent-cat',
+      description: 'Should never be recorded',
+      hidden: true,
+      createdAt: 99,
+      order: 99,
+    },
+  ];
+  await seedLocalState(page, { ...seedSettings, showGreeting: true, showClock: false }, { categories, links });
+  await page.addInitScript(({ syncPassword }) => {
+    localStorage.setItem(syncPassword, 'reveal-hidden-pass');
+    if (!sessionStorage.getItem('seeded_stale_recent')) {
+      sessionStorage.setItem('seeded_stale_recent', '1');
+      localStorage.setItem('ynav_recent_links', JSON.stringify(['deleted-stale-id', 'hidden-recent']));
+    }
+  }, { syncPassword: SYNC_PASSWORD_KEY });
+  await page.goto('/');
+
+  // Stale deleted ID and hidden link ID are auto-cleaned from local storage
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]'))).toEqual([]);
+
+  // Clicking a revealed hidden link never records it
+  await page.locator('#ynav-main-scroll a[href="https://recent.example/hidden"]').dispatchEvent('click', { button: 0 });
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]'))).toEqual([]);
+
+  for (const index of [0, 1, 2, 3, 4]) {
+    await page.locator(`#ynav-main-scroll a[data-visit-id="recent-${index}"]`).dispatchEvent('click', { button: 0 });
+  }
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]'))).toEqual([
+    'recent-4', 'recent-3', 'recent-2', 'recent-1', 'recent-0',
+  ]);
+
+  await page.getByRole('button', { name: '最近访问', exact: true }).last().click();
+  const recentPanel = page.locator('.quick-rows-recent');
+  await expect(recentPanel.locator('a[data-visit-id]')).toHaveCount(5);
+  expect(await recentPanel.evaluate(element => element.scrollHeight)).toBeGreaterThan(await recentPanel.evaluate(element => element.clientHeight));
+
+  await page.reload();
+  await page.getByRole('button', { name: '最近访问', exact: true }).last().click();
+  await expect(page.locator('.quick-rows-recent a[data-visit-id]')).toHaveCount(5);
+  await page.getByRole('button', { name: '清空最近访问' }).click();
+  await page.getByRole('button', { name: '清空记录' }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ynav_recent_links'))).toBe('[]');
 });
 
 test('large card collections mount progressively and preserve category navigation and search', async ({ page }) => {
@@ -527,6 +592,150 @@ test('link tags are hidden by default and can be enabled from appearance setting
   await expect(page.getByRole('group', { name: '按标签筛选' })).toBeVisible();
   await search.fill('uniquetag');
   await expect(scroll.locator('a[href="https://tag-only.example"]')).toHaveCount(1);
+});
+
+test('opening mobile search preserves the selected internal search mode', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  const unpinnedData = {
+    links: seedData.links.map(link => ({ ...link, pinned: false })),
+    categories: seedData.categories,
+  };
+  await seedLocalState(page, { ...seedSettings, dashboardHeaderVersion: 1, showGreeting: false, showClock: false }, unpinnedData);
+  await page.goto('/');
+
+  const search = page.getByLabel('搜索站内链接或全网内容').last();
+  await expect(search).toBeHidden();
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  await expect(search).toBeVisible();
+  await page.getByRole('button', { name: '站内', exact: true }).click();
+  await expect(search).toHaveAttribute('placeholder', '搜索资源，多词用空格或逗号分隔…');
+
+  // Closing and reopening mobile search keeps internal mode instead of resetting to external
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  await expect(search).toBeHidden();
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  await expect(search).toBeVisible();
+  await expect(search).toHaveAttribute('placeholder', '搜索资源，多词用空格或逗号分隔…');
+});
+
+test('mobile toolbar keeps primary actions visible, switches theme and route under More, and stays intact on short desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await mockApi(page);
+  const routeData = {
+    links: [{ ...seedData.links[0], routes: [{ id: 'office-route', name: 'Office LAN', url: 'https://office.example/react' }] }],
+    categories: seedData.categories,
+  };
+  await seedLocalState(
+    page,
+    {
+      ...seedSettings,
+      navNameText: 'Dataoer Ultra Long Personal Navigation Station',
+      showGreeting: false,
+      showClock: false,
+      routeRules: [{ id: 'office-rule', hostPattern: 'office.example', routeName: 'Office LAN' }],
+    },
+    routeData,
+  );
+  await page.goto('/');
+
+  const header = page.locator('.nav-header');
+  const brandBox = await header.locator('.nav-brand').boundingBox();
+  expect(brandBox?.width ?? 0).toBeGreaterThan(100);
+  await expect(header.getByRole('button', { name: '搜索', exact: true })).toBeVisible();
+  await expect(header.getByRole('button', { name: '添加链接' })).toBeVisible();
+  await expect(header.getByRole('button', { name: '切换主题' })).toBeHidden();
+  await expect(header.getByRole('button', { name: '系统设置' })).toBeHidden();
+
+  // Switch theme via More -> Theme -> Dark
+  await header.getByRole('button', { name: '更多操作' }).click();
+  await expect(page.getByRole('button', { name: '切换主题' })).toBeVisible();
+  await page.getByRole('button', { name: '切换主题' }).click();
+  await page.getByRole('button', { name: '深色模式' }).click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
+
+  // Switch route via More -> Route -> Office LAN
+  await header.getByRole('button', { name: '更多操作' }).click();
+  await page.getByRole('button', { name: '自动' }).click();
+  await page.getByRole('button', { name: /Office LAN/ }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ynav_active_route_mode_v1'))).toBe('Office LAN');
+
+  // Open settings via More
+  await header.getByRole('button', { name: '更多操作' }).click();
+  await page.getByRole('button', { name: '系统设置' }).last().click();
+  await expect(page.getByRole('dialog', { name: '设置' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Short desktop window (width >= 768, height <= 650) still shows desktop secondary controls
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await expect(header.getByRole('button', { name: '切换主题' })).toBeVisible();
+  await expect(header.getByRole('button', { name: '系统设置' })).toBeVisible();
+  await expect(header.getByRole('button', { name: '更多操作' })).toBeHidden();
+});
+
+test('recent visits never record private vault links', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page);
+  const privateCipher = await encryptPrivateVault('private-test-password', {
+    links: [{ id: 'private-recent', title: 'Private Recent', url: 'https://recent.example/private', categoryId: '__private__', createdAt: 2 }],
+  });
+  await seedLocalState(page, {
+    ...seedSettings,
+    showGreeting: true,
+    showClock: false,
+  }, {
+    categories: seedData.categories,
+    links: [{ id: 'public-recent', title: 'Public Recent', url: 'https://recent.example/public', categoryId: 'dev', createdAt: 1 }],
+  });
+  await page.addInitScript(({ privacy, vault, syncPassword, cipher }) => {
+    localStorage.setItem(privacy, '1');
+    localStorage.setItem(vault, cipher);
+    localStorage.setItem(syncPassword, 'private-test-password');
+  }, { privacy: 'ynav_privacy_group_enabled', vault: PRIVATE_VAULT_KEY, syncPassword: SYNC_PASSWORD_KEY, cipher: privateCipher });
+  await page.goto('/');
+
+  await page.locator('#ynav-main-scroll a[data-visit-id="public-recent"]').dispatchEvent('click', { button: 0 });
+  await page.locator('aside').getByRole('button', { name: /隐私分组/ }).click();
+  await page.getByPlaceholder('请输入密码').fill('private-test-password');
+  await page.getByRole('button', { name: '解锁', exact: true }).click();
+  const privateCard = page.locator('#ynav-main-scroll a[href="https://recent.example/private"]');
+  await expect(privateCard).toBeVisible();
+  await privateCard.dispatchEvent('click', { button: 0 });
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]'))).toEqual(['public-recent']);
+});
+
+test('password unlock screen and icon selector use English translations', async ({ page }) => {
+  await page.route('**/api/v1/sync*', async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('action') === 'whoami') {
+      return route.fulfill({ json: { success: true, passwordRequired: true, canWrite: false, canView: false } });
+    }
+    return route.fulfill({ status: 401, json: { success: false, error: 'Unauthorized' } });
+  });
+  await page.addInitScript(({ settings, onboarding }) => {
+    localStorage.setItem(settings, JSON.stringify({ language: 'en', siteMode: 'personal' }));
+    localStorage.setItem(onboarding, '1');
+  }, { settings: SITE_SETTINGS_KEY, onboarding: ONBOARDING_DONE_KEY });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Enter the sync password to unlock' })).toBeVisible();
+  await expect(page.getByLabel('Sync password')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show password' })).toBeVisible();
+  await expect(page.getByPlaceholder('Enter the sync password')).toBeVisible();
+  await page.getByPlaceholder('Enter the sync password').fill('wrong-pass');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('alert')).toContainText(/incorrect|wrong|failed|password/i);
+
+  // Verify IconSelector English translations too
+  await page.unroute('**/api/v1/sync*');
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'en' });
+  await page.goto('/');
+  await page.getByTitle('Manage categories').click();
+  await page.getByTitle('选择图标').or(page.locator('button[title*="icon" i], button[title*="图标"]')).first().click();
+  await expect(page.getByRole('button', { name: 'Built-in icons (Lucide)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Third-party & custom icons' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Use selected icon' })).toBeVisible();
+  await expect(page.getByPlaceholder('Search icons…')).toBeVisible();
 });
 
 test('legacy Gemini AI settings are scrubbed locally without sending requests', async ({ page }) => {

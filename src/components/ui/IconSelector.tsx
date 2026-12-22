@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, ExternalLink } from 'lucide-react';
 import { CustomIconItem, CustomIconLibrarySource } from '../../types';
+import { useI18n } from '../../i18n';
 import { isImageIconValue } from '../../utils/iconUrl';
 import { resolveLucideIconName } from '../../utils/lucideLoader';
 import { commonLucideNames as commonIcons } from '../../utils/lucideNames';
@@ -28,6 +29,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
   onUpdateCustomIconLibraries,
   readOnly = false
 }) => {
+  const { t } = useI18n();
   const [activeMode, setActiveMode] = useState<'lucide' | 'library'>(() =>
     isImageIconValue(initialIcon) ? 'library' : 'lucide'
   );
@@ -80,7 +82,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
   };
 
   const selectedDisplayLabel = isImageIconValue(selectedIcon)
-    ? (selectedIcon.startsWith('data:image/') ? '自定义上传 / 文字图标' : selectedIcon)
+    ? (selectedIcon.startsWith('data:image/') ? t('iconSelector.customUploadLabel') : selectedIcon)
     : selectedIcon;
 
   return (
@@ -97,7 +99,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
-            内置图标 (Lucide)
+            {t('iconSelector.modeBuiltin')}
           </button>
           <button
             type="button"
@@ -108,7 +110,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
-            第三方与自定义图标
+            {t('iconSelector.modeLibrary')}
           </button>
         </div>
       </div>
@@ -116,7 +118,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
       {/* Current Selection & Confirm Bar */}
       <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="text-sm text-slate-600 dark:text-slate-400 shrink-0">当前选择:</span>
+          <span className="text-sm text-slate-600 dark:text-slate-400 shrink-0">{t('iconSelector.currentSelection')}</span>
           <div className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-600 min-w-0">
             <Icon name={selectedIcon} size={18} />
             <span className="text-sm font-medium dark:text-slate-200 max-w-[260px] truncate" title={selectedIcon}>
@@ -131,7 +133,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
           disabled={isValidatingIcon || !isValidIcon}
           className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors text-sm font-medium shrink-0 disabled:opacity-50"
         >
-          确定选择
+          {t('iconSelector.confirm')}
         </button>
       </div>
 
@@ -143,7 +145,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="搜索图标..."
+                placeholder={t('iconSelector.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
@@ -156,7 +158,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
           <div className="p-4 border-b border-slate-200 dark:border-slate-700">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <span className="text-sm text-slate-600 dark:text-slate-400">输入 Lucide 图标名称:</span>
+                <span className="text-sm text-slate-600 dark:text-slate-400">{t('iconSelector.customNameLabel')}</span>
                 <a
                   href="https://lucide.dev/icons/"
                   target="_blank"
@@ -164,13 +166,13 @@ const IconSelector: React.FC<IconSelectorProps> = ({
                   className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline"
                 >
                   <ExternalLink size={12} />
-                  查看所有图标
+                  {t('iconSelector.browseAll')}
                 </a>
               </div>
               <div className="relative">
                 <input
                   type="text"
-                  placeholder="例如: star, heart, cloud..."
+                  placeholder={t('iconSelector.customNamePlaceholder')}
                   value={customIconName}
                   onChange={(e) => handleCustomIconChange(e.target.value)}
                   className={`w-full px-3 py-2 rounded-lg border ${
@@ -181,7 +183,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
                 />
                 {customIconName && !isValidIcon && (
                   <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                    <span className="text-xs text-red-500">无效图标</span>
+                    <span className="text-xs text-red-500">{t('iconSelector.invalid')}</span>
                   </div>
                 )}
               </div>
@@ -193,7 +195,7 @@ const IconSelector: React.FC<IconSelectorProps> = ({
             {filteredIcons.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-10 text-slate-400">
                 <Search size={40} className="mb-3 opacity-50" />
-                <p>没有找到匹配的图标</p>
+                <p>{t('iconSelector.noResults')}</p>
               </div>
             ) : (
               <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-2">

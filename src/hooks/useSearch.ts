@@ -128,10 +128,7 @@ export function useSearch() {
     // Toggle mobile search
     const toggleMobileSearch = useCallback(() => {
         setIsMobileSearchOpen(prev => !prev);
-        if (searchMode !== 'external') {
-            handleSearchModeChange('external');
-        }
-    }, [searchMode, handleSearchModeChange]);
+    }, []);
 
     // Initialize from localStorage
     useEffect(() => {

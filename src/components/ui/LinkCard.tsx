@@ -8,6 +8,7 @@ import LazyIcon from './LazyIcon';
 import { HEALTH_STATE_META, HealthResult, isProblemHealthState } from '../../utils/healthCheck';
 import { normalizeTags } from '../../utils/tags';
 import { getSearchHighlightRanges, splitSearchText } from '../../utils/search';
+import { PRIVATE_CATEGORY_ID } from '../../utils/constants';
 import { translate, type Language } from '../../i18n';
 
 interface LinkCardProps {
@@ -282,7 +283,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             ) : safeHref ? (
                 <a
                     href={safeHref}
-                    data-visit-id={link.id}
+                    data-visit-id={!link.hidden && link.categoryId !== PRIVATE_CATEGORY_ID ? link.id : undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`flex ${contentLayout} min-w-0 before:absolute before:inset-0 before:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900`}

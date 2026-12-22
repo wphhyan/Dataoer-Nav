@@ -8,6 +8,7 @@ import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
 import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage } from '../utils/storage';
 import { useDialog } from '../components/ui/DialogProvider';
+import { translate } from '../i18n';
 import { normalizeTags } from '../utils/tags';
 import {
     RECYCLE_BIN_KEY,
@@ -144,14 +145,14 @@ export const useDataStore = () => {
         // 2. Save to Local Cache
         const saved = safeSetJsonStorage(LOCAL_STORAGE_KEY, { links: newLinks, categories: newCategories });
         if (!saved) {
-            notify('本地浏览器缓存已满，当前改动将继续尝试云端同步', 'warning');
+            notify(translate('dataStore.storageFull'), 'warning');
         }
     }, [notify]);
 
     const addLink = useCallback((data: Omit<LinkItem, 'id' | 'createdAt'>) => {
         const processedUrl = normalizeSafeHttpUrl(data.url);
         if (!processedUrl) {
-            notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
+            notify(translate('dataStore.invalidUrl'), 'warning');
             return;
         }
 
@@ -220,7 +221,7 @@ export const useDataStore = () => {
             });
         }
         if (prepared.length === 0) {
-            notify('没有可添加的新链接', 'info');
+            notify(translate('dataStore.noNewLinks'), 'info');
             return 0;
         }
 
@@ -250,7 +251,7 @@ export const useDataStore = () => {
     const updateLink = useCallback((data: Omit<LinkItem, 'createdAt'>) => {
         const processedUrl = normalizeSafeHttpUrl(data.url);
         if (!processedUrl) {
-            notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
+            notify(translate('dataStore.invalidUrl'), 'warning');
             return;
         }
         const sanitizedRoutes = sanitizeLinkRoutes(data.routes);
@@ -312,8 +313,8 @@ export const useDataStore = () => {
         }
         notify(
             restoredLinks.length === 1
-                ? `已恢复「${restoredLinks[0].title}」`
-                : `已恢复 ${restoredLinks.length} 个链接`,
+                ? translate('dataStore.restoredOne', undefined, { title: restoredLinks[0].title })
+                : translate('dataStore.restoredMany', undefined, { count: restoredLinks.length }),
             'success'
         );
         return restoredLinks.length;
@@ -429,7 +430,7 @@ export const useDataStore = () => {
         const remaining = original.filter(category => !removedIds.has(category.id));
         if (remaining.length === original.length) return;
         if (!remaining.length) {
-            notify('至少保留一个分类', 'warning');
+            notify(translate('dataStore.keepOneCategory'), 'warning');
             return;
         }
 
@@ -441,8 +442,8 @@ export const useDataStore = () => {
             return { ...link, categoryId: fallback.id };
         });
         updateData(nextLinks, remaining);
-        notify(`已删除 ${original.length - remaining.length} 个分类`, 'info', {
-            actionLabel: '撤销',
+        notify(translate('dataStore.deletedCategories', undefined, { count: original.length - remaining.length }), 'info', {
+            actionLabel: translate('dataStore.undo'),
             onAction: () => {
                 // 只恢复本次删除的分类和仍在接收分类里的链接，保留后续编辑。
                 const restored = [...categoriesRef.current];
