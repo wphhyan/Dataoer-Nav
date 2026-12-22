@@ -344,6 +344,8 @@ const messages: Record<MessageKey, { zh: string; en: string }> = {
   'settings.ai.apiKeyPlaceholderOpenAI': { zh: 'sk-...（本地免鉴权接口可留空）', en: 'sk-... (optional for local endpoints without auth)' },
   'settings.ai.hideApiKey': { zh: '隐藏 API Key', en: 'Hide API key' },
   'settings.ai.showApiKey': { zh: '显示 API Key', en: 'Show API key' },
+  'settings.ai.keepApiKeyLocal': { zh: '仅本机保存 API Key（不同步到云端）', en: 'Keep API key on this device only (do not sync to cloud)' },
+  'settings.ai.keepApiKeyLocalDesc': { zh: '开启后，云端同步与云端备份仅保留 Base URL 与模型名，API Key 不会上传到 Cloudflare KV。', en: 'When enabled, cloud sync and backups keep only the Base URL and model name; your API key stays on this device.' },
   'settings.ai.modelName': { zh: '模型名称', en: 'Model name' },
   'settings.ai.modelPlaceholder': { zh: '如 deepseek-chat / gpt-4o-mini', en: 'e.g. deepseek-chat / gpt-4o-mini' },
   'settings.ai.collapseModels': { zh: '收起已获取模型列表', en: 'Collapse model list' },

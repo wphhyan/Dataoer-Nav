@@ -28,7 +28,12 @@ const {
 const {
     normalizeSiteSettings,
     normalizeAIConfig,
+    prepareAIConfigForCloudSync,
 } = await loadTsModule('src/hooks/useConfig.ts');
+
+const {
+    buildAuthHeaders,
+} = await loadTsModule('src/utils/authHeaders.ts');
 
 const {
     buildSelectiveExportPayload,
@@ -249,6 +254,64 @@ test('AI settings keep only third-party compatible config and scrub legacy Gemin
         migrationNotice: 'legacy-gemini-cleared',
     });
     assert.equal(keylessLocal.migrationNotice, undefined);
+});
+
+test('prepareAIConfigForCloudSync strips apiKey only when keepApiKeyLocal is enabled', () => {
+    const synced = prepareAIConfigForCloudSync({
+        provider: 'openai',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-keep-synced',
+        model: 'gpt-4o-mini',
+        keepApiKeyLocal: false,
+    });
+    assert.equal(synced.apiKey, 'sk-keep-synced');
+    assert.equal(synced.keepApiKeyLocal, undefined);
+
+    const localOnly = prepareAIConfigForCloudSync({
+        provider: 'openai',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-local-secret',
+        model: 'gpt-4o-mini',
+        keepApiKeyLocal: true,
+    });
+    assert.equal(localOnly.apiKey, '');
+    assert.equal(localOnly.baseUrl, 'https://api.example.com/v1');
+    assert.equal(localOnly.model, 'gpt-4o-mini');
+    assert.equal(localOnly.keepApiKeyLocal, true);
+});
+
+test('buildAuthHeaders reads trimmed sync/view passwords and optional JSON content type', () => {
+    const originalWindow = globalThis.window;
+    const store = new Map([
+        ['ynav_sync_password', '  sync-123  '],
+        ['ynav_view_password', '  view-456  '],
+    ]);
+    globalThis.window = {
+        localStorage: {
+            getItem: (k) => (store.has(k) ? store.get(k) : null),
+            setItem: (k, v) => store.set(k, String(v)),
+            removeItem: (k) => store.delete(k),
+        },
+    };
+    try {
+        assert.deepEqual(buildAuthHeaders(), { 'X-Sync-Password': 'sync-123' });
+        assert.deepEqual(buildAuthHeaders({ includeJson: true }), {
+            'Content-Type': 'application/json',
+            'X-Sync-Password': 'sync-123',
+        });
+        assert.deepEqual(buildAuthHeaders({ includeJson: true, includeViewPassword: true }), {
+            'Content-Type': 'application/json',
+            'X-Sync-Password': 'sync-123',
+            'X-View-Password': 'view-456',
+        });
+        store.clear();
+        assert.deepEqual(buildAuthHeaders({ includeJson: true, includeViewPassword: true }), {
+            'Content-Type': 'application/json',
+        });
+    } finally {
+        if (originalWindow === undefined) delete globalThis.window;
+        else globalThis.window = originalWindow;
+    }
 });
 
 test('normalizeSiteSettings preserves default detailed view, supports compact view, homepage toggles, and routeRules', () => {

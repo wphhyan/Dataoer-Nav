@@ -28,7 +28,7 @@ import { useI18n } from '../../../i18n';
 
 interface AITabProps {
     config: AIConfig;
-    onChange: (key: keyof AIConfig, value: string) => void;
+    onChange: (key: keyof AIConfig, value: string | boolean) => void;
     links: LinkItem[];
     onUpdateLinks: (links: LinkItem[]) => void;
     onOpenBatchOrganize?: () => void;
@@ -351,6 +351,18 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                             {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
                         </button>
                     </div>
+                    <label className="mt-2.5 flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            checked={config.keepApiKeyLocal === true}
+                            onChange={(e) => onChange('keepApiKeyLocal', e.target.checked)}
+                            className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-accent focus:ring-accent/40"
+                        />
+                        <span className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                            <span className="font-medium block">{t('settings.ai.keepApiKeyLocal')}</span>
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500">{t('settings.ai.keepApiKeyLocalDesc')}</span>
+                        </span>
+                    </label>
                 </div>
 
                 <div ref={modelSectionRef}>

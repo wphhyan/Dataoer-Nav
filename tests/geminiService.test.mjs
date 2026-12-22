@@ -68,9 +68,9 @@ test('resolveOpenAIChatEndpoint and resolveOpenAIModelsEndpoint handle defaults,
     assert.equal(resolveOpenAIModelsEndpoint('https://proxy.example.com/custom/models'), 'https://proxy.example.com/custom/models');
 });
 
-test('isAIConfigReady allows keyless OpenAI endpoints when baseUrl is set', () => {
+test('isAIConfigReady allows keyless OpenAI endpoints when baseUrl is set and rejects legacy Gemini provider', () => {
     assert.equal(isAIConfigReady({ provider: 'gemini', apiKey: '', baseUrl: '', model: '' }), false);
-    assert.equal(isAIConfigReady({ provider: 'gemini', apiKey: 'AIzaTest', baseUrl: '', model: '' }), true);
+    assert.equal(isAIConfigReady({ provider: 'gemini', apiKey: 'AIzaTest', baseUrl: '', model: '' }), false);
 
     assert.equal(isAIConfigReady({ provider: 'openai', apiKey: '', baseUrl: '', model: '' }), false);
     assert.equal(isAIConfigReady({ provider: 'openai', apiKey: '', baseUrl: 'http://localhost:11434/v1', model: '' }), true);
@@ -139,31 +139,23 @@ test('fetchAvailableModelsDetailed parses OpenAI data/models/array shapes and om
     });
 });
 
-test('fetchAvailableModelsDetailed filters Gemini models by generateContent and resets leftover OpenAI baseUrl', async () => {
-    let requestedUrl = '';
+test('legacy Gemini provider is rejected locally without issuing any network requests', async () => {
+    let fetchCalls = 0;
     await withMockGlobals({
-        fetchImpl: async (url) => {
-            requestedUrl = String(url);
-            return new Response(
-                JSON.stringify({
-                    models: [
-                        { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
-                        { name: 'models/gemma-3-27b', supportedGenerationMethods: ['generateContent'] },
-                        { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
-                    ],
-                }),
-                { status: 200 }
-            );
+        fetchImpl: async () => {
+            fetchCalls += 1;
+            return new Response('{}', { status: 200 });
         },
     }, async () => {
         const res = await fetchAvailableModelsDetailed({
             provider: 'gemini',
-            apiKey: 'AIzaDemo',
+            apiKey: 'AIzaDemo123456',
             baseUrl: 'https://api.openai.com/v1',
-            model: '',
+            model: 'gemini-2.5-flash',
         });
-        assert.equal(requestedUrl, 'https://generativelanguage.googleapis.com/v1beta/models');
-        assert.deepEqual(res.models, ['gemini-2.5-flash', 'gemma-3-27b']);
+        assert.equal(fetchCalls, 0);
+        assert.deepEqual(res.models, []);
+        assert.ok(res.error);
     });
 });
 

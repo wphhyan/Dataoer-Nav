@@ -1,10 +1,9 @@
 import { AIConfig } from "../types";
-import { AI_PROXY_API_ENDPOINT, SYNC_PASSWORD_KEY } from "../utils/constants";
-import { safeGetStorage } from "../utils/storage";
+import { AI_PROXY_API_ENDPOINT } from "../utils/constants";
+import { buildAuthHeaders } from "../utils/authHeaders";
 import { LinkOrganizeSuggestion, parseOrganizeResponse } from "../utils/aiOrganize";
 import { translate } from "../i18n";
 
-const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
 const AI_REQUEST_TIMEOUT_MS = 15000;
 const AI_PROXY_REQUEST_TIMEOUT_MS = 22000;
@@ -185,11 +184,7 @@ const performAIRequest = async (
     }
 
     if (typeof window !== 'undefined' && isPublicHttpsEndpoint(url)) {
-        const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
-        const proxyHeaders: Record<string, string> = {
-            'Content-Type': 'application/json',
-            ...(syncPassword ? { 'X-Sync-Password': syncPassword } : {})
-        };
+        const proxyHeaders = buildAuthHeaders({ includeJson: true });
 
         let proxyResponse: Response | null = null;
         try {
@@ -277,7 +272,7 @@ const extractOpenAIMessageText = (content: unknown): string => {
 
 const getConfigReadinessError = (config: AIConfig): string | null => {
     if (config.provider === 'gemini') {
-        return config.apiKey.trim() ? null : translate('aiService.apiKeyRequired');
+        return translate('aiService.legacyGeminiKeyBlocked');
     }
     if (!config.apiKey.trim() && !config.baseUrl.trim()) {
         return translate('aiService.baseUrlAndKeyRequired');
@@ -287,49 +282,6 @@ const getConfigReadinessError = (config: AIConfig): string | null => {
 
 export const isAIConfigReady = (config: AIConfig): boolean => {
     return getConfigReadinessError(config) === null;
-};
-
-const resolveGeminiBaseUrl = (baseUrl?: string): string => {
-    const normalized = normalizeBaseUrl(baseUrl);
-    if (!normalized) return DEFAULT_GEMINI_BASE_URL;
-    // 防止从 OpenAI 切换回 Gemini 时误把 OpenAI 地址当成 Gemini 反代
-    if (/api\.openai\.com/i.test(normalized) || /\/chat\/completions$/i.test(normalized)) {
-        return DEFAULT_GEMINI_BASE_URL;
-    }
-    return normalized.replace(/\/v1beta$/i, '');
-};
-
-const callGemini = async (config: AIConfig, prompt: string): Promise<string> => {
-    const modelName = (config.model || 'gemini-2.5-flash').trim().replace(/^models\//, '');
-    const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
-    const endpoint = `${baseUrl}/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
-
-    const response = await performAIRequest(
-        endpoint,
-        {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': config.apiKey.trim()
-            },
-            body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }]
-            })
-        },
-        false
-    );
-
-    if (!response.ok) {
-        throw new Error(formatHttpError(response.status, response.text, false));
-    }
-
-    const data = JSON.parse(response.text);
-    const parts = data?.candidates?.[0]?.content?.parts;
-    if (!Array.isArray(parts)) return '';
-    return parts
-        .map((part: any) => (typeof part?.text === 'string' ? part.text : ''))
-        .join('')
-        .trim();
 };
 
 /**
@@ -457,10 +409,7 @@ export const generateLinkDescription = async (
     config: AIConfig,
     pageContext?: AIPageContext
 ): Promise<string | null> => {
-    if (!isAIConfigReady(config)) {
-        return null;
-    }
-    if (config.provider === 'openai' && !config.model.trim()) {
+    if (!isAIConfigReady(config) || !config.model.trim()) {
         return null;
     }
 
@@ -472,17 +421,12 @@ export const generateLinkDescription = async (
   `;
 
     try {
-        if (config.provider === 'gemini') {
-            const text = await callGemini(config, `I have a website bookmark. ${prompt}`);
-            return text.trim() || null;
-        } else {
-            const result = await callOpenAICompatible(
-                config,
-                "You are a helpful assistant that summarizes website bookmarks.",
-                prompt
-            );
-            return result.trim() || null;
-        }
+        const result = await callOpenAICompatible(
+            config,
+            "You are a helpful assistant that summarizes website bookmarks.",
+            prompt
+        );
+        return result.trim() || null;
     } catch (error) {
         console.error("AI generation error:", error);
         return null;
@@ -497,8 +441,7 @@ export const organizeLinkWithAI = async (
     categories: Array<{ id: string; name: string }>,
     config: AIConfig
 ): Promise<LinkOrganizeSuggestion | null> => {
-    if (!isAIConfigReady(config)) return null;
-    if (config.provider === 'openai' && !config.model.trim()) return null;
+    if (!isAIConfigReady(config) || !config.model.trim()) return null;
 
     const categoryList = categories.map(category => `${category.id}: ${category.name}`).join('\n');
     const prompt = `You organize website bookmarks.
@@ -515,16 +458,11 @@ Return ONLY a JSON object with this exact shape:
 Do not include markdown code fences or extra text.`;
 
     try {
-        let text = '';
-        if (config.provider === 'gemini') {
-            text = await callGemini(config, prompt);
-        } else {
-            text = await requestOpenAIChat(
-                config,
-                'You are a precise bookmark organization assistant. Reply with JSON only.',
-                prompt
-            );
-        }
+        const text = await requestOpenAIChat(
+            config,
+            'You are a precise bookmark organization assistant. Reply with JSON only.',
+            prompt
+        );
         return parseOrganizeResponse(text, categories.map(category => category.id));
     } catch (error) {
         console.error('AI organize error:', error);
@@ -542,8 +480,7 @@ export const suggestCategory = async (
     config: AIConfig,
     pageContext?: AIPageContext
 ): Promise<string | null> => {
-    if (!isAIConfigReady(config)) return null;
-    if (config.provider === 'openai' && !config.model.trim()) return null;
+    if (!isAIConfigReady(config) || !config.model.trim()) return null;
     if (categories.length === 0) return null;
 
     const fallbackId = categories.find(c => c.id === 'common')?.id || categories[0].id;
@@ -567,17 +504,12 @@ export const suggestCategory = async (
     };
 
     try {
-        if (config.provider === 'gemini') {
-            const text = await callGemini(config, `Task: Categorize this website.\n${prompt}`);
-            return normalizeCategoryId(text);
-        } else {
-            const result = await callOpenAICompatible(
-                config,
-                "You are an intelligent classification assistant. You only output the category ID.",
-                prompt
-            );
-            return normalizeCategoryId(result);
-        }
+        const result = await callOpenAICompatible(
+            config,
+            "You are an intelligent classification assistant. You only output the category ID.",
+            prompt
+        );
+        return normalizeCategoryId(result);
     } catch (e) {
         console.error(e);
         return null;
@@ -592,22 +524,17 @@ export const testAIConnectionDetailed = async (config: AIConfig): Promise<TestCo
     if (readinessError) {
         return { ok: false, message: readinessError };
     }
-    if (config.provider === 'openai' && !config.model.trim()) {
+    if (!config.model.trim()) {
         return { ok: false, message: translate('aiService.modelRequired') };
     }
 
     try {
-        if (config.provider === 'gemini') {
-            await callGemini(config, "Hello");
-            return { ok: true, message: translate('aiService.connectedDetail') };
-        } else {
-            await requestOpenAIChat(
-                config,
-                "You are a connection tester.",
-                "Ping"
-            );
-            return { ok: true, message: translate('aiService.connectedDetail') };
-        }
+        await requestOpenAIChat(
+            config,
+            "You are a connection tester.",
+            "Ping"
+        );
+        return { ok: true, message: translate('aiService.connectedDetail') };
     } catch (e) {
         const message = e instanceof Error && e.message ? e.message : translate('aiService.testFailed');
         return { ok: false, message };
@@ -660,63 +587,6 @@ export const fetchAvailableModelsDetailed = async (config: AIConfig): Promise<Fe
     const readinessError = getConfigReadinessError(config);
     if (readinessError) {
         return { models: [], error: readinessError };
-    }
-
-    if (config.provider === 'gemini') {
-        const baseUrl = resolveGeminiBaseUrl(config.baseUrl);
-        const endpoint = `${baseUrl}/v1beta/models`;
-        let response: AIHttpResponse;
-        try {
-            response = await performAIRequest(
-                endpoint,
-                {
-                    method: 'GET',
-                    headers: { 'x-goog-api-key': config.apiKey.trim() }
-                },
-                true
-            );
-        } catch (error) {
-            return {
-                models: [],
-                endpoint,
-                error: error instanceof Error && error.message ? error.message : formatNetworkError(error, true)
-            };
-        }
-
-        if (!response.ok) {
-            return { models: [], endpoint, error: formatHttpError(response.status, response.text, true) };
-        }
-
-        try {
-            const data = JSON.parse(response.text);
-            const rawModels = Array.isArray(data?.models) ? data.models : [];
-            const hasGenerationMetadata = rawModels.some(
-                (m: any) => Array.isArray(m?.supportedGenerationMethods)
-            );
-            const filtered = hasGenerationMetadata
-                ? rawModels.filter((m: any) =>
-                    !Array.isArray(m?.supportedGenerationMethods) ||
-                    m.supportedGenerationMethods.includes('generateContent')
-                )
-                : rawModels;
-
-            const models = Array.from(new Set<string>(
-                filtered
-                    .map((m: any) => (typeof m?.name === 'string' ? m.name.replace(/^models\//, '').trim() : ''))
-                    .filter(Boolean)
-            )).sort((a, b) => a.localeCompare(b));
-
-            if (models.length === 0) {
-                return {
-                    models: [],
-                    endpoint,
-                    error: translate('aiService.noModelsReturned')
-                };
-            }
-            return { models, endpoint };
-        } catch {
-            return { models: [], endpoint, error: translate('aiService.parseModelsFailed') };
-        }
     }
 
     const endpoint = resolveOpenAIModelsEndpoint(config.baseUrl);

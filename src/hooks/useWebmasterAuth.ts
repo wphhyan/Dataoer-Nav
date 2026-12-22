@@ -7,6 +7,7 @@ import {
   WEBMASTER_UNLOCKED_KEY
 } from '../utils/constants';
 import { safeGetSession, safeGetStorage, safeRemoveSession, safeSetSession } from '../utils/storage';
+import { buildAuthHeaders } from '../utils/authHeaders';
 import { translate } from '../i18n';
 import { fetchSyncJson } from '../utils/syncTransport';
 
@@ -29,15 +30,10 @@ export function useWebmasterAuth({ isLoaded, notify }: UseWebmasterAuthOptions) 
     safeGetSession(WEBMASTER_UNLOCKED_KEY) === '1'
   ));
 
-  const buildRemoteAuthHeaders = useCallback(() => {
-    const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
-    const viewPassword = (safeGetStorage(VIEW_PASSWORD_KEY) || '').trim();
-    return {
-      'Content-Type': 'application/json',
-      ...(syncPassword ? { 'X-Sync-Password': syncPassword } : {}),
-      ...(viewPassword ? { 'X-View-Password': viewPassword } : {})
-    };
-  }, []);
+  const buildRemoteAuthHeaders = useCallback(
+    () => buildAuthHeaders({ includeJson: true, includeViewPassword: true }),
+    []
+  );
 
   const refreshRemoteAuth = useCallback(async () => {
     try {

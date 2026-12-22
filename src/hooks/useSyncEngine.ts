@@ -26,11 +26,11 @@ import {
     SYNC_API_ENDPOINT,
     SYNC_META_KEY,
     SYNC_PASSWORD_KEY,
-    VIEW_PASSWORD_KEY,
     SYNC_DATA_SCHEMA_VERSION,
     getDeviceId,
     getDeviceInfo
 } from '../utils/constants';
+import { buildAuthHeaders } from '../utils/authHeaders';
 import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage, safeSetStorage } from '../utils/storage';
 import { serializeOutboxEntry } from '../utils/localPersistence';
 import { mergeSyncData } from '../utils/syncDiff';
@@ -121,15 +121,7 @@ const saveLocalSyncMeta = (meta: SyncMetadata): void => {
     safeSetJsonStorage(SYNC_META_KEY, meta);
 };
 
-const getAuthHeaders = (): HeadersInit => {
-    const password = safeGetStorage(SYNC_PASSWORD_KEY);
-    const viewPassword = safeGetStorage(VIEW_PASSWORD_KEY);
-    return {
-        'Content-Type': 'application/json',
-        ...(password ? { 'X-Sync-Password': password } : {}),
-        ...(viewPassword ? { 'X-View-Password': viewPassword } : {})
-    };
-};
+const getAuthHeaders = (): HeadersInit => buildAuthHeaders({ includeJson: true, includeViewPassword: true });
 
 const getNetworkErrorMessage = (error: unknown): string => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {

@@ -831,3 +831,54 @@ test('system font stack makes zero webfont requests and icon library loads lazil
   await expect(page.getByRole('button', { name: /上传|自定义/ }).first()).toBeVisible();
   expect(requestedUrls.some(url => /IconLibraryBrowser/i.test(url))).toBe(true);
 });
+
+test('keeping AI API key local strips it from cloud sync payloads while preserving it locally', async ({ page }) => {
+  const syncedPayloads: any[] = [];
+  await mockApi(page);
+  await page.route('**/api/v1/sync*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.searchParams.get('action') === 'whoami') {
+      return route.fulfill({ json: { success: true, apiVersion: 'v1', passwordRequired: true, canWrite: true, canView: true } });
+    }
+    if (request.method() === 'POST') {
+      const payload = request.postDataJSON();
+      syncedPayloads.push(payload);
+      return route.fulfill({
+        json: {
+          success: true,
+          apiVersion: 'v1',
+          data: { ...payload.data, meta: { ...payload.data.meta, updatedAt: Date.now(), version: (payload.expectedVersion || 0) + 1 } },
+        },
+      });
+    }
+    return route.fulfill({ json: { success: true, apiVersion: 'v1', data: null } });
+  });
+
+  await seedLocalState(page, { ...seedSettings, language: 'zh' });
+  await page.addInitScript(({ syncPassword }) => {
+    localStorage.setItem(syncPassword, 'test-sync-pass');
+  }, { syncPassword: SYNC_PASSWORD_KEY });
+  await page.goto('/');
+
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '设置' });
+  await dialog.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await dialog.getByPlaceholder(/https:\/\/api\.openai\.com\/v1/).fill('https://api.example.com/v1');
+  await dialog.locator('input[type="password"]').fill('sk-local-only-secret');
+  await dialog.getByPlaceholder(/gpt-4o-mini|模型/).fill('gpt-4o-mini');
+  await dialog.getByRole('checkbox', { name: /仅本机保存 API Key/ }).check();
+  await dialog.getByRole('button', { name: '保存设置' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect.poll(() => syncedPayloads.length, { timeout: 8000 }).toBeGreaterThanOrEqual(1);
+  const lastSyncedAi = syncedPayloads[syncedPayloads.length - 1].data.aiConfig;
+  expect(lastSyncedAi.keepApiKeyLocal).toBe(true);
+  expect(lastSyncedAi.apiKey).toBe('');
+  expect(lastSyncedAi.baseUrl).toBe('https://api.example.com/v1');
+  expect(lastSyncedAi.model).toBe('gpt-4o-mini');
+
+  const localAi = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || 'null'), AI_CONFIG_KEY);
+  expect(localAi.apiKey).toBe('sk-local-only-secret');
+  expect(localAi.keepApiKeyLocal).toBe(true);
+});

@@ -3,9 +3,9 @@ import {
   CustomIconLibraryFormat,
   CustomIconLibrarySource
 } from '../types';
-import { ICON_LIBRARY_API_ENDPOINT, SYNC_PASSWORD_KEY } from '../utils/constants';
+import { ICON_LIBRARY_API_ENDPOINT } from '../utils/constants';
+import { buildAuthHeaders } from '../utils/authHeaders';
 import { generateId } from '../utils/id';
-import { safeGetStorage } from '../utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { buildIconifySvgUrl } from './iconifyService';
 import { translate } from '../i18n';
@@ -1038,13 +1038,7 @@ export async function fetchIconLibraryItems(
     }
 
     if (shouldTryProxy) {
-      const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json'
-      };
-      if (syncPassword) {
-        headers['X-Sync-Password'] = syncPassword;
-      }
+      const headers = buildAuthHeaders({ includeJson: true });
 
       const proxyResponse = await fetch(ICON_LIBRARY_API_ENDPOINT, {
         method: 'POST',

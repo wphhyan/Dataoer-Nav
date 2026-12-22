@@ -1,9 +1,7 @@
 import { useState, useCallback, useRef } from 'react';
 import { LinkItem } from '../types';
-import {
-    HEALTH_CHECK_API_ENDPOINT,
-    SYNC_PASSWORD_KEY
-} from '../utils/constants';
+import { HEALTH_CHECK_API_ENDPOINT } from '../utils/constants';
+import { buildAuthHeaders } from '../utils/authHeaders';
 import {
     HEALTH_CHECK_BATCH_SIZE,
     HEALTH_IGNORED_KEY,
@@ -13,7 +11,7 @@ import {
     pruneHealthResults,
     selectLinksForHealthCheck
 } from '../utils/healthCheck';
-import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
 
 export function useHealthCheck() {
     const [results, setResults] = useState<HealthResultMap>(() => (
@@ -43,11 +41,7 @@ export function useHealthCheck() {
 
         const checkedAt = Date.now();
         const collected: HealthResultMap = {};
-        const password = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
-        const headers: Record<string, string> = {
-            'Content-Type': 'application/json',
-            ...(password ? { 'X-Sync-Password': password } : {})
-        };
+        const headers = buildAuthHeaders({ includeJson: true });
 
         try {
             for (let offset = 0; offset < targets.length; offset += HEALTH_CHECK_BATCH_SIZE) {

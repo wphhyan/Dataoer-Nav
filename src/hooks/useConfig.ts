@@ -123,6 +123,11 @@ export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => {
         baseUrl,
         model
     };
+    if (source.keepApiKeyLocal === true) {
+        normalized.keepApiKeyLocal = true;
+    } else {
+        delete normalized.keepApiKeyLocal;
+    }
 
     const hasConfiguredEndpoint = Boolean(apiKey.trim()) || Boolean(baseUrl.trim() && model.trim());
     if (clearKey || clearBaseUrl || clearModel || (source.migrationNotice === 'legacy-gemini-cleared' && !hasConfiguredEndpoint)) {
@@ -131,6 +136,19 @@ export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => {
         delete normalized.migrationNotice;
     }
     return normalized;
+};
+
+/**
+ * 构建同步到云端 / 备份的 AI 配置：启用 keepApiKeyLocal 时剥离明文 API Key，
+ * 仅同步 Base URL、模型名与该选项本身。
+ */
+export const prepareAIConfigForCloudSync = (config: AIConfig): AIConfig => {
+    const normalized = normalizeAIConfig(config);
+    if (!normalized.keepApiKeyLocal) return normalized;
+    return {
+        ...normalized,
+        apiKey: ''
+    };
 };
 
 export const normalizeWorkspaces = (raw: unknown): Workspace[] => {
@@ -262,11 +280,25 @@ export function useConfig() {
         }
     }, []);
 
-    // Restore AI config (from backup)
+    // Restore AI config (from sync / backup)
     const restoreAIConfig = useCallback((config: AIConfig) => {
-        const normalizedAI = normalizeAIConfig(config);
-        setAiConfig(normalizedAI);
-        safeSetJsonStorage(AI_CONFIG_KEY, normalizedAI);
+        setAiConfig(prev => {
+            const normalizedIncoming = normalizeAIConfig(config);
+            const preserveLocalKey = Boolean(
+                (prev.keepApiKeyLocal || normalizedIncoming.keepApiKeyLocal)
+                && !normalizedIncoming.apiKey.trim()
+                && prev.apiKey.trim()
+            );
+            const next: AIConfig = preserveLocalKey
+                ? {
+                    ...normalizedIncoming,
+                    apiKey: prev.apiKey,
+                    keepApiKeyLocal: true
+                }
+                : normalizedIncoming;
+            safeSetJsonStorage(AI_CONFIG_KEY, next);
+            return next;
+        });
     }, []);
 
     // Restore site settings (from sync)

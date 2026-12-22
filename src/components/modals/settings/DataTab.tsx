@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Database, Upload, Download, HardDrive } from 'lucide-react';
 import { SiteSettings, SyncStatus } from '../../../types';
 import { SYNC_API_ENDPOINT, SYNC_META_KEY, SYNC_PASSWORD_KEY, VIEW_PASSWORD_KEY } from '../../../utils/constants';
+import { buildAuthHeaders } from '../../../utils/authHeaders';
 import { estimateLocalStorageUsage, formatStorageBytes, safeGetJsonStorage, safeGetStorage, safeSetStorage } from '../../../utils/storage';
 import { fetchSyncJson, SyncTimeoutError } from '../../../utils/syncTransport';
 import { BackupItem, LocalSyncMeta, RemoteAuthInfo, RemoteSyncInfo } from './data/types';
@@ -116,15 +117,7 @@ const DataTab: React.FC<DataTabProps> = ({
         onViewPasswordChange(newVal);
     };
 
-    const getAuthHeaders = useCallback(() => {
-        const storedPassword = safeGetStorage(SYNC_PASSWORD_KEY);
-        const storedViewPassword = safeGetStorage(VIEW_PASSWORD_KEY);
-        return {
-            'Content-Type': 'application/json',
-            ...(storedPassword ? { 'X-Sync-Password': storedPassword } : {}),
-            ...(storedViewPassword ? { 'X-View-Password': storedViewPassword } : {})
-        };
-    }, []);
+    const getAuthHeaders = useCallback(() => buildAuthHeaders({ includeJson: true, includeViewPassword: true }), []);
 
     const fetchRemoteInfo = useCallback(async () => {
         setIsLoadingRemote(true);

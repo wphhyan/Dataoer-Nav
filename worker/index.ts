@@ -79,6 +79,8 @@ const KV_BACKUP_PREFIX = `ynav:backup:${SYNC_API_VERSION}:`;
 const KV_LEGACY_MAIN_DATA_KEY = 'ynav:data';
 const KV_LEGACY_BACKUP_PREFIX = 'ynav:backup:';
 const BACKUP_TTL_SECONDS = 30 * 24 * 60 * 60;
+const SYNC_MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024; // 10 MiB 单次同步/备份上限
+const MAX_BACKUP_COUNT = 30; // 最多保留最近 30 份云端备份，避免长期堆积
 
 // --- 开放 API Token 与只读分享 ---
 const KV_API_TOKENS_KEY = 'ynav:api-tokens:v1';
@@ -201,6 +203,64 @@ async function parseJsonBody<T>(request: Request): Promise<T | null> {
     } catch {
         return null;
     }
+}
+
+type BoundedJsonResult<T> =
+    | { status: 'ok'; data: T }
+    | { status: 'too_large' }
+    | { status: 'invalid' };
+
+async function parseBoundedJsonBody<T>(request: Request, maxBytes: number): Promise<BoundedJsonResult<T>> {
+    const contentLengthHeader = request.headers.get('Content-Length');
+    if (contentLengthHeader) {
+        const declared = Number(contentLengthHeader);
+        if (!Number.isNaN(declared) && declared > maxBytes) {
+            return { status: 'too_large' };
+        }
+    }
+    let rawText = '';
+    try {
+        rawText = await request.text();
+    } catch {
+        return { status: 'invalid' };
+    }
+    if (utf8Encoder.encode(rawText).byteLength > maxBytes) {
+        return { status: 'too_large' };
+    }
+    try {
+        const parsed = JSON.parse(rawText);
+        return parsed && typeof parsed === 'object' ? { status: 'ok', data: parsed as T } : { status: 'invalid' };
+    } catch {
+        return { status: 'invalid' };
+    }
+}
+
+async function pruneOldBackups(env: Env, maxCount = MAX_BACKUP_COUNT): Promise<void> {
+    if (maxCount < 1) return;
+    const allKeys: Array<{ name: string; metadata?: BackupKeyMetadata | null }> = [];
+    let cursor: string | undefined;
+    do {
+        const page = await env.YNAV_WORKER_KV.list({
+            prefix: KV_BACKUP_PREFIX,
+            ...(cursor ? { cursor } : {})
+        });
+        allKeys.push(...page.keys);
+        cursor = page.list_complete === false ? page.cursor : undefined;
+    } while (cursor);
+
+    if (allKeys.length <= maxCount) return;
+
+    allKeys.sort((a, b) => {
+        const timeA = typeof a.metadata?.updatedAt === 'number' ? a.metadata.updatedAt : 0;
+        const timeB = typeof b.metadata?.updatedAt === 'number' ? b.metadata.updatedAt : 0;
+        if (timeA !== timeB) return timeB - timeA;
+        return b.name.localeCompare(a.name);
+    });
+
+    const excess = allKeys.slice(maxCount);
+    await Promise.all(
+        excess.map(entry => env.YNAV_WORKER_KV.delete(entry.name).catch(() => undefined))
+    );
 }
 
 async function sha256Hex(value: string): Promise<string> {
@@ -529,7 +589,14 @@ async function handleGet(request: Request, env: Env): Promise<Response> {
 }
 
 async function handlePost(request: Request, env: Env): Promise<Response> {
-    const body = await parseJsonBody<{ data?: YNavSyncData; expectedVersion?: number; force?: boolean }>(request);
+    const parsedBody = await parseBoundedJsonBody<{ data?: YNavSyncData; expectedVersion?: number; force?: boolean }>(
+        request,
+        SYNC_MAX_REQUEST_BODY_BYTES
+    );
+    if (parsedBody.status === 'too_large') {
+        return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '同步数据超过单次写入大小上限（10 MB）' }, 413);
+    }
+    const body = parsedBody.status === 'ok' ? parsedBody.data : null;
 
     if (!body || !body.data) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: body ? '缺少 data 字段' : '请求体不是有效的 JSON' }, 400);
@@ -584,7 +651,11 @@ function extractBackupMetadata(data: YNavSyncData): BackupKeyMetadata {
 }
 
 async function handleBackup(request: Request, env: Env): Promise<Response> {
-    const body = await parseJsonBody<{ data?: YNavSyncData }>(request);
+    const parsedBody = await parseBoundedJsonBody<{ data?: YNavSyncData }>(request, SYNC_MAX_REQUEST_BODY_BYTES);
+    if (parsedBody.status === 'too_large') {
+        return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '备份数据超过单次写入大小上限（10 MB）' }, 413);
+    }
+    const body = parsedBody.status === 'ok' ? parsedBody.data : null;
     if (!body || !body.data) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: body ? '缺少 data 字段' : '请求体不是有效的 JSON' }, 400);
     }
@@ -596,6 +667,7 @@ async function handleBackup(request: Request, env: Env): Promise<Response> {
         expirationTtl: BACKUP_TTL_SECONDS,
         metadata: extractBackupMetadata(body.data)
     });
+    await pruneOldBackups(env);
 
     return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, backupKey, message: `备份成功: ${backupKey}` });
 }
@@ -647,6 +719,9 @@ async function handleRestore(request: Request, env: Env): Promise<Response> {
     };
 
     await env.YNAV_WORKER_KV.put(KV_MAIN_DATA_KEY, JSON.stringify(restoredData));
+    if (rollbackKey) {
+        await pruneOldBackups(env);
+    }
     return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data: restoredData, rollbackKey });
 }
 

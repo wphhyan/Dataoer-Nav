@@ -2,6 +2,17 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.1] - 2026-12-22
+
+### 安全加固与死代码瘦身
+- Worker 同步写入与备份接口增加 10 MiB 单次请求体上限（超限返回清晰 HTTP `413`），并在每次创建备份或恢复回滚点后自动保留最近 30 份云端备份，避免长期无上限堆积。
+- 在「设置 → AI 助手」新增「仅本机保存 API Key（不同步到云端）」开关（支持中英文）：开启后云端同步与备份自动剥离明文 `apiKey`，仅保留 `baseUrl` 与模型名，且云端拉取不会覆盖本机密钥。
+- 清理 `geminiService.ts` 中约 160 行不会触发的旧 Gemini 调用死分支（`geminiService` 产物缩小 21%），保留并强化旧 Gemini 配置拒绝与发送前拦截护栏。
+- 新增 `src/utils/authHeaders.ts`，统一替换 8 个文件中重复的 `X-Sync-Password` / `X-View-Password` 请求头拼装逻辑。
+- 通过 107 项单元/Worker 测试与 45 项 Playwright 端到端测试。
+
+完整提交记录：[v0.6.0...v0.6.1 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.0...v0.6.1)
+
 ## [v0.6.0] - 2026-12-22
 
 ### 部署运维自动化与双语文档

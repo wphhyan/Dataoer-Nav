@@ -12,6 +12,7 @@ import {
   YNavSyncData
 } from '../types';
 import { DialogContextValue } from '../components/ui/DialogProvider';
+import { prepareAIConfigForCloudSync } from './useConfig';
 import { useSyncEngine, buildSyncData } from './useSyncEngine';
 import {
   SYNC_META_KEY,
@@ -105,7 +106,7 @@ export function useCloudSync({
       externalSources: externalSearchSources,
       ...(selectedSearchSourceId ? { selectedSourceId: selectedSearchSourceId } : {})
     },
-    aiConfig,
+    prepareAIConfigForCloudSync(aiConfig),
     siteSettings,
     privateVaultCipher || undefined
   ), [links, categories, searchMode, externalSearchSources, selectedSearchSourceId, aiConfig, siteSettings, privateVaultCipher]);

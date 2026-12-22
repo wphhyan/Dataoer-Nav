@@ -1263,3 +1263,68 @@ test('link health check enforces auth, SSRF guards, HEAD fallback, redirect trac
     assert.equal(maxActive >= 2, true);
     assert.equal(await env.YNAV_WORKER_KV.get('ynav:data:v1'), null);
 });
+
+test('sync and backup endpoints enforce 10 MiB payload cap and prune backups beyond 30 entries', async () => {
+    const kvEntries = {};
+    // Seed 32 historical v1 backups with distinct updatedAt timestamps
+    for (let i = 1; i <= 32; i += 1) {
+        const padded = String(i).padStart(2, '0');
+        kvEntries[`ynav:backup:v1:2026-12-01T00-00-${padded}-000Z`] = {
+            value: JSON.stringify({ links: [], categories: [], meta: { updatedAt: i * 1000, deviceId: 'dev', version: i } }),
+            metadata: { updatedAt: i * 1000, deviceId: 'dev', version: i },
+        };
+    }
+    const env = makeEnv({ kvEntries });
+    const headers = { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' };
+
+    // 1) Declared Content-Length > 10 MiB returns 413 on both sync POST and backup POST
+    const hugeHeaderSync = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', {
+            method: 'POST',
+            headers: { ...headers, 'Content-Length': String(11 * 1024 * 1024) },
+            body: JSON.stringify({ data: { links: [], categories: [], meta: { updatedAt: 1, deviceId: 'd', version: 0 } }, expectedVersion: 0 }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(hugeHeaderSync.status, 413);
+
+    const hugeHeaderBackup = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync?action=backup', {
+            method: 'POST',
+            headers: { ...headers, 'Content-Length': String(11 * 1024 * 1024) },
+            body: JSON.stringify({ data: { links: [], categories: [], meta: { updatedAt: 1, deviceId: 'd', version: 0 } } }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(hugeHeaderBackup.status, 413);
+
+    // 2) Creating a new backup prunes oldest backups down to 30
+    const createdBackup = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync?action=backup', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                data: { links: [], categories: [], meta: { updatedAt: 999999, deviceId: 'dev', version: 33 } },
+            }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(createdBackup.status, 200);
+
+    const listRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync?action=backups', { headers }),
+        env,
+        mockCtx
+    );
+    assert.equal(listRes.status, 200);
+    const listBody = await listRes.json();
+    assert.equal(listBody.backups.length, 30);
+    // Oldest three (01, 02, 03) should have been pruned
+    assert.equal(listBody.backups.some(b => b.key.endsWith('01-000Z')), false);
+    assert.equal(listBody.backups.some(b => b.key.endsWith('02-000Z')), false);
+    assert.equal(listBody.backups.some(b => b.key.endsWith('03-000Z')), false);
+    assert.equal(listBody.backups.some(b => b.version === 33), true);
+});

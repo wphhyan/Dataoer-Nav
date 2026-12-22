@@ -148,7 +148,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     };
   }, [isPeekingPreview]);
 
-  const handleChange = (key: keyof AIConfig, value: string) => {
+  const handleChange = (key: keyof AIConfig, value: string | boolean) => {
     setLocalConfig(prev => ({ ...prev, [key]: value }));
   };
 

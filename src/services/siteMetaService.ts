@@ -1,6 +1,6 @@
-import { SITE_META_API_ENDPOINT, SYNC_PASSWORD_KEY } from '../utils/constants';
+import { SITE_META_API_ENDPOINT } from '../utils/constants';
+import { buildAuthHeaders } from '../utils/authHeaders';
 import { buildFaviconProxyUrl, extractHostname } from '../utils/iconUrl';
-import { safeGetStorage } from '../utils/storage';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 
 export interface SiteIconCandidate {
@@ -70,11 +70,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetaResult>
   }
 
   const fallbackIcons = buildFallbackCandidates(safeUrl);
-  const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(syncPassword ? { 'X-Sync-Password': syncPassword } : {})
-  };
+  const headers = buildAuthHeaders({ includeJson: true });
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SITE_META_CLIENT_TIMEOUT_MS);

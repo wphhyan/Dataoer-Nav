@@ -1,5 +1,4 @@
-import { SYNC_PASSWORD_KEY } from '../utils/constants';
-import { safeGetStorage } from '../utils/storage';
+import { buildAuthHeaders } from '../utils/authHeaders';
 import { translate } from '../i18n';
 
 export interface ShareRecord {
@@ -57,13 +56,7 @@ export interface SharedViewPayload {
   error?: string;
 }
 
-const authHeaders = (includeJson = false): Record<string, string> => {
-  const headers: Record<string, string> = {};
-  const password = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
-  if (password) headers['X-Sync-Password'] = password;
-  if (includeJson) headers['Content-Type'] = 'application/json';
-  return headers;
-};
+const authHeaders = (includeJson = false): Record<string, string> => buildAuthHeaders({ includeJson });
 
 const parseResult = async (response: Response): Promise<any> => {
   let payload: any = null;
