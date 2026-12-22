@@ -118,6 +118,8 @@ flowchart LR
 
 ## 🚀 快速上手与部署
 
+> **🤖 可以直接把这个仓库丢给你的 Agent 来部署，不必自己逐条研究参数；不过 Cloudflare 登录授权、确认 Worker 名称、设置同步密码和首次浏览器解锁等步骤，需要你本人确认或操作。**
+
 ### 💻 本地运行
 
 > 前置环境：**Node.js 22+**（推荐 LTS，与 GitHub Actions CI 一致）和 npm。前端开发与本地 Worker 模拟不需要登录 Cloudflare；只有创建 KV、设置 Secret 和发布时才需要 Cloudflare 账号。
