@@ -76,6 +76,7 @@ const SharedView: React.FC<SharedViewProps> = ({ token }) => {
   }
 
   const siteTitle = payload.site?.title || 'Dataoer Nav';
+  const showTags = payload.site?.showTags === true;
   const renderCard = (link: SharedLink) => {
     const href = getSafeHref(link.url);
     if (!href) return null;
@@ -113,7 +114,7 @@ const SharedView: React.FC<SharedViewProps> = ({ token }) => {
           {link.description && (
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{link.description}</p>
           )}
-          {link.tags && link.tags.length > 0 && (
+          {showTags && link.tags && link.tags.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-2">
               {link.tags.slice(0, 4).map(tag => (
                 <span key={tag} className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">

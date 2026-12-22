@@ -257,7 +257,13 @@ test('normalizeSiteSettings preserves default detailed view, supports compact vi
     assert.equal(defaults.showGreeting, true);
     assert.equal(defaults.showClock, true);
     assert.equal(defaults.showHitokoto, true);
+    assert.equal(defaults.showTags, false);
     assert.deepEqual(defaults.routeRules, []);
+
+    const tagsAndLegacyMotion = normalizeSiteSettings({ showTags: true, backgroundMotion: true });
+    assert.equal(tagsAndLegacyMotion.showTags, true);
+    assert.equal('backgroundMotion' in tagsAndLegacyMotion, false);
+    assert.equal(normalizeSiteSettings({ showTags: 'yes' }).showTags, false);
 
     const compact = normalizeSiteSettings({
         cardStyle: 'compact',

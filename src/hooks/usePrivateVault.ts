@@ -32,6 +32,7 @@ interface UsePrivateVaultOptions {
   setSidebarOpen: (open: boolean) => void;
   searchQuery: ParsedSearchQuery;
   pinyinReady: boolean;
+  showTags?: boolean;
   ensureEditable: (actionName?: string) => boolean;
   notify: DialogContextValue['notify'];
   confirm: DialogContextValue['confirm'];
@@ -43,6 +44,7 @@ export function usePrivateVault({
   setSidebarOpen,
   searchQuery,
   pinyinReady,
+  showTags = true,
   ensureEditable,
   notify,
   confirm
@@ -81,13 +83,13 @@ export function usePrivateVault({
   const isPrivateView = selectedCategory === PRIVATE_CATEGORY_ID;
 
   const displayedPrivateLinks = useMemo(() => {
-    if (searchQuery.groups.length) return searchLinks(privateLinks, searchQuery, { pinyin: pinyinReady });
+    if (searchQuery.groups.length) return searchLinks(privateLinks, searchQuery, { pinyin: pinyinReady, includeTags: showTags });
     return privateLinks.slice().sort((a, b) => {
       const aOrder = a.order !== undefined ? a.order : a.createdAt;
       const bOrder = b.order !== undefined ? b.order : b.createdAt;
       return aOrder - bOrder;
     });
-  }, [privateLinks, searchQuery, pinyinReady]);
+  }, [privateLinks, searchQuery, pinyinReady, showTags]);
 
   const resolvePrivacyPassword = useCallback((input?: string) => {
     const trimmed = input?.trim();

@@ -58,7 +58,6 @@ const hexToRgbString = (hex: string) => {
 const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLivePeekChange }) => {
     const { t, language } = useI18n();
     const isBackgroundEnabled = !!settings.backgroundImageEnabled;
-    const isBackgroundMotionEnabled = !!settings.backgroundMotion;
     const accentHex = rgbStringToHex(settings.accentColor || DEFAULT_ACCENT_COLOR);
     const backgroundBlur = settings.backgroundBlur ?? 0;
     const backgroundMaskLight = settings.backgroundMaskLight ?? 15;
@@ -66,6 +65,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
     const showGreeting = settings.showGreeting ?? true;
     const showClock = settings.showClock ?? true;
     const showHitokoto = settings.showHitokoto ?? true;
+    const showTags = settings.showTags === true;
     const navigationLayout = settings.navigationLayout ?? 'stream';
     const savedWidth = normalizeContentMaxWidth(settings.contentMaxWidth);
     const [contentMaxWidth, setContentMaxWidth] = React.useState(savedWidth);
@@ -192,6 +192,35 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             </button>
                         );
                     })}
+                </div>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-800" />
+
+            {/* Link Tags Visibility */}
+            <div>
+                <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                    <div>
+                        <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t('settings.appearance.showTags')}</div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.appearance.showTagsDesc')}</div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => onChange('showTags', !showTags)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${showTags
+                            ? 'bg-accent'
+                            : 'bg-slate-300 dark:bg-slate-600'
+                            }`}
+                        aria-pressed={showTags}
+                        aria-label={t('settings.appearance.showTags')}
+                    >
+                        <span
+                            className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${showTags
+                                ? 'translate-x-5'
+                                : 'translate-x-1'
+                                }`}
+                        />
+                    </button>
                 </div>
             </div>
 
@@ -576,32 +605,6 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                 </div>
             </div>
 
-            <div className="h-px bg-slate-100 dark:bg-slate-800" />
-
-            {/* Background Motion */}
-            <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                <div>
-                    <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t('settings.appearance.ambientMotion')}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.appearance.ambientMotionDesc')}</div>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => onChange('backgroundMotion', !isBackgroundMotionEnabled)}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${isBackgroundMotionEnabled
-                        ? 'bg-accent'
-                        : 'bg-slate-300 dark:bg-slate-600'
-                        }`}
-                    aria-pressed={isBackgroundMotionEnabled}
-                    aria-label={t('settings.appearance.ambientMotion')}
-                >
-                    <span
-                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${isBackgroundMotionEnabled
-                            ? 'translate-x-5'
-                            : 'translate-x-1'
-                            }`}
-                    />
-                </button>
-            </div>
         </div>
     );
 };

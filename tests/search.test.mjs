@@ -51,3 +51,12 @@ test('highlight ranges merge overlapping literal matches and map full-pinyin and
     assert.equal(excerpt.at(-1).text, '…');
     assert.equal(excerpt.find(part => part.matched).text, 'React');
 });
+
+test('includeTags false ignores tag fields while tag search remains available by default', () => {
+    const links = [
+        link('tag-only', 'Plain Link', { tags: ['uniquetag'] }),
+        link('title', 'uniquetag docs'),
+    ];
+    assert.deepEqual(searchLinks(links, 'uniquetag', { pinyin: false }).map(item => item.id), ['title', 'tag-only']);
+    assert.deepEqual(searchLinks(links, 'uniquetag', { pinyin: false, includeTags: false }).map(item => item.id), ['title']);
+});

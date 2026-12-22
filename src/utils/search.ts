@@ -5,6 +5,7 @@ export { ensurePinyinLoaded } from './pinyin';
 
 export interface SearchOptions {
     pinyin?: boolean;
+    includeTags?: boolean;
 }
 
 export interface ParsedSearchQuery {
@@ -52,6 +53,7 @@ interface IndexedField {
     text: string;
     lower: string;
     weight: number;
+    isTag?: boolean;
     pinyin?: { revision: number; full: string; initials: string };
 }
 
@@ -67,11 +69,11 @@ function getIndexedLink(link: LinkItem): IndexedLink {
     const cached = searchIndex.get(link);
     if (cached) return cached;
     const fields: IndexedField[] = [];
-    const addField = (text: string | undefined, weight: number) => {
-        if (typeof text === 'string' && text) fields.push({ text, lower: text.toLowerCase(), weight });
+    const addField = (text: string | undefined, weight: number, isTag = false) => {
+        if (typeof text === 'string' && text) fields.push({ text, lower: text.toLowerCase(), weight, ...(isTag ? { isTag: true } : {}) });
     };
     addField(link.title, FIELD_WEIGHTS.title);
-    if (Array.isArray(link.tags)) link.tags.forEach(tag => addField(tag, FIELD_WEIGHTS.tag));
+    if (Array.isArray(link.tags)) link.tags.forEach(tag => addField(tag, FIELD_WEIGHTS.tag, true));
     addField(link.description, FIELD_WEIGHTS.description);
     addField(link.note, FIELD_WEIGHTS.note);
     addField(link.url, FIELD_WEIGHTS.url);
@@ -94,10 +96,11 @@ function getFieldPinyin(field: IndexedField) {
     return field.pinyin;
 }
 
-function scoreIndexedToken(indexed: IndexedLink, token: string, enablePinyin: boolean): number {
+function scoreIndexedToken(indexed: IndexedLink, token: string, enablePinyin: boolean, includeTags: boolean): number {
     let best = 0;
     const tryPinyin = enablePinyin && isPinyinToken(token);
     for (const field of indexed.fields) {
+        if (!includeTags && field.isTag) continue;
         if (best >= Math.round(field.weight * 1.4)) break;
         let score = 0;
         if (field.lower === token) score = Math.round(field.weight * 1.4);
@@ -112,12 +115,12 @@ function scoreIndexedToken(indexed: IndexedLink, token: string, enablePinyin: bo
     return best;
 }
 
-function scoreIndexedLink(indexed: IndexedLink, query: ParsedSearchQuery, enablePinyin: boolean): number {
+function scoreIndexedLink(indexed: IndexedLink, query: ParsedSearchQuery, enablePinyin: boolean, includeTags: boolean): number {
     let best = 0;
     for (const group of query.groups) {
         let score = 0;
         for (const token of group) {
-            const matched = scoreIndexedToken(indexed, token, enablePinyin);
+            const matched = scoreIndexedToken(indexed, token, enablePinyin, includeTags);
             if (!matched) {
                 score = 0;
                 break;
@@ -132,16 +135,17 @@ function scoreIndexedLink(indexed: IndexedLink, query: ParsedSearchQuery, enable
 export function scoreLink(link: LinkItem, query: string | ParsedSearchQuery, options: SearchOptions = {}): number {
     const parsed = typeof query === 'string' ? parseSearchQuery(query) : query;
     if (!parsed.groups.length) return 0;
-    return scoreIndexedLink(getIndexedLink(link), parsed, options.pinyin !== false && isPinyinLoaded());
+    return scoreIndexedLink(getIndexedLink(link), parsed, options.pinyin !== false && isPinyinLoaded(), options.includeTags !== false);
 }
 
 export function searchLinks(links: LinkItem[], query: string | ParsedSearchQuery, options: SearchOptions = {}): LinkItem[] {
     const parsed = typeof query === 'string' ? parseSearchQuery(query) : query;
     if (!parsed.groups.length) return links;
     const enablePinyin = options.pinyin !== false && isPinyinLoaded();
+    const includeTags = options.includeTags !== false;
     const scored: Array<{ link: LinkItem; score: number }> = [];
     for (const link of links) {
-        const score = scoreIndexedLink(getIndexedLink(link), parsed, enablePinyin);
+        const score = scoreIndexedLink(getIndexedLink(link), parsed, enablePinyin, includeTags);
         if (score > 0) scored.push({ link, score });
     }
     scored.sort((left, right) => right.score - left.score);

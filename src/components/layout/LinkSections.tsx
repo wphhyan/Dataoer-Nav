@@ -89,6 +89,7 @@ interface LinkSectionsProps {
   showGreeting?: boolean;
   showClock?: boolean;
   showHitokoto?: boolean;
+  showTags?: boolean;
   isSortingPinned: boolean;
   isSortingMode: string | null;
   isBatchEditMode: boolean;
@@ -156,6 +157,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   showGreeting = true,
   showClock = true,
   showHitokoto = true,
+  showTags = true,
   isSortingPinned,
   isSortingMode,
   isBatchEditMode,
@@ -357,6 +359,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       searchLanguage={language}
       isBatchEditMode={isBatchEditMode}
       isSelected={selectedLinks.has(link.id)}
+      showTags={showTags}
       readOnly={readOnly}
       health={healthResults[link.id] || null}
       onSelect={onLinkSelect}
@@ -900,7 +903,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         )}
 
         {/* 标签筛选栏 */}
-        {!isPrivateCategory && !isBatchEditMode && tagCounts.length > 0 && (
+        {showTags && !isPrivateCategory && !isBatchEditMode && tagCounts.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-3 pb-1" role="group" aria-label="按标签筛选">
             <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">{t('dashboard.tags')}</span>
             {tagCounts.slice(0, 24).map(({ tag, count }) => {

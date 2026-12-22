@@ -483,6 +483,52 @@ test('large card collections mount progressively and preserve category navigatio
   await expect(cards).toHaveCount(1);
 });
 
+test('link tags are hidden by default and can be enabled from appearance settings', async ({ page }) => {
+  await mockApi(page);
+  const tagOnlyData = {
+    links: [{
+      id: 'tag-only',
+      title: 'Tag Only Link',
+      url: 'https://tag-only.example',
+      categoryId: 'dev',
+      description: 'Clean card',
+      tags: ['uniquetag'],
+      createdAt: 1,
+      order: 0,
+    }],
+    categories: seedData.categories,
+  };
+  await seedLocalState(page, seedSettings, tagOnlyData);
+  await page.goto('/');
+
+  const scroll = page.locator('#ynav-main-scroll');
+  const card = scroll.locator('a[href="https://tag-only.example"]').first();
+  await expect(card).toBeVisible();
+  await expect(card.getByText('#uniquetag')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: '按标签筛选' })).toHaveCount(0);
+
+  const search = page.getByLabel('搜索站内链接或全网内容');
+  await search.fill('uniquetag');
+  await expect(scroll.locator('a[href="https://tag-only.example"]')).toHaveCount(0);
+  await search.fill('');
+
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '设置' });
+  await dialog.getByRole('button', { name: '外观', exact: true }).click();
+  await expect(dialog.getByText('高光动态')).toHaveCount(0);
+  const tagToggle = dialog.getByRole('button', { name: '显示链接标签' });
+  await expect(tagToggle).toHaveAttribute('aria-pressed', 'false');
+  await tagToggle.click();
+  await expect(tagToggle).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: '保存设置' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(card.getByText('#uniquetag')).toBeVisible();
+  await expect(page.getByRole('group', { name: '按标签筛选' })).toBeVisible();
+  await search.fill('uniquetag');
+  await expect(scroll.locator('a[href="https://tag-only.example"]')).toHaveCount(1);
+});
+
 test('legacy Gemini AI settings are scrubbed locally without sending requests', async ({ page }) => {
   await mockApi(page);
   await seedLocalState(page);

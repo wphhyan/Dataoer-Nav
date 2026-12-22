@@ -20,7 +20,7 @@ async function seedAnchors(page: Page, large: boolean, collapsed = false) {
       tags: index % 3 === 0 ? ['example', 'test'] : [], order: index,
     }));
   });
-  const settings = { siteMode: 'personal', language: 'zh', navigationLayout: 'stream', cardStyle: 'detailed', dashboardHeaderVersion: 1, showGreeting: false, showClock: false, showHitokoto: false, backgroundMotion: false };
+  const settings = { siteMode: 'personal', language: 'zh', navigationLayout: 'stream', cardStyle: 'detailed', dashboardHeaderVersion: 1, showGreeting: false, showClock: false, showHitokoto: false };
   const meta = { version: 1, updatedAt: 1, deviceId: 'anchor-test' };
   const data = { links, categories: allCategories };
   await page.addInitScript(({ data, settings, meta, collapsed, parentId, keys }) => {

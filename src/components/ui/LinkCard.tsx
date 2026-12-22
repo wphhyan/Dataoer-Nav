@@ -19,6 +19,7 @@ interface LinkCardProps {
     searchLanguage?: Language;
     isBatchEditMode: boolean;
     isSelected: boolean;
+    showTags?: boolean;
     readOnly?: boolean;
     health?: HealthResult | null;
     onSelect: (id: string, event?: React.MouseEvent) => void;
@@ -35,6 +36,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     searchLanguage,
     isBatchEditMode,
     isSelected,
+    showTags = true,
     readOnly = false,
     health,
     onSelect,
@@ -47,7 +49,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const safeHref = getSafeHref(activeRoute.url);
     const showRouteBadge = Boolean(!activeRoute.isFallback && activeRoute.routeName);
     const healthInfo: HealthResult | null = health ?? null;
-    const tags = Array.isArray(link.tags) ? normalizeTags(link.tags) : [];
+    const tags = showTags && Array.isArray(link.tags) ? normalizeTags(link.tags) : [];
     const healthMeta = healthInfo ? HEALTH_STATE_META[healthInfo.state] : null;
     const showHealthBadge = Boolean(healthInfo && healthMeta && isProblemHealthState(healthInfo.state));
     const healthToneClass = healthInfo?.state === 'dead'
@@ -115,11 +117,11 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const matchingDetails = React.useMemo(() => {
         if (!searchTerms.length) return [];
         const visible = [link.title, ...(isDetailedView && link.description ? [link.description] : []),
-            ...(!isCompactView ? normalizeTags(link.tags).slice(0, 3) : []), ...(showRouteBadge && activeRoute.routeName ? [activeRoute.routeName] : [])];
+            ...(!isCompactView ? tags.slice(0, 3) : []), ...(showRouteBadge && activeRoute.routeName ? [activeRoute.routeName] : [])];
         const remaining = new Set(searchTerms.filter(term => !visible.some(value => getSearchHighlightRanges(value, [term], searchPinyin).length)));
         const candidates: Array<{ field: 'description' | 'tag' | 'note' | 'url' | 'route'; text: string }> = [];
         if (!isDetailedView && link.description) candidates.push({ field: 'description', text: link.description });
-        normalizeTags(link.tags).slice(isCompactView ? 0 : 3).forEach(tag => candidates.push({ field: 'tag', text: tag }));
+        tags.slice(isCompactView ? 0 : 3).forEach(tag => candidates.push({ field: 'tag', text: tag }));
         if (link.note) candidates.push({ field: 'note', text: link.note });
         candidates.push({ field: 'url', text: link.url });
         if (Array.isArray(link.routes)) link.routes.forEach(route => {
@@ -136,7 +138,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             }
         }
         return details;
-    }, [link, isDetailedView, isCompactView, showRouteBadge, activeRoute.routeName, searchTerms, searchPinyin]);
+    }, [link, isDetailedView, isCompactView, showTags, showRouteBadge, activeRoute.routeName, searchTerms, searchPinyin]);
 
     const contentLayout = isDetailedView || isCompactView || matchingDetails.length > 0 ? 'flex-col' : 'items-center';
 

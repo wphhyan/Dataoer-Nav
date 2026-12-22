@@ -97,7 +97,6 @@ export interface SiteSettings {
   closeOnBackdrop?: boolean; // Allow closing modals by clicking the backdrop
   backgroundImage?: string; // Background image URL or data URL
   backgroundImageEnabled?: boolean; // Enable custom background image
-  backgroundMotion?: boolean; // Enable background highlight motion
   backgroundBlur?: number; // Custom background blur in px (0-32)
   backgroundMaskLight?: number; // Custom background overlay opacity in light mode (0-90%)
   backgroundMaskDark?: number; // Custom background overlay opacity in dark mode (0-90%)
@@ -105,6 +104,7 @@ export interface SiteSettings {
   showGreeting?: boolean;
   showClock?: boolean;
   showHitokoto?: boolean;
+  showTags?: boolean; // Show link tag badges, filters and editor fields (default off)
   routeRules?: NetworkRouteRule[];
   customIcons?: CustomIconItem[];
   customIconLibraries?: CustomIconLibrarySource[];

@@ -20,6 +20,7 @@ interface BatchPastePanelProps {
   categories: Category[];
   tagsText: string;
   onTagsTextChange: (value: string) => void;
+  showTags?: boolean;
 }
 
 const BatchPastePanel: React.FC<BatchPastePanelProps> = ({
@@ -36,7 +37,8 @@ const BatchPastePanel: React.FC<BatchPastePanelProps> = ({
   onCategoryChange,
   categories,
   tagsText,
-  onTagsTextChange
+  onTagsTextChange,
+  showTags = true
 }) => (
   <>
     <div className="flex-1 overflow-y-auto scrollbar-stable p-6 space-y-4">
@@ -66,7 +68,7 @@ const BatchPastePanel: React.FC<BatchPastePanelProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className={`grid grid-cols-1 gap-3 ${showTags ? 'sm:grid-cols-2' : ''}`}>
         <div className="space-y-1.5">
           <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">添加到分类</label>
           <select
@@ -81,6 +83,7 @@ const BatchPastePanel: React.FC<BatchPastePanelProps> = ({
             ))}
           </select>
         </div>
+        {showTags && (
         <div className="space-y-1.5">
           <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">统一标签（可选）</label>
           <input
@@ -91,6 +94,7 @@ const BatchPastePanel: React.FC<BatchPastePanelProps> = ({
             className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-blue-500 outline-none"
           />
         </div>
+        )}
       </div>
 
       {batchUrls.length > 0 && (

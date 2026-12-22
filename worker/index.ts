@@ -1964,7 +1964,8 @@ function pickPublicSiteSettings(settings: any) {
         cardStyle: settings.cardStyle,
         accentColor: settings.accentColor,
         grayScale: settings.grayScale,
-        language: settings.language === 'en' ? 'en' : 'zh'
+        language: settings.language === 'en' ? 'en' : 'zh',
+        ...(settings.showTags === true ? { showTags: true } : {})
     };
 }
 

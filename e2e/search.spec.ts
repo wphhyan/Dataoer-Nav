@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test';
 import { LOCAL_STORAGE_KEY, ONBOARDING_DONE_KEY, SITE_SETTINGS_KEY, SYNC_META_KEY, PRIVATE_VAULT_KEY, PRIVACY_GROUP_ENABLED_KEY, PRIVATE_CATEGORY_ID, SYNC_PASSWORD_KEY } from '../src/utils/constants';
 import { encryptPrivateVault } from '../src/utils/privateVault';
 
-const settings = { siteMode: 'personal', language: 'zh', navigationLayout: 'stream', cardStyle: 'detailed', showHitokoto: false };
+const settings = { siteMode: 'personal', language: 'zh', navigationLayout: 'stream', cardStyle: 'detailed', showHitokoto: false, showTags: true };
 const categories = [{ id: 'dev', name: '开发工具', icon: 'Folder' }];
 const link = (id: string, title: string, extra = {}) => ({ id, title, categoryId: 'dev', url: `https://search.example/${id}`, createdAt: 1, ...extra });
 const links = [

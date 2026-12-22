@@ -150,16 +150,21 @@ function App() {
       ...(previewSiteSettings.grayScale !== undefined ? { grayScale: previewSiteSettings.grayScale } : {}),
       ...(previewSiteSettings.backgroundImage !== undefined ? { backgroundImage: previewSiteSettings.backgroundImage } : {}),
       ...(previewSiteSettings.backgroundImageEnabled !== undefined ? { backgroundImageEnabled: previewSiteSettings.backgroundImageEnabled } : {}),
-      ...(previewSiteSettings.backgroundMotion !== undefined ? { backgroundMotion: previewSiteSettings.backgroundMotion } : {}),
       ...(previewSiteSettings.backgroundBlur !== undefined ? { backgroundBlur: previewSiteSettings.backgroundBlur } : {}),
       ...(previewSiteSettings.backgroundMaskLight !== undefined ? { backgroundMaskLight: previewSiteSettings.backgroundMaskLight } : {}),
       ...(previewSiteSettings.backgroundMaskDark !== undefined ? { backgroundMaskDark: previewSiteSettings.backgroundMaskDark } : {}),
       ...(previewSiteSettings.showGreeting !== undefined ? { showGreeting: previewSiteSettings.showGreeting } : {}),
       ...(previewSiteSettings.showClock !== undefined ? { showClock: previewSiteSettings.showClock } : {}),
       ...(previewSiteSettings.showHitokoto !== undefined ? { showHitokoto: previewSiteSettings.showHitokoto } : {}),
+      ...(previewSiteSettings.showTags !== undefined ? { showTags: previewSiteSettings.showTags } : {}),
       ...(previewSiteSettings.contentMaxWidth !== undefined ? { contentMaxWidth: previewSiteSettings.contentMaxWidth } : {}),
     };
   }, [siteSettings, previewSiteSettings]);
+
+  const showTags = effectiveSiteSettings.showTags === true;
+  useEffect(() => {
+    if (!showTags) setSelectedTags([]);
+  }, [showTags]);
 
   const handleContentWidthChange = useCallback((contentMaxWidth: number) => {
     updateSiteSettings({ contentMaxWidth });
@@ -262,6 +267,7 @@ function App() {
     setSidebarOpen,
     searchQuery: parsedSearch,
     pinyinReady,
+    showTags,
     ensureEditable,
     notify,
     confirm
@@ -349,10 +355,10 @@ function App() {
   );
 
   const tagFilteredLinks = useMemo(
-    () => filterLinksByTags(visibleLinks, selectedTags, tagFilterMode),
-    [visibleLinks, selectedTags, tagFilterMode]
+    () => (showTags ? filterLinksByTags(visibleLinks, selectedTags, tagFilterMode) : visibleLinks),
+    [visibleLinks, selectedTags, tagFilterMode, showTags]
   );
-  const availableTags = useMemo(() => collectAllTags(visibleLinks), [visibleLinks]);
+  const availableTags = useMemo(() => (showTags ? collectAllTags(visibleLinks) : []), [visibleLinks, showTags]);
 
   const pinnedLinks = useMemo(() => {
     const filteredPinnedLinks = tagFilteredLinks.filter(l => l.pinned);
@@ -376,7 +382,7 @@ function App() {
 
   const displayedLinks = useMemo(() => {
     if (parsedSearch.groups.length) {
-      return searchLinks(scopedLinks, parsedSearch, { pinyin: pinyinReady });
+      return searchLinks(scopedLinks, parsedSearch, { pinyin: pinyinReady, includeTags: showTags });
     }
 
     return scopedLinks.slice().sort((a, b) => {
@@ -384,7 +390,7 @@ function App() {
       const bOrder = b.order !== undefined ? b.order : b.createdAt;
       return aOrder - bOrder;
     });
-  }, [scopedLinks, parsedSearch, pinyinReady]);
+  }, [scopedLinks, parsedSearch, pinyinReady, showTags]);
 
   const activeDisplayedLinks = isPrivateView ? displayedPrivateLinks : displayedLinks;
 
@@ -1054,7 +1060,7 @@ function App() {
       });
     }
 
-    if (selectedTags.length > 0) {
+    if (showTags && selectedTags.length > 0) {
       commands.push({
         id: 'clear-tags-filter',
         group: '筛选',
@@ -1070,8 +1076,8 @@ function App() {
         id: 'ai-batch-organize',
         group: 'AI',
         title: 'AI 批量整理链接',
-        subtitle: '生成描述、标签与分类建议，先预览再应用',
-        keywords: 'ai 整理 标签 描述 分类 ollama lm studio',
+        subtitle: showTags ? '生成描述、标签与分类建议，先预览再应用' : '生成描述与分类建议，先预览再应用',
+        keywords: showTags ? 'ai 整理 标签 描述 分类 ollama lm studio' : 'ai 整理 描述 分类 ollama lm studio',
         icon: Sparkles,
         run: handleOpenAIBatch
       });
@@ -1131,6 +1137,7 @@ function App() {
     themeMode,
     effectiveSiteSettings.cardStyle,
     healthResults,
+    showTags,
     selectedTags.length,
     handleSidebarSelectCategory,
     handleAddLinkRequest,
@@ -1316,7 +1323,6 @@ function App() {
     ? rawBackgroundImage.replace(/["\\\r\n]/g, '')
     : '';
   const useCustomBackground = !!effectiveSiteSettings.backgroundImageEnabled && !!safeBackgroundImage;
-  const backgroundMotion = effectiveSiteSettings.backgroundMotion ?? false;
   const backgroundBlur = effectiveSiteSettings.backgroundBlur ?? 0;
   const backgroundMaskLight = effectiveSiteSettings.backgroundMaskLight ?? 15;
   const backgroundMaskDark = effectiveSiteSettings.backgroundMaskDark ?? 55;
@@ -1537,7 +1543,6 @@ function App() {
           backgroundBlur={backgroundBlur}
           backgroundMaskLight={backgroundMaskLight}
           backgroundMaskDark={backgroundMaskDark}
-          backgroundMotion={backgroundMotion}
         />}
 
         <div className="nav-frame relative flex flex-col h-full">
@@ -1643,6 +1648,7 @@ function App() {
               showGreeting={effectiveSiteSettings.showGreeting ?? true}
               showClock={effectiveSiteSettings.showClock ?? true}
               showHitokoto={effectiveSiteSettings.showHitokoto ?? true}
+              showTags={showTags}
               isSortingPinned={isSortingPinned}
               isSortingMode={isSortingMode}
               isBatchEditMode={effectiveIsBatchEditMode}
@@ -1726,6 +1732,7 @@ function App() {
                 : (selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID ? selectedCategory : undefined)
             }
             closeOnBackdrop={closeOnBackdrop}
+            showTags={showTags}
             customIcons={siteSettings.customIcons || []}
             customIconLibraries={siteSettings.customIconLibraries || []}
             disabledBuiltinIconLibraries={siteSettings.disabledBuiltinIconLibraries || []}
@@ -1746,6 +1753,7 @@ function App() {
             aiConfig={aiConfig}
             defaultCategoryId={PRIVATE_CATEGORY_ID}
             closeOnBackdrop={closeOnBackdrop}
+            showTags={showTags}
             customIcons={siteSettings.customIcons || []}
             customIconLibraries={siteSettings.customIconLibraries || []}
             disabledBuiltinIconLibraries={siteSettings.disabledBuiltinIconLibraries || []}
@@ -1790,6 +1798,7 @@ function App() {
             categories={visibleCategories}
             onApply={handleApplyOrganize}
             closeOnBackdrop={closeOnBackdrop}
+            showTags={showTags}
           />
         )}
         {helpOpen && (

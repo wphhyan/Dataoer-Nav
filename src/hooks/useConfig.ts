@@ -38,13 +38,13 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     closeOnBackdrop: false,
     backgroundImage: '',
     backgroundImageEnabled: false,
-    backgroundMotion: false,
     backgroundBlur: 0,
     backgroundMaskLight: 15,
     backgroundMaskDark: 55,
     showGreeting: true,
     showClock: true,
     showHitokoto: true,
+    showTags: false,
     routeRules: [],
     customIcons: [],
     customIconLibraries: [],
@@ -184,6 +184,9 @@ export const normalizeWidgets = (raw: unknown): SiteWidgets => {
 
 export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteSettings => {
     const incoming = raw && typeof raw === 'object' ? raw : {};
+    const cleanedIncoming: Partial<SiteSettings> & Record<string, unknown> = { ...incoming };
+    // 旧版“高光动态”已移除，读取旧配置时顺手清理，等待下次保存/同步写回。
+    delete cleanedIncoming.backgroundMotion;
     const cardStyle: CardStyle = incoming.cardStyle === 'simple'
         ? 'simple'
         : incoming.cardStyle === 'compact'
@@ -197,7 +200,7 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
 
     return {
         ...DEFAULT_SITE_SETTINGS,
-        ...incoming,
+        ...cleanedIncoming,
         title: typeof incoming.title === 'string' && incoming.title.trim() ? incoming.title : DEFAULT_SITE_SETTINGS.title,
         navTitle: typeof incoming.navTitle === 'string' && incoming.navTitle.trim() ? incoming.navTitle : DEFAULT_SITE_SETTINGS.navTitle,
         favicon: typeof incoming.favicon === 'string' ? incoming.favicon : DEFAULT_SITE_SETTINGS.favicon,
@@ -213,7 +216,6 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         closeOnBackdrop: incoming.closeOnBackdrop ?? DEFAULT_SITE_SETTINGS.closeOnBackdrop,
         backgroundImage: typeof incoming.backgroundImage === 'string' ? incoming.backgroundImage : DEFAULT_SITE_SETTINGS.backgroundImage,
         backgroundImageEnabled: incoming.backgroundImageEnabled ?? DEFAULT_SITE_SETTINGS.backgroundImageEnabled,
-        backgroundMotion: incoming.backgroundMotion ?? DEFAULT_SITE_SETTINGS.backgroundMotion,
         backgroundBlur: clampNumber(incoming.backgroundBlur, 0, 32, DEFAULT_SITE_SETTINGS.backgroundBlur ?? 0),
         backgroundMaskLight: clampNumber(incoming.backgroundMaskLight, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskLight ?? 15),
         backgroundMaskDark: clampNumber(incoming.backgroundMaskDark, 0, 90, DEFAULT_SITE_SETTINGS.backgroundMaskDark ?? 55),
@@ -221,6 +223,7 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         showGreeting: restoreDashboardHeader ? true : incoming.showGreeting ?? DEFAULT_SITE_SETTINGS.showGreeting,
         showClock: restoreDashboardHeader ? true : incoming.showClock ?? DEFAULT_SITE_SETTINGS.showClock,
         showHitokoto: incoming.showHitokoto ?? DEFAULT_SITE_SETTINGS.showHitokoto,
+        showTags: incoming.showTags === true,
         routeRules: sanitizeNetworkRouteRules(incoming.routeRules),
         customIcons: sanitizeCustomIcons(incoming.customIcons),
         customIconLibraries: sanitizeCustomIconLibraries(incoming.customIconLibraries),

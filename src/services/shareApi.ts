@@ -50,6 +50,7 @@ export interface SharedViewPayload {
     accentColor?: string;
     grayScale?: string;
     language?: 'zh' | 'en';
+    showTags?: boolean;
   };
   categories?: SharedCategory[];
   links?: SharedLink[];

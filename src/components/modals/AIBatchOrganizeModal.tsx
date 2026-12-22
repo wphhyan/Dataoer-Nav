@@ -15,6 +15,7 @@ interface AIBatchOrganizeModalProps {
   categories: Category[];
   onApply: (accepted: Record<string, LinkOrganizeSuggestion>) => void;
   closeOnBackdrop?: boolean;
+  showTags?: boolean;
 }
 
 interface SuggestionRow {
@@ -34,7 +35,8 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
   links,
   categories,
   onApply,
-  closeOnBackdrop = false
+  closeOnBackdrop = false,
+  showTags = true
 }) => {
   const { t } = useI18n();
   const [scope, setScope] = useState<'missing' | 'all'>('missing');
@@ -49,10 +51,10 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
 
   const candidates = useMemo(() => {
     const base = scope === 'missing'
-      ? links.filter(link => !link.description?.trim() || !(link.tags && link.tags.length > 0))
+      ? links.filter(link => !link.description?.trim() || (showTags && !(link.tags && link.tags.length > 0)))
       : links;
     return base.slice(0, MAX_BATCH_LINKS);
-  }, [links, scope]);
+  }, [links, scope, showTags]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -82,7 +84,7 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
           linkId: link.id,
           selected: true,
           description: suggestion.description || link.description || '',
-          tagsText: (suggestion.tags || link.tags || []).join(', '),
+          tagsText: showTags ? (suggestion.tags || link.tags || []).join(', ') : '',
           categoryId: suggestion.categoryId || link.categoryId
         });
         setRows([...nextRows]);
@@ -100,7 +102,7 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
     const accepted: Record<string, LinkOrganizeSuggestion> = {};
     rows.forEach(row => {
       if (!row.selected) return;
-      const tags = normalizeTags(row.tagsText);
+      const tags = showTags ? normalizeTags(row.tagsText) : [];
       accepted[row.linkId] = {
         ...(row.description.trim() ? { description: row.description.trim() } : {}),
         ...(tags.length > 0 ? { tags } : {}),
@@ -138,7 +140,7 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
               {t('aiBatch.title')}
             </h3>
             <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-              {t('aiBatch.subtitle')}
+              {showTags ? t('aiBatch.subtitle') : t('aiBatch.subtitleNoTags')}
             </p>
           </div>
           <button
@@ -167,7 +169,7 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
               aria-label={t('aiBatch.scopeAria')}
               className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-accent disabled:opacity-50"
             >
-              <option value="missing">{t('aiBatch.scopeMissing')}</option>
+              <option value="missing">{showTags ? t('aiBatch.scopeMissing') : t('aiBatch.scopeMissingNoTags')}</option>
               <option value="all">{t('aiBatch.scopeAll')}</option>
             </select>
             <span className="text-[11px] text-slate-400 dark:text-slate-500">
@@ -235,7 +237,7 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
                       <span className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{link.title}</span>
                       <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate ml-auto">{link.url}</span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className={`grid grid-cols-1 gap-2 ${showTags ? 'sm:grid-cols-2' : ''}`}>
                       <input
                         type="text"
                         value={row.description}
@@ -244,6 +246,7 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
                         aria-label={t('aiBatch.descriptionAria', { title: link.title })}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-accent"
                       />
+                      {showTags && (
                       <input
                         type="text"
                         value={row.tagsText}
@@ -252,6 +255,7 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
                         aria-label={t('aiBatch.tagsAria', { title: link.title })}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-accent"
                       />
+                      )}
                     </div>
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       <span>{t('aiBatch.categoryLabel')}</span>

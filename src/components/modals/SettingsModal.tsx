@@ -18,13 +18,13 @@ const VISUAL_PREVIEW_KEYS = new Set<keyof SiteSettings>([
   'grayScale',
   'backgroundImage',
   'backgroundImageEnabled',
-  'backgroundMotion',
   'backgroundBlur',
   'backgroundMaskLight',
   'backgroundMaskDark',
   'showGreeting',
   'showClock',
-  'showHitokoto'
+  'showHitokoto',
+  'showTags'
 ]);
 
 interface SettingsModalProps {
@@ -162,13 +162,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         grayScale: next.grayScale,
         backgroundImage: next.backgroundImage,
         backgroundImageEnabled: next.backgroundImageEnabled,
-        backgroundMotion: next.backgroundMotion,
         backgroundBlur: next.backgroundBlur,
         backgroundMaskLight: next.backgroundMaskLight,
         backgroundMaskDark: next.backgroundMaskDark,
         showGreeting: next.showGreeting,
         showClock: next.showClock,
-        showHitokoto: next.showHitokoto
+        showHitokoto: next.showHitokoto,
+        showTags: next.showTags === true
       });
     }
   };

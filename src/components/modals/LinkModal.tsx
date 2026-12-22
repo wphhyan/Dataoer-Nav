@@ -65,6 +65,7 @@ interface LinkModalProps {
   aiConfig: AIConfig;
   defaultCategoryId?: string;
   closeOnBackdrop?: boolean;
+  showTags?: boolean;
   customIcons?: CustomIconItem[];
   customIconLibraries?: CustomIconLibrarySource[];
   disabledBuiltinIconLibraries?: string[];
@@ -103,6 +104,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
   aiConfig,
   defaultCategoryId,
   closeOnBackdrop = true,
+  showTags = true,
   customIcons = EMPTY_CUSTOM_ICONS,
   customIconLibraries = EMPTY_CUSTOM_LIBRARIES,
   disabledBuiltinIconLibraries = EMPTY_DISABLED_LIBRARIES,
@@ -817,6 +819,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
               categories={categories}
               tagsText={tagsText}
               onTagsTextChange={setTagsText}
+              showTags={showTags}
             />
           ) : (
           <>
@@ -1279,6 +1282,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
             </div>
 
             {/* 4.5 Tags */}
+            {showTags && (
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5" htmlFor="ynav-link-tags">
                 <Tags size={12} />
@@ -1305,6 +1309,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                 </div>
               )}
             </div>
+            )}
 
             {/* 5. Collapsible More Options (Note & Icon Tone) */}
             <div className="rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/60 dark:bg-slate-800/30 overflow-hidden">
