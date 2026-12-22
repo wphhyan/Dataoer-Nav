@@ -51,7 +51,7 @@ interface UsePaletteCommandsOptions {
   onOpenWelcome: () => void;
 }
 
-export function usePaletteCommands({
+export function buildPaletteCommands({
   t,
   visibleCategories,
   visibleLinks,
@@ -81,7 +81,6 @@ export function usePaletteCommands({
   onOpenHelp,
   onOpenWelcome
 }: UsePaletteCommandsOptions): PaletteCommand[] {
-  return useMemo<PaletteCommand[]>(() => {
     const commands: PaletteCommand[] = [];
 
     visibleCategories.slice(0, 36).forEach(category => {
@@ -305,7 +304,70 @@ export function usePaletteCommands({
     );
 
     return commands;
-  }, [
+}
+
+export function usePaletteCommands(options: UsePaletteCommandsOptions): PaletteCommand[] {
+  const {
+    t,
+    visibleCategories,
+    visibleLinks,
+    displayedLinks,
+    isStreamMode,
+    isReadOnly,
+    isPrivateView,
+    themeMode,
+    cardStyle,
+    hasHealthResults,
+    showTags,
+    selectedTagsCount,
+    workspaces,
+    activeWorkspaceId,
+    onSelectCategory,
+    onAddLink,
+    onSetTheme,
+    onChangeViewMode,
+    onOpenSettings,
+    onOpenImport,
+    onOpenExport,
+    onRunHealthForLinks,
+    onClearHealth,
+    onClearTags,
+    onOpenAIBatch,
+    onSelectWorkspace,
+    onOpenHelp,
+    onOpenWelcome
+  } = options;
+
+  return useMemo<PaletteCommand[]>(() => buildPaletteCommands({
+    t,
+    visibleCategories,
+    visibleLinks,
+    displayedLinks,
+    isStreamMode,
+    isReadOnly,
+    isPrivateView,
+    themeMode,
+    cardStyle,
+    hasHealthResults,
+    showTags,
+    selectedTagsCount,
+    workspaces,
+    activeWorkspaceId,
+    onSelectCategory,
+    onAddLink,
+    onSetTheme,
+    onChangeViewMode,
+    onOpenSettings,
+    onOpenImport,
+    onOpenExport,
+    onRunHealthForLinks,
+    onClearHealth,
+    onClearTags,
+    onOpenAIBatch,
+    onSelectWorkspace,
+    onOpenHelp,
+    onOpenWelcome
+  }), [
     t,
     visibleCategories,
     visibleLinks,

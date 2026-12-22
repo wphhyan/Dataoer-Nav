@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { translate } from '../i18n';
 
+export const isSupportedBookmarkDropFile = (fileName: string): boolean => {
+  const lowerName = fileName.trim().toLowerCase();
+  return lowerName.endsWith('.html')
+    || lowerName.endsWith('.htm')
+    || lowerName.endsWith('.json');
+};
+
 interface UsePageFileDropOptions {
   disabled: boolean;
   ensureEditable: (actionName?: string) => boolean;
@@ -51,11 +58,7 @@ export function usePageFileDrop({
       setIsPageDragActive(false);
       const droppedFile = event.dataTransfer?.files?.[0];
       if (!droppedFile) return;
-      const lowerName = droppedFile.name.toLowerCase();
-      const isSupported = lowerName.endsWith('.html')
-        || lowerName.endsWith('.htm')
-        || lowerName.endsWith('.json');
-      if (!isSupported) {
+      if (!isSupportedBookmarkDropFile(droppedFile.name)) {
         onUnsupportedFile(translate('app.unsupportedDropFile'));
         return;
       }

@@ -12,7 +12,7 @@ export type BackupKeyMetadata = {
 };
 
 export interface KVNamespaceInterface {
-    get(key: string, type?: 'text' | 'json' | 'arrayBuffer' | 'stream'): Promise<any>;
+    get(key: string, type?: 'text' | 'json' | 'arrayBuffer' | 'stream'): Promise<unknown>;
     put(key: string, value: string, options?: { expirationTtl?: number; metadata?: BackupKeyMetadata }): Promise<void>;
     delete(key: string): Promise<void>;
     list(options?: { prefix?: string; cursor?: string }): Promise<{
@@ -45,12 +45,52 @@ export interface SyncMetadata {
     mutationId?: string;
 }
 
+export interface WorkerCategory {
+    id: string;
+    name?: string;
+    icon?: string;
+    parentId?: string;
+    hidden?: boolean;
+    [key: string]: unknown;
+}
+
+export interface WorkerLink {
+    id: string;
+    title?: string;
+    url?: string;
+    icon?: string;
+    iconTone?: string;
+    description?: string;
+    note?: string;
+    tags?: string[];
+    pinned?: boolean;
+    hidden?: boolean;
+    categoryId?: string;
+    createdAt?: number;
+    order?: number;
+    [key: string]: unknown;
+}
+
+export interface WorkerSiteSettings {
+    siteMode?: string;
+    title?: string;
+    navTitle?: string;
+    favicon?: string;
+    cardStyle?: string;
+    accentColor?: string;
+    grayScale?: string;
+    language?: string;
+    showTags?: boolean;
+    widgets?: unknown;
+    [key: string]: unknown;
+}
+
 export interface YNavSyncData {
-    links: any[];
-    categories: any[];
-    searchConfig?: any;
-    aiConfig?: any;
-    siteSettings?: any;
+    links: WorkerLink[];
+    categories: WorkerCategory[];
+    searchConfig?: Record<string, unknown>;
+    aiConfig?: Record<string, unknown>;
+    siteSettings?: WorkerSiteSettings;
     privateVault?: string;
     schemaVersion?: number;
     meta: SyncMetadata;

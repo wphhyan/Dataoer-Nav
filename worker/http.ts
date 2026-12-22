@@ -3,7 +3,7 @@ import { BoundedJsonResult, SYNC_API_VERSION, utf8Encoder } from './types';
 const BLOCKED_HOST_SUFFIXES = ['.local', '.localhost', '.internal', '.lan', '.home', '.home.arpa'];
 const BLOCKED_HOSTNAMES = new Set(['localhost', 'metadata.google.internal']);
 
-export function jsonResponse(data: any, status = 200): Response {
+export function jsonResponse(data: unknown, status = 200): Response {
     return new Response(JSON.stringify(data), {
         status,
         headers: {
@@ -34,7 +34,7 @@ export function rateLimitResponse(retryAfterSeconds: number): Response {
     });
 }
 
-export function proxyJsonResponse(data: any, status = 200): Response {
+export function proxyJsonResponse(data: unknown, status = 200): Response {
     return new Response(JSON.stringify(data), {
         status,
         headers: {

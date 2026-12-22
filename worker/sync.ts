@@ -156,7 +156,7 @@ async function handleGet(request: Request, env: Env): Promise<Response> {
     if (!writeAuth.ok && writeAuth.rateLimited) {
         return rateLimitResponse(writeAuth.retryAfterSeconds);
     }
-    const siteMode = (data as any)?.siteSettings?.siteMode;
+    const siteMode = data.siteSettings?.siteMode;
     const isWebmaster = siteMode === 'webmaster';
 
     if (!isWebmaster) {

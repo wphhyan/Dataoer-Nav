@@ -3,6 +3,7 @@ import {
     authenticateWritePassword,
     buildPublicMeta,
     buildSafeData,
+    isCategoryOrAncestorHidden,
     loadApiTokens,
     loadCurrentData,
     normalizeApiScopes,
@@ -23,10 +24,12 @@ import {
     SHARE_TOKEN_PATTERN,
     SYNC_API_VERSION,
     ShareRecord,
+    WorkerCategory,
+    WorkerSiteSettings,
     YNavSyncData
 } from './types';
 
-function pickPublicSiteSettings(settings: any) {
+function pickPublicSiteSettings(settings: WorkerSiteSettings | undefined) {
     if (!settings || typeof settings !== 'object') return {};
     return {
         title: settings.title,
@@ -40,16 +43,16 @@ function pickPublicSiteSettings(settings: any) {
     };
 }
 
-function getCategoryScopeIds(categories: any[], rootId?: string, includeAll = false): Set<string> {
+function getCategoryScopeIds(categories: WorkerCategory[], rootId?: string, includeAll = false): Set<string> {
     const ids = new Set<string>();
     if (includeAll || !rootId) {
-        categories.forEach((cat: any) => {
+        categories.forEach((cat) => {
             if (cat?.id) ids.add(String(cat.id));
         });
         return ids;
     }
-    const childrenByParent = new Map<string, any[]>();
-    categories.forEach((cat: any) => {
+    const childrenByParent = new Map<string, WorkerCategory[]>();
+    categories.forEach((cat) => {
         if (!cat?.parentId) return;
         const list = childrenByParent.get(cat.parentId) || [];
         list.push(cat);
@@ -70,23 +73,12 @@ function getCategoryScopeIds(categories: any[], rootId?: string, includeAll = fa
 }
 
 function buildSharePayload(data: YNavSyncData, share: ShareRecord) {
-    const allCategories = (data.categories || []) as any[];
-    const categoryById = new Map<string, any>();
-    allCategories.forEach((cat: any) => {
+    const allCategories = data.categories || [];
+    const categoryById = new Map<string, WorkerCategory>();
+    allCategories.forEach((cat) => {
         if (cat?.id) categoryById.set(cat.id, cat);
     });
-    const isCategoryHidden = (cat: any): boolean => {
-        const visited = new Set<string>();
-        let current: any = cat;
-        while (current) {
-            if (current.hidden) return true;
-            if (!current.parentId || visited.has(current.parentId)) return false;
-            visited.add(current.parentId);
-            current = categoryById.get(current.parentId);
-        }
-        return false;
-    };
-    const visibleCategories = allCategories.filter((cat: any) => !isCategoryHidden(cat));
+    const visibleCategories = allCategories.filter((cat) => !isCategoryOrAncestorHidden(cat, categoryById));
     const scopeIds = share.categoryId
         ? getCategoryScopeIds(visibleCategories, share.categoryId, false)
         : getCategoryScopeIds(visibleCategories, undefined, true);
@@ -94,17 +86,17 @@ function buildSharePayload(data: YNavSyncData, share: ShareRecord) {
         scopeIds.clear();
     }
     const scopedCategories = visibleCategories
-        .filter((cat: any) => scopeIds.has(String(cat.id)))
-        .map((cat: any) => ({
+        .filter((cat) => scopeIds.has(String(cat.id)))
+        .map((cat) => ({
             id: cat.id,
             name: cat.name,
             icon: cat.icon,
             ...(cat.parentId ? { parentId: cat.parentId } : {})
         }));
-    const scopedCategoryIds = new Set(scopedCategories.map((cat: any) => String(cat.id)));
+    const scopedCategoryIds = new Set(scopedCategories.map((cat) => String(cat.id)));
     const links = (data.links || [])
-        .filter((link: any) => !link?.hidden && scopedCategoryIds.has(String(link?.categoryId)))
-        .map((link: any) => ({
+        .filter((link) => !link?.hidden && scopedCategoryIds.has(String(link?.categoryId)))
+        .map((link) => ({
             id: link.id,
             title: link.title,
             url: link.url,
@@ -134,13 +126,15 @@ function buildSharePayload(data: YNavSyncData, share: ShareRecord) {
     };
 }
 
-function sanitizeShareRecord(raw: any): ShareRecord | null {
-    if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !SHARE_TOKEN_PATTERN.test(raw.id)) return null;
+function sanitizeShareRecord(raw: unknown): ShareRecord | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const candidate = raw as Record<string, unknown>;
+    if (typeof candidate.id !== 'string' || !SHARE_TOKEN_PATTERN.test(candidate.id)) return null;
     return {
-        id: raw.id,
-        ...(typeof raw.categoryId === 'string' ? { categoryId: raw.categoryId } : {}),
-        createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
-        ...(typeof raw.expiresAt === 'number' ? { expiresAt: raw.expiresAt } : {})
+        id: candidate.id,
+        ...(typeof candidate.categoryId === 'string' ? { categoryId: candidate.categoryId } : {}),
+        createdAt: typeof candidate.createdAt === 'number' ? candidate.createdAt : 0,
+        ...(typeof candidate.expiresAt === 'number' ? { expiresAt: candidate.expiresAt } : {})
     };
 }
 
@@ -289,21 +283,14 @@ export async function handleApiShares(request: Request, env: Env): Promise<Respo
         const categoryId = typeof body.categoryId === 'string' && body.categoryId.trim()
             ? body.categoryId.trim()
             : undefined;
-        if (categoryId && !(data.categories || []).some((cat: any) => cat?.id === categoryId)) {
+        if (categoryId && !(data.categories || []).some((cat) => cat?.id === categoryId)) {
             return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '分类不存在' }, 400);
         }
         if (categoryId) {
-            const categories = (data.categories || []) as any[];
-            const categoryById = new Map(categories.map((cat: any) => [cat?.id, cat]));
-            let current = categoryById.get(categoryId);
-            const visited = new Set<string>();
-            while (current) {
-                if (current.hidden) {
-                    return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '隐藏分类不能创建公开分享' }, 400);
-                }
-                if (!current.parentId || visited.has(current.parentId)) break;
-                visited.add(current.parentId);
-                current = categoryById.get(current.parentId);
+            const categories = data.categories || [];
+            const categoryById = new Map(categories.map((cat) => [cat.id, cat]));
+            if (isCategoryOrAncestorHidden(categoryById.get(categoryId), categoryById)) {
+                return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '隐藏分类不能创建公开分享' }, 400);
             }
         }
         const existingShares = await env.YNAV_WORKER_KV.list({ prefix: KV_SHARE_PREFIX });
@@ -359,7 +346,7 @@ export async function handleApiFeed(request: Request, env: Env): Promise<Respons
     const data = await loadCurrentData(env);
     const tokenRecord = await authenticateApiToken(request, env);
     const tokenCanRead = Boolean(tokenRecord && normalizeApiScopes(tokenRecord.scopes).some(scope => scope === 'read' || scope === 'write'));
-    const isWebmaster = (data?.siteSettings as any)?.siteMode === 'webmaster';
+    const isWebmaster = data?.siteSettings?.siteMode === 'webmaster';
     const writeAuth = await authenticateWritePassword(request, env);
     if (!writeAuth.ok && writeAuth.rateLimited) {
         return rateLimitResponse(writeAuth.retryAfterSeconds);
@@ -408,15 +395,15 @@ export async function handleApiFeed(request: Request, env: Env): Promise<Respons
     let links = safeData.links || [];
     if (categoryFilter) {
         const scope = getCategoryScopeIds(categories, categoryFilter, false);
-        categories = categories.filter((cat: any) => scope.has(String(cat.id)));
-        links = links.filter((link: any) => scope.has(String(link.categoryId)));
+        categories = categories.filter((cat) => scope.has(String(cat.id)));
+        links = links.filter((link) => scope.has(String(link.categoryId)));
     }
     if (tagFilter) {
-        links = links.filter((link: any) => Array.isArray(link.tags)
-            && link.tags.some((tag: unknown) => typeof tag === 'string' && tag.toLowerCase() === tagFilter));
+        links = links.filter((link) => Array.isArray(link.tags)
+            && link.tags.some((tag) => typeof tag === 'string' && tag.toLowerCase() === tagFilter));
     }
     if (query) {
-        links = links.filter((link: any) => {
+        links = links.filter((link) => {
             const haystack = [
                 link.title,
                 link.url,

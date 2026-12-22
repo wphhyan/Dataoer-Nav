@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.7] - 2026-12-22
+
+### 依赖小版本升级、Worker 类型收口与 Hook 测试
+- 在既有 semver 范围内升级补丁与小版本依赖：`react` / `react-dom` 至 `19.3.1`、`tailwindcss` / `@tailwindcss/vite` 至 `4.3.5`、`wrangler` 至 `4.176.2`、`@playwright/test` 至 `1.66.1`、`@vitejs/plugin-react` 至 `5.2.0`、`@cloudflare/workers-types` 至 `4.20260702.1`、`@types/node` 至 `22.20.8`（跳过破坏性大版本，`npm audit --omit=dev` 保持 0 漏洞）。
+- 清理 `worker/` 全目录 41 处 `any` 类型（清零）：在 `worker/types.ts` 定义 `WorkerCategory`、`WorkerLink`、`WorkerSiteSettings` 并收紧 `KVNamespaceInterface.get` 返回类型为 `Promise<unknown>`；同步更新 `worker/http.ts`、`worker/auth.ts`、`worker/sync.ts`、`worker/shares.ts`，并复用共享的 `isCategoryOrAncestorHidden` 消除重复逻辑。
+- 从 `src/hooks/usePageFileDrop.ts` 抽离 `isSupportedBookmarkDropFile`、从 `src/hooks/usePaletteCommands.ts` 抽离 `buildPaletteCommands`，并新增 `tests/hooksHelpers.test.mjs`（2 项单元测试）。
+- 通过 121 项单元/Worker 测试与 51 项 Playwright 端到端测试。
+
+完整提交记录：[v0.6.6...v0.6.7 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.6...v0.6.7)
+
 ## [v0.6.6] - 2026-12-22
 
 ### 本地凭据增强

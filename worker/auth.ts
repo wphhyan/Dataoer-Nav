@@ -8,6 +8,8 @@ import {
     KV_MAIN_DATA_KEY,
     PublicApiTokenRecord,
     SyncMetadata,
+    WorkerCategory,
+    WorkerSiteSettings,
     YNavSyncData,
     utf8Encoder
 } from './types';
@@ -204,12 +206,15 @@ export function normalizeApiScopes(raw: unknown): ApiTokenScope[] {
 export async function loadApiTokens(env: Env): Promise<ApiTokenRecord[]> {
     const raw = await env.YNAV_WORKER_KV.get(KV_API_TOKENS_KEY, 'json');
     if (!Array.isArray(raw)) return [];
-    return raw.filter((record: any) => (
-        record
-        && typeof record.id === 'string'
-        && typeof record.hash === 'string'
-        && Array.isArray(record.scopes)
-    )) as ApiTokenRecord[];
+    return raw.filter((record): record is ApiTokenRecord => {
+        if (!record || typeof record !== 'object') return false;
+        const candidate = record as Record<string, unknown>;
+        return (
+            typeof candidate.id === 'string'
+            && typeof candidate.hash === 'string'
+            && Array.isArray(candidate.scopes)
+        );
+    });
 }
 
 export function toPublicApiToken(record: ApiTokenRecord): PublicApiTokenRecord {
@@ -281,10 +286,28 @@ export function buildPublicMeta(meta: Partial<SyncMetadata> | undefined | null):
     };
 }
 
-export function buildPublicSiteSettings(settings: any): any {
+export function buildPublicSiteSettings(settings: WorkerSiteSettings | undefined): WorkerSiteSettings | undefined {
     if (!settings || typeof settings !== 'object') return settings;
     const { widgets: _widgets, ...rest } = settings;
     return rest;
+}
+
+/**
+ * 隐藏状态沿祖先链递归穿透（带 visited 防环），任意祖先隐藏则子孙分类及链接一并隐藏。
+ */
+export function isCategoryOrAncestorHidden(
+    cat: WorkerCategory | undefined,
+    categoryById: Map<string, WorkerCategory>
+): boolean {
+    const visited = new Set<string>();
+    let current: WorkerCategory | undefined = cat;
+    while (current) {
+        if (current.hidden) return true;
+        if (!current.parentId || visited.has(current.parentId)) return false;
+        visited.add(current.parentId);
+        current = categoryById.get(current.parentId);
+    }
+    return false;
 }
 
 export function buildSafeData(data: YNavSyncData, includeHidden: boolean): YNavSyncData {
@@ -301,28 +324,15 @@ export function buildSafeData(data: YNavSyncData, includeHidden: boolean): YNavS
         };
     }
 
-    const allCategories = (data.categories || []) as any[];
-    const categoryById = new Map<string, any>();
-    allCategories.forEach((cat: any) => {
+    const allCategories = data.categories || [];
+    const categoryById = new Map<string, WorkerCategory>();
+    allCategories.forEach((cat) => {
         if (cat?.id) categoryById.set(cat.id, cat);
     });
 
-    // 隐藏需要沿着祖先链递归穿透（带visited防环），任意祖先隐藏则子孙分类及链接一并隐藏
-    const isCategoryOrAncestorHidden = (cat: any): boolean => {
-        const visited = new Set<string>();
-        let current: any = cat;
-        while (current) {
-            if (current.hidden) return true;
-            if (!current.parentId || visited.has(current.parentId)) return false;
-            visited.add(current.parentId);
-            current = categoryById.get(current.parentId);
-        }
-        return false;
-    };
-
-    const visibleCategories = allCategories.filter((c: any) => !isCategoryOrAncestorHidden(c));
-    const visibleCategoryIds = new Set(visibleCategories.map((c: any) => c.id));
-    const visibleLinks = (data.links || []).filter((l: any) => {
+    const visibleCategories = allCategories.filter((c) => !isCategoryOrAncestorHidden(c, categoryById));
+    const visibleCategoryIds = new Set(visibleCategories.map((c) => c.id));
+    const visibleLinks = (data.links || []).filter((l) => {
         if (l?.hidden) return false;
         if (l?.categoryId && !visibleCategoryIds.has(l.categoryId)) return false;
         return true;
