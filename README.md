@@ -116,59 +116,119 @@ flowchart LR
   * PWA 缓存应用壳与静态资源、排除 `/api/*` 与 `/favicon/*`；同步 outbox 持久化最新待推送快照，断网恢复后自动同步，临时失败按 5 秒起步指数退避并遵守 `Retry-After`。同步请求最多等待 15 秒，鉴权失败和版本冲突暂停自动推送，重复发送同一设备的同一次变更不会再次增加云端版本。
   * 全局 ErrorBoundary 在渲染异常时提供本地数据复制/下载与重新加载入口；Playwright 端到端测试覆盖桌面搜索/工作区/命令面板/添加链接、首次使用向导、英文设置页无中文残留检查和移动端侧栏/只读分享页。
 
-## 快速上手与部署
+## 🚀 快速上手与部署
 
-### 本地运行
+### 💻 本地运行
 
-> 前置环境：**Node.js 22+**（与 GitHub Actions CI 一致）。本地模拟 Worker 与发布需先完成 Wrangler 登录（`npx wrangler login`）。
+> 前置环境：**Node.js 22+**（推荐 LTS，与 GitHub Actions CI 一致）和 npm。前端开发与本地 Worker 模拟不需要登录 Cloudflare；只有创建 KV、设置 Secret 和发布时才需要 Cloudflare 账号。
 
 ```bash
 git clone https://github.com/wphhyan/Dataoer-Nav.git
 cd Dataoer-Nav
-npm install
+npm install   # 如需与 CI 完全一致的锁定依赖，可改用 npm ci
 
-# 前端热更新开发（默认端口 3000）
+# ① 前端热更新开发（默认端口 3000）
 npm run dev
 
-# 运行单元/Worker 测试，或执行完整校验（类型检查 + 测试 + 生产构建）
+# ② 运行单元/Worker 测试，或执行完整校验（类型检查 + 测试 + 生产构建）
 npm test
 npm run check
 
-# 构建静态资源并在本地模拟 Worker 环境（需先登录 wrangler）
-# 脚本固定 --infer-origin-from-routes=false，确保本地请求仍以 localhost 免密写入
+# ③ 构建静态资源并在本地模拟 Worker 与 KV（无需登录 Cloudflare）
+# 脚本固定 --infer-origin-from-routes=false，确保 localhost 请求仍可免密写入
 npm run dev:workers
 
-# Playwright 端到端测试（本机使用已安装的 Chrome；CI 使用 Chromium）
+# ④ Playwright 端到端测试（本机使用已安装的 Google Chrome；CI 使用 Chromium）
 npm run test:e2e
 ```
 
-### 发布到 Cloudflare Workers
+- **前端预览**：打开 `http://localhost:3000`。
+- **本地 Worker 预览**：打开 `http://localhost:8787`，静态资源、`/api/v1/*` 接口与本地 KV 会一起运行。如使用 `wrangler.local.toml`，将第 ③ 步换为 `npm run build && npx wrangler dev -c wrangler.local.toml --infer-origin-from-routes=false`。
+- **本地模拟密码校验（可选）**：在项目根目录新建已被 `.gitignore` 忽略的 `.dev.vars` 并重启 `npm run dev:workers`：
 
-1. 创建用于存储导航数据的 KV 命名空间，并将输出的 `id` 填入 `wrangler.toml` 的 `[[kv_namespaces]]` 节点（如需在配置中保留自定义域名或个人 KV ID，建议复制一份为已忽略的 `wrangler.local.toml`）：
+  ```dotenv
+  SYNC_PASSWORD=你的本地测试密码
+  VIEW_PASSWORD=你的隐藏内容测试密码
+  ```
+
+  不配置 `.dev.vars` 时，只有 `localhost` / `127.0.0.1` / `::1` 免密可写；线上域名始终 fail-closed。
+
+### ☁️ 发布到 Cloudflare Workers
+
+整体流程：登录 Cloudflare → 创建 KV → 部署 Worker → 设置同步密码 → 打开站点并输入同一密码解锁（→ 可选绑定自定义域名）。
+
+#### 1. 🔑 登录并确认账号
+
+```bash
+npx wrangler login
+npx wrangler whoami
+```
+
+#### 2. 🗂️ 创建 KV 命名空间并绑定
 
 ```bash
 npm run kv:create
 ```
 
-2. 配置 Worker Secret 并发布。`SYNC_PASSWORD` 为线上必填，未配置时线上写入与同步会被拒绝（仅 localhost 本地开发可写）：
+终端会输出一段 `[[kv_namespaces]]` 配置和形如 `id = "..."` 的命名空间 ID。为避免把个人 KV ID 提交进仓库，推荐复制一份已被 `.gitignore` 忽略的本地配置，再把 ID 填进去：
 
 ```bash
-npx wrangler secret put SYNC_PASSWORD
-npm run deploy:workers
+cp wrangler.toml wrangler.local.toml
+# 编辑 wrangler.local.toml，将 id = "your-kv-namespace-id" 替换为刚才输出的真实 KV ID
 ```
 
-   若使用 `wrangler.local.toml`（尤其是修改了默认的 Worker 名称 `nav`），请在配置 Secret 时附加 `-c wrangler.local.toml`，并使用 `deploy:workers:local` 发布：
+> 也可以直接修改 `wrangler.toml`，但不要把自己的真实 KV ID 或域名提交到 Git。下文命令按使用 `wrangler.local.toml` 给出；若直接修改的是 `wrangler.toml`，请去掉命令中的 `-c wrangler.local.toml`，并把 `deploy:workers:local` 换成 `deploy:workers`。
+
+#### 3. 🚀 部署 Worker 与静态资源
 
 ```bash
-npx wrangler secret put SYNC_PASSWORD -c wrangler.local.toml
 npm run deploy:workers:local
 ```
 
-   （如需用 `wrangler.local.toml` 进行本地 Worker 预览，可运行 `npm run build && npx wrangler dev -c wrangler.local.toml --infer-origin-from-routes=false`。）
+脚本会依次执行类型检查、单元/Worker 测试和生产构建（输出到 `dist/`），然后把 `worker/index.ts`、`dist/` 静态资源与 KV 绑定一起部署。部署完成后，可在 Cloudflare Dashboard 的 **Workers & Pages → 对应 Worker → Settings → Domains & Routes** 找到默认的 `https://nav.<你的子域>.workers.dev` 地址（配置已开启 `workers_dev = true`）。
 
-3. 在 Worker 的 **Settings → Domains & Routes** 中绑定自定义域名（或在 `wrangler.local.toml` 中配置 `routes`）即可通过自有域名访问。
+#### 4. 🔐 设置同步密码（线上必填）
 
-### 绑定与密钥说明
+```bash
+npx wrangler secret put SYNC_PASSWORD -c wrangler.local.toml
+# 可选：站长只读模式下用于只读解锁隐藏分类与链接
+npx wrangler secret put VIEW_PASSWORD -c wrangler.local.toml
+```
+
+- 命令会提示输入 Secret 值，粘贴后回车即可，输入内容不会回显。
+- `SYNC_PASSWORD` 未配置时，线上写入、同步和需要站长权限的接口会按 fail-closed 拒绝（仅 `localhost` 本地开发例外）。
+- 建议先完成第 3 步部署，再执行 `secret put`；否则 Wrangler 会提示先创建一个空的草稿 Worker。Secret 更新后即时生效，无需重新部署。
+
+#### 5. ✅ 首次访问与验收
+
+打开 `https://nav.<你的子域>.workers.dev` 或已绑定的自定义域名：
+
+1. 首次进入会显示「输入同步密码解锁」，输入第 4 步设置的 `SYNC_PASSWORD`。若提示「站长尚未配置同步密码」，请回到第 4 步检查 Secret 名称拼写与登录账号。
+2. 解锁后进入导航首页。之后可在「设置 → 数据」确认同步状态并填写本机保存的同步密码，它必须与 Worker 的 `SYNC_PASSWORD` 保持一致；如需更换密码，先重新执行 `secret put`，再在设置中填入新密码。
+3. 可用以下命令快速确认部署是否正常（将域名换成你的实际地址）：
+
+   ```bash
+   curl -I https://nav.<你的子域>.workers.dev/
+   # 期望：HTTP 200，并带有 content-security-policy 等安全响应头
+
+   curl -i https://nav.<你的子域>.workers.dev/api/v1/feed
+   # 期望：默认个人模式下，未带 Token 时返回 401，且 Cache-Control: no-store
+   ```
+
+#### 6. 🌐 绑定自定义域名（可选）
+
+- **Cloudflare Dashboard**：进入 **Workers & Pages → 对应 Worker → Settings → Domains & Routes → Add → Custom Domain**，选择已托管在同一 Cloudflare 账号下的域名（例如 `nav.example.com`），等待证书与 DNS 自动生效。
+- **配置文件**：在 `wrangler.local.toml` 中取消注释并填写 `routes`：
+
+  ```toml
+  routes = [
+    { pattern = "nav.example.com", custom_domain = true }
+  ]
+  ```
+
+  保存后重新执行 `npm run deploy:workers:local`。
+
+### 📋 绑定与密钥说明
 
 | 名称 | 类型 | 作用与说明 |
 | :--- | :--- | :--- |
@@ -191,7 +251,7 @@ Dataoer-Nav/
 │   ├── sw.js                   # 应用壳 / 静态资源离线缓存
 │   └── _headers                # 静态资源缓存策略与全站安全响应头（CSP / HSTS 等）
 ├── extension/                  # MV3 浏览器扩展（安装说明见 extension/README.md）
-├── tests/                      # 单元与 Worker 测试（14 个测试文件及辅助模块）
+├── tests/                      # 单元与 Worker 测试（17 个 .test.mjs 文件及辅助模块）
 ├── e2e/                        # Playwright 端到端测试
 ├── docs/
 │   ├── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
