@@ -2,9 +2,14 @@ import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import ErrorBoundary from './components/ui/ErrorBoundary';
+import AppUpdateBanner from './components/ui/AppUpdateBanner';
 import { DialogProvider } from './components/ui/DialogProvider';
 import { detectInitialLanguage, ensureLanguageLoaded, setLanguage, translate } from './i18n';
+import { installVitePreloadErrorHandler } from './utils/chunkRecovery';
+import { bindServiceWorkerUpdates } from './utils/appUpdate';
 import './index.css';
+
+installVitePreloadErrorHandler();
 
 const SharedView = lazy(() => import('./components/SharedView'));
 
@@ -37,6 +42,7 @@ const renderApp = () => {
             <App />
           </DialogProvider>
         )}
+        <AppUpdateBanner />
       </ErrorBoundary>
     </React.StrictMode>
   );
@@ -55,8 +61,12 @@ if (
   && window.location.hostname !== '127.0.0.1'
 ) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((error) => {
-      console.warn('Service worker registration failed:', error);
-    });
+    navigator.serviceWorker.register('/sw.js')
+      .then((registration) => {
+        bindServiceWorkerUpdates(registration);
+      })
+      .catch((error) => {
+        console.warn('Service worker registration failed:', error);
+      });
   });
 }

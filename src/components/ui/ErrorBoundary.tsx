@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Copy, RefreshCw, Download } from 'lucide-react';
 import { translate } from '../../i18n';
+import { attemptChunkErrorReload, isChunkLoadError } from '../../utils/chunkRecovery';
 import {
   AI_CONFIG_KEY,
   PRIVACY_PASSWORD_KEY,
@@ -15,6 +16,7 @@ import {
 interface ErrorBoundaryState {
   hasError: boolean;
   message: string;
+  isChunkError: boolean;
   copied: boolean;
 }
 
@@ -55,18 +57,22 @@ const ReactComponent = React.Component as unknown as {
 };
 
 class ErrorBoundary extends ReactComponent {
-  state: ErrorBoundaryState = { hasError: false, message: '', copied: false };
+  state: ErrorBoundaryState = { hasError: false, message: '', isChunkError: false, copied: false };
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
     return {
       hasError: true,
       message: error instanceof Error ? error.message : String(error),
+      isChunkError: isChunkLoadError(error),
       copied: false
     };
   }
 
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
     console.error('[ErrorBoundary]', error, info);
+    if (isChunkLoadError(error)) {
+      attemptChunkErrorReload();
+    }
   }
 
   private handleCopy = async () => {
@@ -100,7 +106,9 @@ class ErrorBoundary extends ReactComponent {
           <div>
             <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100">{translate('errorBoundary.title')}</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 break-words">
-              {this.state.message || translate('errorBoundary.unknownError')}
+              {this.state.isChunkError
+                ? translate('errorBoundary.chunkLoadHint')
+                : (this.state.message || translate('errorBoundary.unknownError'))}
             </p>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">

@@ -958,3 +958,79 @@ test('English shared view lazy-loads SharedView and renders localized English la
   expect(requestedUrls.some(isSharedModule)).toBe(true);
   expect(requestedUrls.some(isEnModule)).toBe(true);
 });
+
+test('stale chunk preload error reloads once and blocks immediate reload loops', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'zh' });
+  await page.goto('/');
+  await expect(page.locator('#ynav-main-scroll')).toBeVisible();
+
+  let mainFrameNavigations = 0;
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) mainFrameNavigations += 1;
+  });
+
+  const firstPrevented = await Promise.all([
+    page.waitForEvent('load'),
+    page.evaluate(() => {
+      const event = new Event('vite:preloadError', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    }),
+  ]).then(([, prevented]) => prevented);
+
+  expect(firstPrevented).toBe(true);
+  await expect(page.locator('#ynav-main-scroll')).toBeVisible();
+  const navigationsAfterFirst = mainFrameNavigations;
+  expect(navigationsAfterFirst).toBe(1);
+
+  const reloadMarker = await page.evaluate(() => sessionStorage.getItem('ynav_chunk_reload_at'));
+  expect(reloadMarker).toBeTruthy();
+
+  const secondPrevented = await page.evaluate(() => {
+    const event = new Event('vite:preloadError', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(secondPrevented).toBe(false);
+  await page.waitForTimeout(400);
+  expect(mainFrameNavigations).toBe(navigationsAfterFirst);
+});
+
+test('app update banner displays in zh/en, dismisses, and reloads on click', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'zh' });
+  await page.goto('/');
+  await expect(page.locator('#ynav-main-scroll')).toBeVisible();
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('ynav:app-update-available', { detail: { source: 'entry' } }));
+  });
+  const banner = page.getByRole('status').filter({ hasText: '发现新版本，点击刷新' });
+  await expect(banner).toBeVisible();
+
+  await banner.getByRole('button', { name: '关闭新版本提示' }).click();
+  await expect(banner).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('ynav:app-update-available', { detail: { source: 'sw' } }));
+  });
+  await expect(banner).toBeVisible();
+  await Promise.all([
+    page.waitForEvent('load'),
+    banner.getByRole('button', { name: '刷新', exact: true }).click(),
+  ]);
+  await expect(page.locator('#ynav-main-scroll')).toBeVisible();
+
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const settingsDialog = page.getByRole('dialog', { name: '设置' });
+  await settingsDialog.getByRole('button', { name: 'English' }).click();
+  await settingsDialog.getByRole('button', { name: '保存设置' }).click();
+  await expect(page.getByRole('button', { name: 'Settings' }).first()).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('ynav:app-update-available', { detail: { source: 'entry' } }));
+  });
+  const enBanner = page.getByRole('status').filter({ hasText: 'New version available' });
+  await expect(enBanner).toBeVisible();
+  await expect(enBanner.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
+});

@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.4] - 2026-12-22
+
+### 部署稳定性与新版本提示
+- 新增 `src/utils/chunkRecovery.ts` 并在 `src/main.tsx` 监听 `vite:preloadError`、在 `ErrorBoundary` 兜底识别各浏览器动态模块/CSS 加载失败；通过 `sessionStorage` 15 秒冷却窗口保证部署后旧标签页最多自动刷新一次，离线或存储异常时不刷新，冷却期内放行给错误页显示清晰提示与手动重载按钮。
+- 新增 `src/utils/appUpdate.ts` 与左下角 `AppUpdateBanner.tsx`（主站与 `?share=` 只读分享页均生效，支持中英文、点击刷新与关闭），同时监测 Service Worker 更新与 `/` 入口 JS 哈希变化（切回标签页或每 30 分钟节流检测，即使 `sw.js` 未改也能及时发现新版）。
+- `public/sw.js` 升级至 `dataoer-nav-v3`：移除安装即静默 `skipWaiting()`，改为监听 `SKIP_WAITING` 消息，避免用户操作中途静态资源缓存被后台静默切换。
+- 新增 `tests/deployStability.test.mjs`（6 项单元测试）及 2 项 Playwright 端到端测试；通过 113 项单元/Worker 测试与 49 项 Playwright 端到端测试。
+
+完整提交记录：[v0.6.3...v0.6.4 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.3...v0.6.4)
+
 ## [v0.6.3] - 2026-12-22
 
 ### 核心大文件模块化拆分

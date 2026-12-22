@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'dataoer-nav-v2';
+const CACHE_VERSION = 'dataoer-nav-v3';
 // 单个缓存最多保留的条目数，避免历史哈希资源无限累积占用用户空间。
 const MAX_ASSET_ENTRIES = 80;
 const MAX_RUNTIME_ENTRIES = 60;
@@ -11,8 +11,13 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
       .then((cache) => cache.addAll(SHELL_FILES))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
