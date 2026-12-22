@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Copy, RefreshCw, Download } from 'lucide-react';
+import { translate } from '../../i18n';
 import {
   AI_CONFIG_KEY,
   PRIVACY_PASSWORD_KEY,
@@ -97,13 +98,13 @@ class ErrorBoundary extends ReactComponent {
             <AlertTriangle size={22} />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100">页面遇到异常</h1>
+            <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100">{translate('errorBoundary.title')}</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 break-words">
-              {this.state.message || '渲染时发生未知错误'}
+              {this.state.message || translate('errorBoundary.unknownError')}
             </p>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            可以先把本地数据复制或下载备份，再重新加载页面。
+            {translate('errorBoundary.backupHint')}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -112,7 +113,7 @@ class ErrorBoundary extends ReactComponent {
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
             >
               <Copy size={14} />
-              {this.state.copied ? '已复制' : '复制本地数据'}
+              {this.state.copied ? translate('common.copied') : translate('errorBoundary.copyLocalData')}
             </button>
             <button
               type="button"
@@ -120,7 +121,7 @@ class ErrorBoundary extends ReactComponent {
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
             >
               <Download size={14} />
-              下载备份
+              {translate('errorBoundary.downloadBackup')}
             </button>
             <button
               type="button"
@@ -128,7 +129,7 @@ class ErrorBoundary extends ReactComponent {
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-accent text-white hover:bg-accent/90 ml-auto"
             >
               <RefreshCw size={14} />
-              重新加载
+              {translate('errorBoundary.reload')}
             </button>
           </div>
         </div>

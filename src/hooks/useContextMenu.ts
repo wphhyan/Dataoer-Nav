@@ -4,6 +4,7 @@ import { generateId } from '../utils/id';
 import { resolveLinkActiveUrl } from '../utils/linkRoutes';
 import { getSafeHref } from '../utils/urlSafety';
 import { useDialog } from '../components/ui/DialogProvider';
+import { translate } from '../i18n';
 
 interface ContextMenuState {
     isOpen: boolean;
@@ -70,9 +71,9 @@ export function useContextMenu({
         const activeUrl = resolveLinkActiveUrl(contextMenu.link, activeRouteName).url;
 
         navigator.clipboard.writeText(activeUrl)
-            .then(() => notify('已复制链接', 'success'))
+            .then(() => notify(translate('contextMenu.copiedLink'), 'success'))
             .catch(err => {
-                console.error('复制链接失败:', err);
+                console.error('Failed to copy link:', err);
             });
 
         closeContextMenu();
@@ -90,9 +91,9 @@ export function useContextMenu({
         const safeHref = getSafeHref(url);
         if (safeHref) {
             navigator.clipboard.writeText(safeHref)
-                .then(() => notify('已复制线路地址', 'success'))
+                .then(() => notify(translate('contextMenu.copiedRoute'), 'success'))
                 .catch(err => {
-                    console.error('复制线路地址失败:', err);
+                    console.error('Failed to copy route URL:', err);
                 });
         }
         closeContextMenu();
@@ -109,10 +110,10 @@ export function useContextMenu({
         const targetLink = contextMenu.link;
 
         const shouldDelete = await confirm({
-            title: '删除链接',
-            message: `确定要删除"${targetLink.title}"吗？`,
-            confirmText: '删除',
-            cancelText: '取消',
+            title: translate('contextMenu.deleteTitle'),
+            message: translate('contextMenu.deleteConfirm', undefined, { title: targetLink.title }),
+            confirmText: translate('common.delete'),
+            cancelText: translate('common.cancel'),
             variant: 'danger'
         });
 
@@ -183,7 +184,7 @@ export function useContextMenu({
             ...contextMenu.link,
             id: generateId(),
             createdAt: Date.now(),
-            title: `${contextMenu.link.title} (副本)`,
+            title: translate('contextMenu.copySuffix', undefined, { title: contextMenu.link.title }),
             pinned: false, // Default to unpinned for duplicate? Or copy state? Let's unpin to be safe/clean.
         };
         const updatedLinks = [...links, newLink];

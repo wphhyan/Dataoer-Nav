@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { LinkItem, Category } from '../types';
 import { useDialog } from '../components/ui/DialogProvider';
 import { computeNextSelection } from '../utils/batchSelection';
+import { translate } from '../i18n';
 
 interface UseBatchEditProps {
     links: LinkItem[];
@@ -77,15 +78,15 @@ export function useBatchEdit({
 
     const handleBatchDelete = useCallback(async () => {
         if (selectedLinks.size === 0) {
-            notify('请先选择要删除的链接', 'warning');
+            notify(translate('batchEdit.selectToDelete'), 'warning');
             return;
         }
 
         const shouldDelete = await confirm({
-            title: '删除链接',
-            message: `确定要删除选中的 ${selectedLinks.size} 个链接吗？`,
-            confirmText: '删除',
-            cancelText: '取消',
+            title: translate('contextMenu.deleteTitle'),
+            message: translate('batchEdit.deleteConfirm', undefined, { count: selectedLinks.size }),
+            confirmText: translate('common.delete'),
+            cancelText: translate('common.cancel'),
             variant: 'danger'
         });
 
@@ -104,7 +105,7 @@ export function useBatchEdit({
 
     const handleBatchMove = useCallback((targetCategoryId: string) => {
         if (selectedLinks.size === 0) {
-            notify('请先选择要移动的链接', 'warning');
+            notify(translate('batchEdit.selectToMove'), 'warning');
             return;
         }
 
@@ -119,7 +120,7 @@ export function useBatchEdit({
 
     const handleBatchPin = useCallback(() => {
         if (selectedLinks.size === 0) {
-            notify('请先选择要置顶的链接', 'warning');
+            notify(translate('batchEdit.selectToPin'), 'warning');
             return;
         }
 
@@ -140,7 +141,7 @@ export function useBatchEdit({
         });
 
         if (orderMap.size === 0) {
-            notify('所选链接已置顶', 'info');
+            notify(translate('batchEdit.alreadyPinned'), 'info');
             return;
         }
 

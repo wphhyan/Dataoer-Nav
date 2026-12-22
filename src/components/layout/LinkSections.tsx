@@ -612,14 +612,14 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     try {
       const success = await onPrivateUnlock(privatePassword);
       if (!success) {
-        setPrivateUnlockError('解锁失败，请检查密码');
+        setPrivateUnlockError(t('privateVault.unlockFailed'));
       } else {
         setPrivatePassword('');
       }
     } finally {
       setIsPrivateUnlocking(false);
     }
-  }, [onPrivateUnlock, privatePassword]);
+  }, [onPrivateUnlock, privatePassword, t]);
 
   const readHitokotoCache = () => {
     const parsed = safeGetJsonStorage<{ date?: string; data?: HitokotoPayload } | null>(HITOKOTO_CACHE_KEY, null);
@@ -654,13 +654,13 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       writeHitokotoCache(normalized);
     } catch (error) {
       if (notifyOnError) {
-        notify('获取一言失败，请稍后再试。', 'warning');
+        notify(t('sections.hitokotoFailed'), 'warning');
       }
     } finally {
       hitokotoFetchingRef.current = false;
       setIsHitokotoLoading(false);
     }
-  }, [notify]);
+  }, [notify, t]);
 
   React.useEffect(() => {
     if (!showHitokoto) return;
@@ -681,25 +681,25 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     if (from && fromWho) return `${from} · ${fromWho}`;
     if (from) return from;
     if (fromWho) return fromWho;
-    return '佚名';
-  }, [hitokoto]);
+    return t('sections.anonymous');
+  }, [hitokoto, t]);
 
   const hitokotoText = hitokoto?.hitokoto?.trim() || '';
   const activeCategory = React.useMemo(() => {
     if (isPrivateCategory) {
-      return { name: '隐私分组', icon: 'Lock' };
+      return { name: t('sidebar.privacyGroup'), icon: 'Lock' };
     }
     return categories.find((c) => c.id === selectedCategory) || null;
-  }, [categories, isPrivateCategory, selectedCategory]);
+  }, [categories, isPrivateCategory, selectedCategory, t]);
 
   const handleCopyHitokoto = async () => {
     if (!hitokotoText) return;
     const textToCopy = hitokotoAuthor ? `${hitokotoText} — ${hitokotoAuthor}` : hitokotoText;
     try {
       await navigator.clipboard.writeText(textToCopy);
-      notify('已复制到剪贴板', 'success');
+      notify(t('sections.copiedClipboard'), 'success');
     } catch (error) {
-      notify('复制失败，请手动复制。', 'warning');
+      notify(t('sections.copyFailed'), 'warning');
     }
   };
 
@@ -781,40 +781,40 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const renderBatchToolbar = (compact = false) => (
     <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg">
       <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-        批量编辑
+        {t('batchEdit.title')}
       </span>
       <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
-        已选 {selectedLinksCount}
+        {t('batchEdit.selectedCount', { count: selectedLinksCount })}
       </span>
       {!compact && (
         <span className="hidden md:inline text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap ml-1">
-          Shift+点连选 · Esc 退出
+          {t('batchEdit.shortcutHint')}
         </span>
       )}
       <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-1"></div>
       <button
         onClick={onBatchPin}
         className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-accent hover:bg-accent/10 transition-colors"
-        title="批量置顶"
+        title={t('batchEdit.pinTitle')}
       >
         <Pin size={13} />
-        <span>置顶</span>
+        <span>{t('batchEdit.pin')}</span>
       </button>
       <button
         onClick={onBatchDelete}
         className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-        title="批量删除"
+        title={t('batchEdit.deleteTitle')}
       >
         <Trash2 size={13} />
-        <span>删除</span>
+        <span>{t('common.delete')}</span>
       </button>
       <button
         onClick={onSelectAll}
         className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
-        title="全选/取消全选"
+        title={t('batchEdit.toggleAllTitle')}
       >
         <CheckSquare size={13} />
-        <span>{selectedLinksCount === displayedLinks.length && displayedLinks.length > 0 ? '取消全选' : '全选'}</span>
+        <span>{selectedLinksCount === displayedLinks.length && displayedLinks.length > 0 ? t('common.deselectAll') : t('common.selectAll')}</span>
       </button>
       <div
         className="relative"
@@ -824,16 +824,16 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         <button
           ref={moveMenuButtonRef}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors"
-          title="批量移动"
+          title={t('batchEdit.moveTitle')}
         >
           <Upload size={13} />
-          <span>移动</span>
+          <span>{t('batchEdit.move')}</span>
         </button>
       </div>
       <button
         onClick={onToggleBatchEditMode}
         className="p-1.5 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-        title="退出批量编辑"
+        title={t('batchEdit.exitTitle')}
       >
         <X size={14} />
       </button>
@@ -872,7 +872,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               onClick={onRunHealthCheckCurrent}
               disabled={isHealthChecking}
               className="rounded-full border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-medium hover:text-accent hover:border-accent/50 disabled:opacity-50 transition-colors"
-              title="检查当前筛选结果中的链接"
+              title={t('sections.checkCurrentTitle')}
             >
               {t('dashboard.checkCurrent')}
             </button>
@@ -881,7 +881,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               onClick={onRunHealthCheckAll}
               disabled={isHealthChecking}
               className="rounded-full border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-medium hover:text-accent hover:border-accent/50 disabled:opacity-50 transition-colors"
-              title="检查全部可见链接"
+              title={t('sections.checkAllTitle')}
             >
               {t('dashboard.checkAll')}
             </button>
@@ -904,7 +904,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
         {/* 标签筛选栏 */}
         {showTags && !isPrivateCategory && !isBatchEditMode && tagCounts.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-3 pb-1" role="group" aria-label="按标签筛选">
+          <div className="flex flex-wrap items-center gap-1.5 pt-3 pb-1" role="group" aria-label={t('sections.filterByTagsAria')}>
             <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">{t('dashboard.tags')}</span>
             {tagCounts.slice(0, 24).map(({ tag, count }) => {
               const active = selectedTagList.some(item => item.toLowerCase() === tag.toLowerCase());
@@ -931,7 +931,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   type="button"
                   onClick={() => onTagFilterModeChange?.(tagMode === 'and' ? 'or' : 'and')}
                   className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 transition-colors"
-                  title="切换多个标签的匹配方式"
+                  title={t('sections.toggleTagModeTitle')}
                 >
                   {tagMode === 'and' ? t('dashboard.matchAllTags') : t('dashboard.matchAnyTag')}
                 </button>
@@ -985,7 +985,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                       )}
                       {isParentCollapsed && (
                         <span className="text-xs text-slate-400 dark:text-slate-500 shrink-0">
-                          已折叠
+                          {t('dashboard.collapsed')}
                         </span>
                       )}
                     </button>
@@ -998,10 +998,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                               type="button"
                               onClick={() => handleToggleAllStreamChildren(childIds, !allChildrenCollapsed)}
                               className="hidden sm:flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
-                              title={allChildrenCollapsed ? '展开所有子分类' : '折叠所有子分类'}
+                              title={allChildrenCollapsed ? t('sections.expandAllChildren') : t('sections.collapseAllChildren')}
                             >
                               {allChildrenCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                              <span>{allChildrenCollapsed ? '全部展开' : '全部折叠'}</span>
+                              <span>{allChildrenCollapsed ? t('dashboard.expandAll') : t('dashboard.collapseAll')}</span>
                             </button>
                           )}
 
@@ -1013,7 +1013,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                 className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
                               >
                                 <CheckCircle size={13} />
-                                <span>保存排序</span>
+                                <span>{t('dashboard.saveSort')}</span>
                               </button>
                               <button
                                 type="button"
@@ -1021,7 +1021,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                 className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 transition-colors"
                               >
                                 <X size={13} />
-                                <span>取消</span>
+                                <span>{t('common.cancel')}</span>
                               </button>
                             </div>
                           ) : !isAnySorting && (
@@ -1031,10 +1031,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                   type="button"
                                   onClick={() => onStartCategorySorting?.(section.category.id)}
                                   className="flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
-                                  title={`排序「${section.category.name}」`}
+                                  title={t('sections.sortCategoryTitle', { name: section.category.name })}
                                 >
                                   <ArrowUpDown size={12} />
-                                  <span className="hidden sm:inline">排序</span>
+                                  <span className="hidden sm:inline">{t('dashboard.sort')}</span>
                                 </button>
                               )}
                               {section.totalCount > 0 && (
@@ -1042,17 +1042,17 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                   type="button"
                                   onClick={onToggleBatchEditMode}
                                   className="px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
-                                  title="批量编辑"
+                                  title={t('batchEdit.title')}
                                 >
-                                  批量
+                                  {t('batchEdit.short')}
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => onAddLinkInCategory?.(section.category.id)}
                                 className="p-1.5 rounded-full border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
-                                title={`添加到「${section.category.name}」`}
-                                aria-label={`添加到「${section.category.name}」`}
+                                title={t('sections.addToCategoryTitle', { name: section.category.name })}
+                                aria-label={t('sections.addToCategoryTitle', { name: section.category.name })}
                               >
                                 <Plus size={13} />
                               </button>
@@ -1065,8 +1065,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                         type="button"
                         onClick={() => handleToggleStreamBlock(section.category.id)}
                         className="p-1.5 rounded-full text-slate-400 hover:text-accent hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors"
-                        title={isParentCollapsed ? '展开分类' : '折叠分类'}
-                        aria-label={isParentCollapsed ? '展开分类' : '折叠分类'}
+                        title={isParentCollapsed ? t('sections.expandCategory') : t('sections.collapseCategory')}
+                        aria-label={isParentCollapsed ? t('sections.expandCategory') : t('sections.collapseCategory')}
                         aria-expanded={!isParentCollapsed}
                       >
                         {isParentCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
@@ -1079,7 +1079,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     !hasChildren ? (
                       section.ownLinks.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-slate-200/80 dark:border-slate-700/70 px-4 py-3 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
-                          <span>该分类暂无链接</span>
+                          <span>{t('sections.emptyCategory')}</span>
                           {!readOnly && (
                             <button
                               type="button"
@@ -1087,7 +1087,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                               className="inline-flex items-center gap-1 text-accent hover:underline font-medium"
                             >
                               <Plus size={12} />
-                              <span>添加链接</span>
+                              <span>{t('header.addLink')}</span>
                             </button>
                           )}
                         </div>
@@ -1158,7 +1158,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                   </span>
                                   {isChildCollapsed && (
                                     <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
-                                      已折叠
+                                      {t('dashboard.collapsed')}
                                     </span>
                                   )}
                                 </button>
@@ -1173,7 +1173,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                           className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
                                         >
                                           <CheckCircle size={12} />
-                                          <span>保存排序</span>
+                                          <span>{t('dashboard.saveSort')}</span>
                                         </button>
                                         <button
                                           type="button"
@@ -1181,7 +1181,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                           className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 transition-colors"
                                         >
                                           <X size={12} />
-                                          <span>取消</span>
+                                          <span>{t('common.cancel')}</span>
                                         </button>
                                       </div>
                                     ) : !isAnySorting && (
@@ -1191,18 +1191,18 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                             type="button"
                                             onClick={() => onStartCategorySorting?.(child.category.id)}
                                             className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
-                                            title={`排序「${child.category.name}」`}
+                                            title={t('sections.sortCategoryTitle', { name: child.category.name })}
                                           >
                                             <ArrowUpDown size={11} />
-                                            <span className="hidden sm:inline">排序</span>
+                                            <span className="hidden sm:inline">{t('dashboard.sort')}</span>
                                           </button>
                                         )}
                                         <button
                                           type="button"
                                           onClick={() => onAddLinkInCategory?.(child.category.id)}
                                           className="p-1 rounded-full border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
-                                          title={`添加到「${child.category.name}」`}
-                                          aria-label={`添加到「${child.category.name}」`}
+                                          title={t('sections.addToCategoryTitle', { name: child.category.name })}
+                                          aria-label={t('sections.addToCategoryTitle', { name: child.category.name })}
                                         >
                                           <Plus size={12} />
                                         </button>
@@ -1214,8 +1214,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                     type="button"
                                     onClick={() => handleToggleStreamBlock(child.category.id)}
                                     className="p-1 rounded-full text-slate-400 hover:text-accent hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors"
-                                    title={isChildCollapsed ? '展开子分类' : '折叠子分类'}
-                                    aria-label={isChildCollapsed ? '展开子分类' : '折叠子分类'}
+                                    title={isChildCollapsed ? t('sections.expandSubcategory') : t('sections.collapseSubcategory')}
+                                    aria-label={isChildCollapsed ? t('sections.expandSubcategory') : t('sections.collapseSubcategory')}
                                     aria-expanded={!isChildCollapsed}
                                   >
                                     {isChildCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
@@ -1226,7 +1226,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                               {!isChildCollapsed && (
                                 child.links.length === 0 ? (
                                   <div className="rounded-xl border border-dashed border-slate-200/80 dark:border-slate-700/70 px-4 py-2.5 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
-                                    <span>该子分类暂无链接</span>
+                                    <span>{t('sections.emptySubcategory')}</span>
                                     {!readOnly && (
                                       <button
                                         type="button"
@@ -1234,7 +1234,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                         className="inline-flex items-center gap-1 text-accent hover:underline font-medium"
                                       >
                                         <Plus size={12} />
-                                        <span>添加链接</span>
+                                        <span>{t('header.addLink')}</span>
                                       </button>
                                     )}
                                   </div>
@@ -1290,8 +1290,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 )}
                 <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">
                   {selectedCategory === 'all'
-                    ? (searchQuery ? '搜索结果' : '所有链接')
-                    : (activeCategory?.name || '未命名分类')
+                    ? (searchQuery ? t('sections.searchResults') : t('sections.allLinks'))
+                    : (activeCategory?.name || t('sections.unnamedCategory'))
                   }
                 </h2>
                 {(displayedLinks.length > 0 || hasSearchQuery) && (
@@ -1310,7 +1310,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 bg-white dark:bg-slate-800"
                   >
                     <ArrowLeft size={13} />
-                    <span>返回全部导航</span>
+                    <span>{t('sections.backToAll')}</span>
                   </button>
                 )}
                 {searchQuery.trim() && onClearSearch && (
@@ -1320,7 +1320,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 bg-white dark:bg-slate-800"
                   >
                     <X size={13} />
-                    <span>清空搜索</span>
+                    <span>{t('sections.clearSearch')}</span>
                   </button>
                 )}
                 {categoryGroups && categoryGroups.length >= 2 && !isSortingMode && (
@@ -1328,10 +1328,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     type="button"
                     onClick={handleToggleAllSubgroups}
                     className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-full transition-colors border border-slate-200/70 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white dark:bg-slate-800"
-                    title={allSubgroupsCollapsed ? '展开所有子分组' : '折叠所有子分组'}
+                    title={allSubgroupsCollapsed ? t('sections.expandAllSubgroups') : t('sections.collapseAllSubgroups')}
                   >
                     {allSubgroupsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                    <span>{allSubgroupsCollapsed ? '全部展开' : '全部折叠'}</span>
+                    <span>{allSubgroupsCollapsed ? t('dashboard.expandAll') : t('dashboard.collapseAll')}</span>
                   </button>
                 )}
 
@@ -1341,9 +1341,9 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                       <button
                         onClick={onToggleBatchEditMode}
                         className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-accent hover:border-accent/50 focus:ring-accent/50 bg-white dark:bg-slate-800"
-                        title="批量编辑"
+                        title={t('batchEdit.title')}
                       >
-                        批量编辑
+                        {t('batchEdit.title')}
                       </button>
                     ) : (
                       renderBatchToolbar()
@@ -1367,7 +1367,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     type="password"
                     value={privatePassword}
                     onChange={(e) => setPrivatePassword(e.target.value)}
-                    placeholder="请输入密码"
+                    placeholder={t('privateVault.passwordPlaceholder')}
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-accent/20 focus:border-accent transition-all"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -1384,7 +1384,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                     disabled={isPrivateUnlocking}
                     className="mt-3 w-full px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white hover:bg-accent/90 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    {isPrivateUnlocking ? '解锁中...' : '解锁'}
+                    {isPrivateUnlocking ? t('privateVault.unlocking') : t('unlock.submit')}
                   </button>
                 </div>
               </div>
@@ -1394,9 +1394,9 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   <div className="p-4 rounded-full bg-slate-100 dark:bg-slate-800 mb-4">
                     <Search size={32} className="opacity-40" />
                   </div>
-                  <p className="text-sm">没有找到相关内容</p>
+                  <p className="text-sm">{t('sections.emptyGeneric')}</p>
                   {selectedCategory !== 'all' && !readOnly && (
-                    <button onClick={onAddLink} className="mt-4 text-sm text-accent hover:underline focus:outline-none focus:ring-2 focus:ring-accent/50 rounded">添加一个?</button>
+                    <button onClick={onAddLink} className="mt-4 text-sm text-accent hover:underline focus:outline-none focus:ring-2 focus:ring-accent/50 rounded">{t('sections.addOne')}</button>
                   )}
                 </div>
               ) : (
@@ -1439,7 +1439,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                               </span>
                               {isGroupCollapsed && (
                                 <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
-                                  已折叠
+                                  {t('dashboard.collapsed')}
                                 </span>
                               )}
                             </span>
@@ -1470,11 +1470,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 type="button"
                 onClick={handleCopyHitokoto}
                 className="flex min-w-0 max-w-[70vw] items-center gap-1.5 text-left hover:text-slate-500 dark:hover:text-slate-300 transition-colors"
-                title={hitokotoText || '一言获取中'}
-                aria-label="点击复制一言"
+                title={hitokotoText || t('sections.hitokotoLoading')}
+                aria-label={t('sections.hitokotoCopyAria')}
               >
                 <span className="truncate">
-                  {hitokotoText || (isHitokotoLoading ? '一言获取中…' : '点击刷新获取一言')}
+                  {hitokotoText || (isHitokotoLoading ? t('sections.hitokotoLoadingEllipsis') : t('sections.hitokotoClickRefresh'))}
                 </span>
                 {hitokotoText && (
                   <span className="shrink-0 text-slate-400/80 dark:text-slate-500">
@@ -1486,8 +1486,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 type="button"
                 onClick={() => fetchHitokoto(true)}
                 className="h-6 w-6 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-slate-500 transition-colors disabled:opacity-60"
-                title="刷新一言"
-                aria-label="刷新一言"
+                title={t('sections.hitokotoRefresh')}
+                aria-label={t('sections.hitokotoRefresh')}
                 disabled={isHitokotoLoading}
               >
                 <RefreshCw size={13} className={isHitokotoLoading ? 'animate-spin' : ''} />
@@ -1505,8 +1505,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         <button
           type="button"
           onClick={onAddLink}
-          aria-label="添加链接"
-          title="添加链接"
+          aria-label={t('header.addLink')}
+          title={t('header.addLink')}
           className="md:hidden fixed bottom-20 right-4 z-30 h-12 w-12 rounded-full bg-accent text-white shadow-lg shadow-accent/30 flex items-center justify-center active:scale-95 transition-transform"
         >
           <Plus size={22} />

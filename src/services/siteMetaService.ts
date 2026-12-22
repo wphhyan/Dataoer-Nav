@@ -2,6 +2,7 @@ import { SITE_META_API_ENDPOINT } from '../utils/constants';
 import { buildAuthHeaders } from '../utils/authHeaders';
 import { buildFaviconProxyUrl, extractHostname } from '../utils/iconUrl';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
+import { translate } from '../i18n';
 
 export interface SiteIconCandidate {
   url: string;
@@ -23,7 +24,7 @@ const SITE_META_CLIENT_TIMEOUT_MS = 10000;
 function buildFallbackCandidates(safeUrl: string): SiteIconCandidate[] {
   const host = extractHostname(safeUrl);
   const proxyUrl = buildFaviconProxyUrl(host);
-  return proxyUrl ? [{ url: proxyUrl, label: '同源缓存' }] : [];
+  return proxyUrl ? [{ url: proxyUrl, label: translate('siteMeta.sameOriginCache') }] : [];
 }
 
 function mergeIconCandidates(
@@ -39,7 +40,7 @@ function mergeIconCandidates(
     seen.add(url);
     result.push({
       url: url.trim(),
-      label: typeof label === 'string' && label.trim() ? label.trim() : '候选图标'
+      label: typeof label === 'string' && label.trim() ? label.trim() : translate('siteMeta.candidateIcon')
     });
   };
 
@@ -65,7 +66,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetaResult>
       description: '',
       icons: [],
       code: 'INVALID_URL',
-      error: '请输入有效的 http:// 或 https:// 网址'
+      error: translate('siteMeta.invalidUrl')
     };
   }
 
@@ -90,7 +91,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetaResult>
         description: '',
         icons: fallbackIcons,
         code: 'META_API_UNAVAILABLE',
-        error: '当前环境未启用 Worker 元数据接口，已生成同源图标候选'
+        error: translate('siteMeta.apiUnavailable')
       };
     }
 
@@ -120,7 +121,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetaResult>
         description: '',
         icons: fallbackIcons,
         code: 'INVALID_RESPONSE',
-        error: '元数据接口返回格式异常'
+        error: translate('siteMeta.invalidResponse')
       };
     }
 
@@ -144,7 +145,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetaResult>
       code: payload.code,
       error: typeof payload.error === 'string' && payload.error.trim()
         ? payload.error.trim()
-        : '未能抓取网页信息，请手动填写'
+        : translate('siteMeta.fetchFailed')
     };
   } catch (error) {
     if ((error instanceof DOMException && error.name === 'AbortError') ||
@@ -155,7 +156,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetaResult>
         description: '',
         icons: fallbackIcons,
         code: 'TIMEOUT',
-        error: '抓取网页信息超时，请手动填写'
+        error: translate('siteMeta.timeout')
       };
     }
 
@@ -165,7 +166,7 @@ export async function fetchSiteMetadata(rawUrl: string): Promise<SiteMetaResult>
       description: '',
       icons: fallbackIcons,
       code: 'NETWORK_ERROR',
-      error: '无法连接元数据抓取服务，已保留同源图标候选'
+      error: translate('siteMeta.networkError')
     };
   } finally {
     clearTimeout(timer);

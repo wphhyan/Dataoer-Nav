@@ -5,11 +5,11 @@ import { getIconToneClass, getIconToneStyle } from '../../utils/iconTone';
 import { resolveLinkActiveUrl } from '../../utils/linkRoutes';
 import { getSafeHref } from '../../utils/urlSafety';
 import LazyIcon from './LazyIcon';
-import { HEALTH_STATE_META, HealthResult, isProblemHealthState } from '../../utils/healthCheck';
+import { HEALTH_STATE_META, HealthResult, getHealthStateLabel, isProblemHealthState } from '../../utils/healthCheck';
 import { normalizeTags } from '../../utils/tags';
 import { getSearchHighlightRanges, splitSearchText } from '../../utils/search';
 import { PRIVATE_CATEGORY_ID } from '../../utils/constants';
-import { translate, type Language } from '../../i18n';
+import { translate, useI18n, type Language } from '../../i18n';
 
 interface LinkCardProps {
     link: LinkItem;
@@ -44,6 +44,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     onContextMenu,
     onEdit
 }) => {
+    const { language, t } = useI18n();
     const isDetailedView = siteCardStyle === 'detailed';
     const isCompactView = siteCardStyle === 'compact';
     const activeRoute = resolveLinkActiveUrl(link, activeRouteName);
@@ -52,6 +53,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
     const healthInfo: HealthResult | null = health ?? null;
     const tags = showTags && Array.isArray(link.tags) ? normalizeTags(link.tags) : [];
     const healthMeta = healthInfo ? HEALTH_STATE_META[healthInfo.state] : null;
+    const healthLabel = healthInfo ? getHealthStateLabel(healthInfo.state, language) : '';
     const showHealthBadge = Boolean(healthInfo && healthMeta && isProblemHealthState(healthInfo.state));
     const healthToneClass = healthInfo?.state === 'dead'
         ? 'bg-rose-500'
@@ -59,7 +61,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             ? 'bg-amber-500'
             : 'bg-slate-400';
     const healthTitle = healthMeta
-        ? `${healthMeta.label}${healthInfo?.httpStatus ? ` · HTTP ${healthInfo.httpStatus}` : ''}${healthInfo?.checkedAt ? ` · ${new Date(healthInfo.checkedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 检查` : ''}`
+        ? `${healthLabel}${healthInfo?.httpStatus ? ` · HTTP ${healthInfo.httpStatus}` : ''}${healthInfo?.checkedAt ? ` · ${t('health.checkedAtSuffix', { time: new Date(healthInfo.checkedAt).toLocaleString(language === 'en' ? 'en-US' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) })}` : ''}`
         : '';
 
     const cardClasses = `
@@ -205,7 +207,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                             </h3>
                             {showRouteBadge && (
                                 <span
-                                    title={`当前已切换至「${activeRoute.routeName}」线路`}
+                                    title={t('linkCard.activeRouteTooltip', { name: activeRoute.routeName || '' })}
                                     className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-accent/15 text-accent"
                                 >
                                     {highlight(activeRoute.routeName || '')}
@@ -237,7 +239,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                                 }`}
                             >
                                 <span className={`w-1.5 h-1.5 rounded-full ${healthToneClass}`} />
-                                {healthMeta.label}
+                                {healthLabel}
                             </span>
                         )}
                         {tags.slice(0, 3).map(tag => (
@@ -294,7 +296,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             ) : (
                 <div
                     className={`flex ${contentLayout} min-w-0 opacity-60 cursor-not-allowed`}
-                    title="不支持的链接协议（仅支持 http/https）"
+                    title={t('linkCard.unsupportedProtocol')}
                 >
                     {renderContent()}
                 </div>
@@ -311,7 +313,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             {/* Compact top-left alternate route indicator */}
             {isCompactView && showRouteBadge && !isBatchEditMode && (
                 <div
-                    title={`当前线路：${activeRoute.routeName}`}
+                    title={t('linkCard.activeRouteShort', { name: activeRoute.routeName || '' })}
                     className="absolute top-1.5 left-1.5 max-w-[60%] truncate px-1.5 py-0.5 rounded-md text-[9px] leading-none font-semibold bg-accent/15 text-accent pointer-events-none"
                 >
                     {highlight(activeRoute.routeName || '')}
@@ -339,8 +341,8 @@ const LinkCard: React.FC<LinkCardProps> = ({
                     <button
                         onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEdit(link); }}
                         className={`touch-target ${isCompactView ? 'p-1' : 'p-1.5'} flex items-center justify-center text-slate-400 hover:text-accent bg-white/95 dark:bg-slate-800/95 rounded-lg shadow-sm border border-slate-200/50 dark:border-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus:ring-accent/60`}
-                        title="编辑"
-                        aria-label={`编辑 ${link.title}`}
+                        title={t('common.edit')}
+                        aria-label={t('linkCard.editAria', { title: link.title })}
                     >
                         <Settings size={isCompactView ? 12 : 14} />
                     </button>
@@ -351,7 +353,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
             {!isBatchEditMode && link.hidden && (
                 isCompactView ? (
                     <div
-                        title="隐藏链接"
+                        title={t('linkCard.hiddenTitle')}
                         className="absolute bottom-1.5 right-1.5 p-1 rounded-md bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-300 border border-slate-200/60 dark:border-white/10 pointer-events-none"
                     >
                         <EyeOff size={10} />
@@ -359,7 +361,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
                 ) : (
                     <div className="absolute bottom-2 right-2 px-2 py-1 rounded-lg text-[10px] font-semibold bg-slate-900/5 dark:bg-white/10 text-slate-600 dark:text-slate-200 border border-slate-200/60 dark:border-white/10 flex items-center gap-1">
                         <EyeOff size={12} />
-                        隐藏
+                        {t('linkCard.hiddenShort')}
                     </div>
                 )
             )}

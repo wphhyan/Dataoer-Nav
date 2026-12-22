@@ -468,10 +468,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({
         </div>
 
         <div className="nav-brand flex-1 md:flex-initial"><Layers size={26} /><span className="truncate">{navTitleText || 'Dataoer'}</span></div>
-        {expanded && <nav className="nav-top-tabs" aria-label={language === 'en' ? 'Navigation' : '导航'}>
-          <button onClick={() => { setQuickTab('home'); onSelectAll(); }} aria-pressed={quickTab === 'home'}>{language === 'en' ? 'My navigation' : '我的导航'}</button>
-          <button onClick={() => setQuickTab('recent')} aria-pressed={quickTab === 'recent'}>{language === 'en' ? 'Recent' : '最近访问'}</button>
-          <button onClick={() => setQuickTab('pinned')} aria-pressed={quickTab === 'pinned'}>{language === 'en' ? 'Quick links' : '常用链接'}</button>
+        {expanded && <nav className="nav-top-tabs" aria-label={t('header.navAria')}>
+          <button onClick={() => { setQuickTab('home'); onSelectAll(); }} aria-pressed={quickTab === 'home'}>{t('header.myNav')}</button>
+          <button onClick={() => setQuickTab('recent')} aria-pressed={quickTab === 'recent'}>{t('quickLinks.recent')}</button>
+          <button onClick={() => setQuickTab('pinned')} aria-pressed={quickTab === 'pinned'}>{t('quickLinks.pinned')}</button>
         </nav>}
         {!expanded && <div className="flex-1 hidden md:flex justify-center">
           <div className="w-full max-w-xl transition-all duration-300 ease-out focus-within:max-w-2xl">
@@ -1014,7 +1014,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               {showClock && <ClockWidget />}
             </div>
             <div className="nav-meta">
-              {language === 'en' ? `${categoryCount} categories · ${quickLinks.length} links` : `${categoryCount} 个分类 · ${quickLinks.length} 个链接`}
+              {t('header.summaryCount', { categories: categoryCount, links: quickLinks.length })}
             </div>
             {searchBar}
           </div>

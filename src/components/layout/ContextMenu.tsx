@@ -17,6 +17,7 @@ import {
 import { Category, LinkItem } from '../../types';
 import { flattenCategoryTree } from '../../utils/categoryTree';
 import { resolveLinkActiveUrl } from '../../utils/linkRoutes';
+import { useI18n } from '../../i18n';
 
 interface ContextMenuProps {
   isOpen: boolean;
@@ -71,6 +72,7 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
   onToggleHealthIgnore,
   healthIgnored = false
 }) => {
+  const { t } = useI18n();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -130,7 +132,7 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
 
   const routeEntries = link
     ? [
-        { id: '__default__', name: '默认（主地址）', url: link.url, isActive: !activeRouteInfo?.routeName },
+        { id: '__default__', name: t('contextMenu.defaultRoute'), url: link.url, isActive: !activeRouteInfo?.routeName },
         ...extraRoutes.map((r) => ({
           id: r.id,
           name: r.name,
@@ -149,40 +151,40 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
       ...(hasRoutes
         ? [{
             icon: Network,
-            label: '全部线路',
+            label: t('contextMenu.allRoutes'),
             onClick: () => {},
             submenuType: 'routes' as const
           }]
         : []),
-      { icon: Copy, label: '复制链接', onClick: onCopyLink }
+      { icon: Copy, label: t('contextMenu.copyLink'), onClick: onCopyLink }
     ]
     : [
       ...(hasRoutes
         ? [{
             icon: Network,
-            label: '全部线路',
+            label: t('contextMenu.allRoutes'),
             onClick: () => {},
             submenuType: 'routes' as const
           }]
         : []),
-      { icon: Copy, label: '复制链接', onClick: onCopyLink },
-      { icon: CopyPlus, label: '复制一份', onClick: onDuplicateLink },
+      { icon: Copy, label: t('contextMenu.copyLink'), onClick: onCopyLink },
+      { icon: CopyPlus, label: t('contextMenu.duplicateLink'), onClick: onDuplicateLink },
       {
         icon: FolderInput,
-        label: '转移分组',
+        label: t('contextMenu.moveCategory'),
         onClick: () => {},
         submenuType: 'move' as const
       },
-      { icon: linkHidden ? Eye : EyeOff, label: linkHidden ? '取消隐藏' : '隐藏链接', onClick: onToggleHidden },
-      { icon: Edit2, label: '编辑链接', onClick: onEditLink },
-      { icon: Pin, label: '置顶/取消置顶', onClick: onTogglePin },
-      ...(onCheckHealth ? [{ icon: Activity, label: '检查链接可用性', onClick: onCheckHealth }] : []),
+      { icon: linkHidden ? Eye : EyeOff, label: linkHidden ? t('contextMenu.showLink') : t('contextMenu.hideLink'), onClick: onToggleHidden },
+      { icon: Edit2, label: t('contextMenu.editLink'), onClick: onEditLink },
+      { icon: Pin, label: t('contextMenu.togglePin'), onClick: onTogglePin },
+      ...(onCheckHealth ? [{ icon: Activity, label: t('contextMenu.checkHealth'), onClick: onCheckHealth }] : []),
       ...(onToggleHealthIgnore ? [{
         icon: CircleSlash,
-        label: healthIgnored ? '取消忽略巡检' : '忽略此链接巡检',
+        label: healthIgnored ? t('contextMenu.unignoreHealth') : t('contextMenu.ignoreHealth'),
         onClick: onToggleHealthIgnore
       }] : []),
-      { icon: Trash2, label: '删除链接', onClick: onDeleteLink, className: 'text-red-500 dark:text-red-400' }
+      { icon: Trash2, label: t('contextMenu.deleteLink'), onClick: onDeleteLink, className: 'text-red-500 dark:text-red-400' }
     ];
 
   return (
@@ -253,7 +255,7 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
                       onOpenRoute?.(entry.url);
                       onClose();
                     }}
-                    title={`打开：${entry.url}`}
+                    title={t('contextMenu.openRouteTitle', { url: entry.url })}
                     className="flex-1 min-w-0 flex items-center gap-2 px-1.5 py-1 text-left"
                   >
                     <ExternalLink size={12} className={entry.isActive ? 'text-accent shrink-0' : 'text-slate-400 shrink-0'} />
@@ -275,7 +277,7 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
                         onCopyRouteUrl(entry.url);
                         onClose();
                       }}
-                      title="复制此线路地址"
+                      title={t('contextMenu.copyRouteTitle')}
                       className="p-1.5 rounded-md text-slate-400 hover:text-accent hover:bg-white dark:hover:bg-slate-700 transition-colors shrink-0"
                     >
                       <Copy size={12} />

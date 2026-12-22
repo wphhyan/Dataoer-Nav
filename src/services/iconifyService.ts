@@ -1,3 +1,5 @@
+import { translate } from '../i18n';
+
 export const ICONIFY_API_BASE = 'https://api.iconify.design';
 
 const ICONIFY_SEARCH_TIMEOUT_MS = 8000;
@@ -98,7 +100,7 @@ export async function searchIconifyIcons(
   const onExternalAbort = () => controller.abort();
   if (externalSignal) {
     if (externalSignal.aborted) {
-      return { ok: false, items: [], total: 0, error: '请求已取消' };
+      return { ok: false, items: [], total: 0, error: translate('iconify.aborted') };
     }
     externalSignal.addEventListener('abort', onExternalAbort, { once: true });
   }
@@ -114,7 +116,7 @@ export async function searchIconifyIcons(
         ok: false,
         items: [],
         total: 0,
-        error: `图标库返回异常状态（HTTP ${response.status}）`
+        error: translate('iconify.badStatus', undefined, { status: response.status })
       };
     }
 
@@ -161,13 +163,13 @@ export async function searchIconifyIcons(
     const isAbort = (error instanceof DOMException && error.name === 'AbortError')
       || (error && typeof error === 'object' && 'name' in error && (error as { name?: string }).name === 'AbortError');
     if (isAbort && externalSignal?.aborted) {
-      return { ok: false, items: [], total: 0, error: '请求已取消' };
+      return { ok: false, items: [], total: 0, error: translate('iconify.aborted') };
     }
     return {
       ok: false,
       items: [],
       total: 0,
-      error: isAbort ? '图标搜索超时，请重试' : '无法连接到 Iconify 图标库，请检查网络'
+      error: isAbort ? translate('iconify.timeout') : translate('iconify.networkError')
     };
   } finally {
     clearTimeout(timeoutId);

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Lock } from 'lucide-react';
 import { fetchSharedView, SharedLink, SharedViewPayload } from '../services/shareApi';
 import { getSafeHref, isSafeBookmarkIconUrl } from '../utils/urlSafety';
-import { translate, Language } from '../i18n';
+import { setLanguage, useI18n, Language } from '../i18n';
 import { flattenCategoryTree } from '../utils/categoryTree';
 
 interface SharedViewProps {
@@ -10,6 +10,7 @@ interface SharedViewProps {
 }
 
 const SharedView: React.FC<SharedViewProps> = ({ token }) => {
+  const { t } = useI18n();
   const [payload, setPayload] = useState<SharedViewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const language: Language = payload?.site?.language === 'en' ? 'en' : 'zh';
@@ -33,7 +34,9 @@ const SharedView: React.FC<SharedViewProps> = ({ token }) => {
 
   useEffect(() => {
     if (!payload?.site) return;
-    document.title = `${payload.site.title || 'Dataoer Nav'} · ${translate('shared.title', language)}`;
+    setLanguage(language);
+    document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+    document.title = `${payload.site.title || 'Dataoer Nav'} · ${t('shared.title')}`;
     if (payload.site.accentColor) {
       document.documentElement.style.setProperty('--accent-color', payload.site.accentColor);
     }
@@ -41,7 +44,7 @@ const SharedView: React.FC<SharedViewProps> = ({ token }) => {
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
     const dark = savedTheme === 'dark' || ((!savedTheme || savedTheme === 'system') && prefersDark);
     document.documentElement.classList.toggle('dark', dark);
-  }, [payload, language]);
+  }, [payload, language, t]);
 
   const categories = useMemo(() => payload?.categories || [], [payload]);
   const links = useMemo(() => (payload?.links || []).slice().sort((a, b) => {
@@ -59,7 +62,7 @@ const SharedView: React.FC<SharedViewProps> = ({ token }) => {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-sm">
-        {translate('shared.loading', 'zh')}
+        {t('shared.loading')}
       </div>
     );
   }
@@ -70,7 +73,7 @@ const SharedView: React.FC<SharedViewProps> = ({ token }) => {
         <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
           <Lock size={22} />
         </div>
-        <p className="text-sm font-medium">{translate('shared.notFound', language)}</p>
+        <p className="text-sm font-medium">{t('shared.notFound')}</p>
       </div>
     );
   }
@@ -140,14 +143,14 @@ const SharedView: React.FC<SharedViewProps> = ({ token }) => {
           </div>
           <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
             <Lock size={11} />
-            {translate('shared.title', language)}
+            {t('shared.title')}
           </span>
         </div>
       </header>
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
         {links.length === 0 ? (
           <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
-            {translate('shared.empty', language)}
+            {t('shared.empty')}
           </div>
         ) : (
           categoryTree.map(({ cat, depth }) => {
@@ -170,7 +173,7 @@ const SharedView: React.FC<SharedViewProps> = ({ token }) => {
           })
         )}
         <footer className="pt-6 border-t border-slate-200/70 dark:border-slate-800 text-center text-[11px] text-slate-400 dark:text-slate-500">
-          {translate('shared.footer', language)}
+          {t('shared.footer')}
         </footer>
       </main>
     </div>

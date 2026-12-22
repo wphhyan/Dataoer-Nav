@@ -1,4 +1,5 @@
 import { LinkItem } from '../types';
+import { translate, type Language } from '../i18n';
 
 export type HealthState = 'ok' | 'dead' | 'timeout' | 'auth_required' | 'redirected' | 'blocked';
 
@@ -27,6 +28,10 @@ export const HEALTH_STATE_META: Record<HealthState, { label: string; tone: 'ok' 
     redirected: { label: '已重定向', tone: 'warning' },
     blocked: { label: '无法检查', tone: 'muted' }
 };
+
+export const getHealthStateLabel = (state: HealthState, language?: Language): string => (
+    translate(`health.state.${state}`, language)
+);
 
 export const isProblemHealthState = (state: HealthState): boolean => (
     state === 'dead' || state === 'timeout' || state === 'auth_required' || state === 'redirected'

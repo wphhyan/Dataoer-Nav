@@ -5,6 +5,7 @@ import { buildFaviconProxyUrlFromLink } from '../../utils/iconUrl';
 import { generateId } from '../../utils/id';
 import { useDialog } from '../ui/DialogProvider';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 import {
   DndContext,
   closestCenter,
@@ -35,12 +36,18 @@ interface SearchConfigModalProps {
 const SortableSearchItem = ({
   source,
   onToggle,
-  onDelete
+  onDelete,
+  enabledLabel,
+  disabledLabel,
+  deleteLabel
 }: {
   key?: any;
   source: ExternalSearchSource;
   onToggle: (id: string) => void;
   onDelete: (id: string) => void | Promise<void>;
+  enabledLabel: string;
+  disabledLabel: string;
+  deleteLabel: string;
 }) => {
   const {
     attributes,
@@ -113,7 +120,7 @@ const SortableSearchItem = ({
               ? 'bg-accent shadow-[0_0_10px_rgb(var(--accent-color)/0.3)]'
               : 'bg-slate-200 dark:bg-slate-700'
             }`}
-          title={source.enabled ? '已启用' : '已禁用'}
+          title={source.enabled ? enabledLabel : disabledLabel}
         >
           <span
             className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${source.enabled ? 'translate-x-4' : 'translate-x-0'
@@ -124,7 +131,7 @@ const SortableSearchItem = ({
         <button
           onClick={() => onDelete(source.id)}
           className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-full transition-colors group/delete"
-          title="删除"
+          title={deleteLabel}
         >
           <Trash2 size={15} className="transition-transform group-hover/delete:scale-110" />
         </button>
@@ -145,6 +152,7 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
   const [newSource, setNewSource] = useState({ name: '', url: '' });
   const [isAdding, setIsAdding] = useState(false);
   const { confirm } = useDialog();
+  const { language, t } = useI18n();
   const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
   // DnD Sensors
@@ -194,10 +202,10 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
 
   const handleDeleteSource = async (id: string) => {
     const shouldDelete = await confirm({
-      title: '删除搜索源',
-      message: '确定要删除这个搜索源吗？',
-      confirmText: '删除',
-      cancelText: '取消',
+      title: t('searchConfig.deleteTitle'),
+      message: t('searchConfig.deleteConfirm'),
+      confirmText: t('common.delete'),
+      cancelText: t('common.cancel'),
       variant: 'danger'
     });
 
@@ -219,26 +227,27 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
 
   const handleReset = async () => {
     const shouldReset = await confirm({
-      title: '重置搜索源',
-      message: '确定要重置为默认搜索源列表吗？自定义的搜索源将丢失。',
-      confirmText: '重置',
-      cancelText: '取消',
+      title: t('searchConfig.resetTitle'),
+      message: t('searchConfig.resetConfirm'),
+      confirmText: t('searchConfig.resetDefault'),
+      cancelText: t('common.cancel'),
       variant: 'danger'
     });
 
     if (!shouldReset) return;
 
+    const isEn = language === 'en';
     const defaultSources: ExternalSearchSource[] = [
-      { id: 'bing', name: '必应', url: 'https://www.bing.com/search?q={query}', icon: 'Search', enabled: true, createdAt: Date.now() },
+      { id: 'bing', name: isEn ? 'Bing' : '必应', url: 'https://www.bing.com/search?q={query}', icon: 'Search', enabled: true, createdAt: Date.now() },
       { id: 'google', name: 'Google', url: 'https://www.google.com/search?q={query}', icon: 'Search', enabled: true, createdAt: Date.now() },
-      { id: 'baidu', name: '百度', url: 'https://www.baidu.com/s?wd={query}', icon: 'Globe', enabled: true, createdAt: Date.now() },
-      { id: 'sogou', name: '搜狗', url: 'https://www.sogou.com/web?query={query}', icon: 'Globe', enabled: true, createdAt: Date.now() },
+      { id: 'baidu', name: isEn ? 'Baidu' : '百度', url: 'https://www.baidu.com/s?wd={query}', icon: 'Globe', enabled: true, createdAt: Date.now() },
+      { id: 'sogou', name: isEn ? 'Sogou' : '搜狗', url: 'https://www.sogou.com/web?query={query}', icon: 'Globe', enabled: true, createdAt: Date.now() },
       { id: 'yandex', name: 'Yandex', url: 'https://yandex.com/search/?text={query}', icon: 'Globe', enabled: true, createdAt: Date.now() },
       { id: 'github', name: 'GitHub', url: 'https://github.com/search?q={query}', icon: 'Github', enabled: true, createdAt: Date.now() },
       { id: 'linuxdo', name: 'Linux.do', url: 'https://linux.do/search?q={query}', icon: 'Terminal', enabled: true, createdAt: Date.now() },
-      { id: 'bilibili', name: 'B站', url: 'https://search.bilibili.com/all?keyword={query}', icon: 'Play', enabled: true, createdAt: Date.now() },
+      { id: 'bilibili', name: isEn ? 'Bilibili' : 'B站', url: 'https://search.bilibili.com/all?keyword={query}', icon: 'Play', enabled: true, createdAt: Date.now() },
       { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/results?search_query={query}', icon: 'Video', enabled: true, createdAt: Date.now() },
-      { id: 'wikipedia', name: '维基', url: 'https://zh.wikipedia.org/wiki/Special:Search?search={query}', icon: 'BookOpen', enabled: true, createdAt: Date.now() }
+      { id: 'wikipedia', name: isEn ? 'Wikipedia' : '维基', url: isEn ? 'https://en.wikipedia.org/wiki/Special:Search?search={query}' : 'https://zh.wikipedia.org/wiki/Special:Search?search={query}', icon: 'BookOpen', enabled: true, createdAt: Date.now() }
     ];
     setLocalSources(defaultSources);
   };
@@ -266,13 +275,13 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
               <Search size={22} strokeWidth={2.5} />
             </div>
             <div>
-              <h2 id="ynav-search-config-title" className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">搜索源</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">拖拽排序 · 自定义 · 数据同步</p>
+              <h2 id="ynav-search-config-title" className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">{t('searchConfig.title')}</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">{t('searchConfig.subtitle')}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            aria-label="关闭搜索源设置"
+            aria-label={t('searchConfig.closeAria')}
             className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
           >
             <X size={20} strokeWidth={2} />
@@ -291,36 +300,36 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
               <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-slate-700 group-hover:bg-accent group-hover:text-white flex items-center justify-center transition-colors">
                 <Plus size={14} strokeWidth={3} />
               </div>
-              <span>添加自定义搜索源</span>
+              <span>{t('searchConfig.addCustom')}</span>
             </button>
           ) : (
             <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-xl shadow-slate-200/50 dark:shadow-none animate-in fade-in slide-in-from-top-2 ring-1 ring-slate-100 dark:ring-slate-700">
               <div className="flex justify-between items-center mb-5">
                 <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                   <div className="w-1 h-4 bg-accent rounded-full"></div>
-                  添加新搜索源
+                  {t('searchConfig.addTitle')}
                 </h3>
                 <button
                   onClick={() => setIsAdding(false)}
                   className="px-3 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-700 text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg transition-colors"
                 >
-                  取消
+                  {t('common.cancel')}
                 </button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider pl-1">名称</label>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider pl-1">{t('searchConfig.nameLabel')}</label>
                   <input
                     type="text"
                     value={newSource.name}
                     onChange={(e) => setNewSource({ ...newSource, name: e.target.value })}
-                    placeholder="例如：Google"
+                    placeholder={t('searchConfig.namePlaceholder')}
                     className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all placeholder:text-slate-400"
                     autoFocus
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider pl-1">搜索 URL</label>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider pl-1">{t('searchConfig.urlLabel')}</label>
                   <input
                     type="text"
                     value={newSource.url}
@@ -335,7 +344,7 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
                   <span className="w-5 h-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center shrink-0">
                     <AlertCircle size={12} strokeWidth={2.5} />
                   </span>
-                  <span>需要 <code className="font-mono font-bold text-orange-600 bg-orange-50 px-1 rounded">{'{query}'}</code> 占位符</span>
+                  <span>{t('searchConfig.queryHintPrefix')} <code className="font-mono font-bold text-orange-600 bg-orange-50 px-1 rounded">{'{query}'}</code> {t('searchConfig.queryHintSuffix')}</span>
                 </div>
                 <button
                   onClick={handleAddSource}
@@ -343,7 +352,7 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
                   className="px-5 py-2 bg-accent hover:bg-accent/90 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold rounded-xl transition-all shadow-md shadow-accent/25 hover:shadow-lg hover:shadow-accent/30 active:scale-95 flex items-center gap-2"
                 >
                   <Plus size={16} strokeWidth={2.5} />
-                  <span>确认添加</span>
+                  <span>{t('searchConfig.confirmAdd')}</span>
                 </button>
               </div>
             </div>
@@ -366,6 +375,9 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
                     source={source}
                     onToggle={handleToggleEnabled}
                     onDelete={handleDeleteSource}
+                    enabledLabel={t('searchConfig.enabled')}
+                    disabledLabel={t('searchConfig.disabled')}
+                    deleteLabel={t('common.delete')}
                   />
                 ))}
               </SortableContext>
@@ -380,14 +392,14 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
             className="text-slate-400 hover:text-orange-500 flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors group"
           >
             <RotateCcw size={14} className="group-hover:-rotate-180 transition-transform duration-500" />
-            重置默认
+            {t('searchConfig.resetDefault')}
           </button>
           <div className="flex gap-3">
             <button
               onClick={onClose}
               className="px-5 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 rounded-xl transition-colors"
             >
-              取消
+              {t('common.cancel')}
             </button>
             <button
               onClick={handleSave}
@@ -395,7 +407,7 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
             >
               <div className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:animate-[shimmer_1s_infinite]" />
               <Check size={18} strokeWidth={2.5} />
-              <span>保存配置</span>
+              <span>{t('searchConfig.saveConfig')}</span>
             </button>
           </div>
         </div>

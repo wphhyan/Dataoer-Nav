@@ -15,7 +15,7 @@ import { decryptPrivateVault, encryptPrivateVault } from '../utils/privateVault'
 import { sanitizeLinkRoutes } from '../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
-import { translate } from '../i18n';
+import { translate, useI18n } from '../i18n';
 import { searchLinks, type ParsedSearchQuery } from '../utils/search';
 import {
   safeGetStorage,
@@ -60,6 +60,7 @@ export function usePrivateVault({
   const [editingPrivateLink, setEditingPrivateLink] = useState<LinkItem | null>(null);
   const [prefillPrivateLink, setPrefillPrivateLink] = useState<Partial<LinkItem> | null>(null);
 
+  const { t } = useI18n();
   const autoUnlockAttemptedRef = useRef(false);
   const isPrivateUnlockedRef = useRef(isPrivateUnlocked);
   const privateVaultPasswordRef = useRef(privateVaultPassword);
@@ -75,9 +76,9 @@ export function usePrivateVault({
 
   const privateCategory = useMemo<Category>(() => ({
     id: PRIVATE_CATEGORY_ID,
-    name: '隐私分组',
+    name: t('sidebar.privacyGroup'),
     icon: 'Lock'
-  }), []);
+  }), [t]);
 
   const privateCategories = useMemo(() => [privateCategory], [privateCategory]);
   const isPrivateView = selectedCategory === PRIVATE_CATEGORY_ID;
@@ -103,18 +104,18 @@ export function usePrivateVault({
   const handleUnlockPrivateVault = useCallback(async (input?: string) => {
     const password = resolvePrivacyPassword(input);
     if (!password) {
-      notify('请先输入隐私分组密码', 'warning');
+      notify(translate('privateVault.enterPassword'), 'warning');
       return false;
     }
 
     if (!useSeparatePrivacyPassword) {
       const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
       if (!syncPassword) {
-        notify('请先设置同步密码，再解锁隐私分组', 'warning');
+        notify(translate('privateVault.needSyncPassword'), 'warning');
         return false;
       }
       if (password !== syncPassword) {
-        notify('同步密码不匹配，请重新输入', 'error');
+        notify(translate('privateVault.syncPasswordMismatch'), 'error');
         return false;
       }
     }
@@ -139,7 +140,7 @@ export function usePrivateVault({
       }
       return true;
     } catch {
-      notify('密码错误或隐私数据已损坏', 'error');
+      notify(translate('privateVault.decryptFailed'), 'error');
       return false;
     }
   }, [privateVaultCipher, notify, resolvePrivacyPassword, useSeparatePrivacyPassword, privacyAutoUnlockEnabled]);
@@ -154,7 +155,7 @@ export function usePrivateVault({
           setIsPrivateUnlocked(false);
           setPrivateLinks([]);
           setPrivateVaultPassword(null);
-          notify('隐私分组已锁定，请重新解锁', 'warning');
+          notify(translate('privateVault.lockedAgain'), 'warning');
         });
     }
   }, [notify]);
@@ -162,7 +163,7 @@ export function usePrivateVault({
   const persistPrivateVault = useCallback(async (nextLinks: LinkItem[], passwordOverride?: string) => {
     const password = (passwordOverride || privateVaultPassword || resolvePrivacyPassword()).trim();
     if (!password) {
-      notify('请先设置隐私分组密码', 'warning');
+      notify(translate('privateVault.setPasswordFirst'), 'warning');
       return false;
     }
 
@@ -175,7 +176,7 @@ export function usePrivateVault({
       setPrivateVaultPassword(password);
       return true;
     } catch {
-      notify('隐私分组加密失败，请重试', 'error');
+      notify(translate('privateVault.encryptFailed'), 'error');
       return false;
     }
   }, [notify, privateVaultPassword, resolvePrivacyPassword]);
@@ -191,17 +192,17 @@ export function usePrivateVault({
     const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
 
     if (!trimmedOld || !trimmedNew) {
-      notify('请填写旧密码和新密码', 'warning');
+      notify(translate('privateVault.fillOldAndNew'), 'warning');
       return false;
     }
 
     if (useSeparatePassword && !syncPassword) {
-      notify('请先设置同步密码，再启用独立密码模式', 'warning');
+      notify(translate('privateVault.needSyncForSeparate'), 'warning');
       return false;
     }
 
     if (!useSeparatePassword && trimmedNew !== syncPassword) {
-      notify('切换回同步密码时，新密码必须与同步密码一致', 'warning');
+      notify(translate('privateVault.mustMatchSync'), 'warning');
       return false;
     }
 
@@ -210,7 +211,7 @@ export function usePrivateVault({
       : syncPassword;
 
     if (expectedOld && trimmedOld !== expectedOld) {
-      notify('旧密码不正确', 'error');
+      notify(translate('privateVault.wrongOldPassword'), 'error');
       return false;
     }
 
@@ -220,7 +221,7 @@ export function usePrivateVault({
         const payloadData = await decryptPrivateVault(trimmedOld, privateVaultCipher);
         nextLinks = payloadData.links || [];
       } catch {
-        notify('旧密码不正确或隐私数据已损坏', 'error');
+        notify(translate('privateVault.wrongOldOrCorrupt'), 'error');
         return false;
       }
     }
@@ -246,7 +247,7 @@ export function usePrivateVault({
     setPrivateLinks(nextLinks);
     setIsPrivateUnlocked(true);
     setPrivateVaultPassword(trimmedNew);
-    notify('隐私分组已完成迁移', 'success');
+    notify(translate('privateVault.migrated'), 'success');
     return true;
   }, [notify, privateLinks, privateVaultCipher, useSeparatePrivacyPassword]);
 
@@ -274,7 +275,7 @@ export function usePrivateVault({
 
   const openPrivateAddModal = useCallback((prefill: Partial<LinkItem> | null = null) => {
     if (!isPrivateUnlocked) {
-      notify('请先解锁隐私分组', 'warning');
+      notify(translate('privateVault.unlockFirst'), 'warning');
       return;
     }
     setEditingPrivateLink(null);
@@ -284,7 +285,7 @@ export function usePrivateVault({
 
   const openPrivateEditModal = useCallback((link: LinkItem) => {
     if (!isPrivateUnlocked) {
-      notify('请先解锁隐私分组', 'warning');
+      notify(translate('privateVault.unlockFirst'), 'warning');
       return;
     }
     setEditingPrivateLink(link);
@@ -294,12 +295,12 @@ export function usePrivateVault({
   const handlePrivateAddLink = useCallback(async (data: Omit<LinkItem, 'id' | 'createdAt'>) => {
     if (!ensureEditable(translate('actions.add'))) return;
     if (!isPrivateUnlocked) {
-      notify('请先解锁隐私分组', 'warning');
+      notify(translate('privateVault.unlockFirst'), 'warning');
       return;
     }
     const safeUrl = normalizeSafeHttpUrl(data.url);
     if (!safeUrl) {
-      notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
+      notify(translate('dataStore.invalidUrl'), 'warning');
       return;
     }
     const maxOrder = privateLinks.reduce((max, link) => {
@@ -324,14 +325,14 @@ export function usePrivateVault({
   const handlePrivateEditLink = useCallback(async (data: Omit<LinkItem, 'id' | 'createdAt'> & { id?: string }) => {
     if (!ensureEditable(translate('actions.edit'))) return;
     if (!isPrivateUnlocked) {
-      notify('请先解锁隐私分组', 'warning');
+      notify(translate('privateVault.unlockFirst'), 'warning');
       return;
     }
     const targetId = data.id || editingPrivateLink?.id;
     if (!targetId) return;
     const safeUrl = normalizeSafeHttpUrl(data.url);
     if (!safeUrl) {
-      notify('仅支持 http:// 或 https:// 协议的链接', 'warning');
+      notify(translate('dataStore.invalidUrl'), 'warning');
       return;
     }
     const sanitizedRoutes = sanitizeLinkRoutes(data.routes);
@@ -351,14 +352,14 @@ export function usePrivateVault({
   const handlePrivateDeleteLink = useCallback(async (id: string) => {
     if (!ensureEditable(translate('actions.delete'))) return;
     if (!isPrivateUnlocked) {
-      notify('请先解锁隐私分组', 'warning');
+      notify(translate('privateVault.unlockFirst'), 'warning');
       return;
     }
     const shouldDelete = await confirm({
-      title: '删除隐私链接',
-      message: '确定删除此隐私链接吗？',
-      confirmText: '删除',
-      cancelText: '取消',
+      title: translate('privateVault.deleteTitle'),
+      message: translate('privateVault.deleteConfirm'),
+      confirmText: translate('common.delete'),
+      cancelText: translate('common.cancel'),
       variant: 'danger'
     });
 
@@ -397,7 +398,7 @@ export function usePrivateVault({
 
   const handleSelectPrivate = useCallback(() => {
     if (!privacyGroupEnabled) {
-      notify('隐私分组已关闭，可在设置中开启', 'warning');
+      notify(translate('privateVault.disabled'), 'warning');
       return;
     }
     setSelectedCategory(PRIVATE_CATEGORY_ID);
@@ -406,11 +407,11 @@ export function usePrivateVault({
 
   const privateCount = privacyGroupEnabled && isPrivateUnlocked ? privateLinks.length : 0;
   const privateUnlockHint = useSeparatePrivacyPassword
-    ? '请输入独立密码解锁隐私分组'
-    : '请输入同步密码解锁隐私分组';
+    ? t('privateVault.unlockSeparateHint')
+    : t('privateVault.unlockSyncHint');
   const privateUnlockSubHint = useSeparatePrivacyPassword
-    ? '独立密码仅保存在本地，切换设备需手动输入'
-    : '同步密码来自数据设置';
+    ? t('privateVault.unlockSeparateSub')
+    : t('privateVault.unlockSyncSub');
 
   return {
     privateVaultCipher,

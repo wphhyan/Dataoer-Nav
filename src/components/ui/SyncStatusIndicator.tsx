@@ -7,6 +7,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Cloud, CloudOff, RefreshCw, Check, AlertCircle, CloudUpload } from 'lucide-react';
 import { SyncStatus } from '../../types';
+import { useI18n } from '../../i18n';
 
 interface SyncStatusIndicatorProps {
     status: SyncStatus;
@@ -28,6 +29,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
     onManualPull,
     className = ''
 }) => {
+    const { t } = useI18n();
     const [visible, setVisible] = useState(false);
     const [isExiting, setIsExiting] = useState(false);
     const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -105,7 +107,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
                     color: 'text-green-500',
                     bgColor: 'bg-green-500/10 dark:bg-green-500/20',
                     borderColor: 'border-green-500/30',
-                    label: '已同步',
+                    label: t('syncIndicator.synced'),
                     animate: false
                 };
             case 'syncing':
@@ -114,7 +116,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
                     color: 'text-blue-500',
                     bgColor: 'bg-blue-500/10 dark:bg-blue-500/20',
                     borderColor: 'border-blue-500/30',
-                    label: '同步中',
+                    label: t('syncIndicator.syncing'),
                     animate: true
                 };
             case 'pending':
@@ -123,7 +125,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
                     color: 'text-orange-500',
                     bgColor: 'bg-orange-500/10 dark:bg-orange-500/20',
                     borderColor: 'border-orange-500/30',
-                    label: '待同步',
+                    label: t('syncIndicator.pending'),
                     animate: false
                 };
             case 'error':
@@ -132,7 +134,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
                     color: 'text-red-500',
                     bgColor: 'bg-red-500/10 dark:bg-red-500/20',
                     borderColor: 'border-red-500/30',
-                    label: '同步失败',
+                    label: t('syncIndicator.error'),
                     animate: false
                 };
             case 'conflict':
@@ -141,7 +143,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
                     color: 'text-amber-500',
                     bgColor: 'bg-amber-500/10 dark:bg-amber-500/20',
                     borderColor: 'border-amber-500/30',
-                    label: '有冲突',
+                    label: t('syncIndicator.conflict'),
                     animate: false
                 };
             default:
@@ -150,7 +152,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
                     color: 'text-slate-400',
                     bgColor: 'bg-slate-400/10',
                     borderColor: 'border-slate-400/30',
-                    label: '待连接',
+                    label: t('syncIndicator.idle'),
                     animate: false
                 };
         }
@@ -182,7 +184,9 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
         ${className}
       `}
             disabled={status === 'syncing'}
-            title={status === 'error' ? `${errorMessage || '同步失败'}（点击重试）` : '点击刷新'}
+            title={status === 'error'
+                ? t('syncIndicator.retryTitle', { message: errorMessage || t('syncIndicator.error') })
+                : t('syncIndicator.refreshTitle')}
         >
             <Icon
                 className={`w-4 h-4 ${config.color} ${config.animate ? 'animate-spin' : ''}`}

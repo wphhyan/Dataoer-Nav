@@ -52,6 +52,7 @@ import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import { normalizeTags } from '../../utils/tags';
 import { extractUrlsFromText } from '../../utils/batchUrls';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 import BatchPastePanel from './link/BatchPastePanel';
 
 interface LinkModalProps {
@@ -113,6 +114,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
   onUpdateCustomIconLibraries,
   readOnly = false
 }) => {
+  const { t } = useI18n();
   const isEditRecord = Boolean(initialData?.id);
   const existingLinkList: LinkItem[] = existingLinks ?? [];
 
@@ -278,7 +280,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
     const safeUrl = normalizeSafeHttpUrl(targetRawUrl);
     if (!safeUrl) {
       if (isManual) {
-        notify('请输入有效的 http:// 或 https:// 网址', 'warning');
+        notify(t('siteMeta.invalidUrl'), 'warning');
       }
       return;
     }
@@ -318,13 +320,13 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
         if (isManual && !result.title && !result.description) {
           setMetaNotice({
-            text: '网页未返回可读标题与简介，已保留可用图标候选',
+            text: t('linkModal.metaNoTitleDesc'),
             tone: 'info'
           });
         }
       } else if (isManual) {
         setMetaNotice({
-          text: result.error || '未能抓取网页信息，请手动填写',
+          text: result.error || t('siteMeta.fetchFailed'),
           tone: 'warning'
         });
       }
@@ -412,15 +414,15 @@ const LinkModal: React.FC<LinkModalProps> = ({
     if (readOnly || !onUpdateCustomIcons || !favoriteCandidateUrl) return;
     if (isCurrentIconFavorited) {
       onUpdateCustomIcons(customIcons.filter((item) => item.url !== favoriteCandidateUrl));
-      notify('已从「我的图标」移除', 'info');
+      notify(t('linkModal.removedFromMyIcons'), 'info');
       return;
     }
     const check = canAddCustomIcon(customIcons, favoriteCandidateUrl);
     if (!check.ok) {
-      notify(check.error || '无法收藏该图标', 'warning');
+      notify(check.error || t('linkModal.cannotFavoriteIcon'), 'warning');
       return;
     }
-    const itemName = (title.trim() || '自定义图标').slice(0, 48);
+    const itemName = (title.trim() || t('linkModal.defaultIconName')).slice(0, 48);
     onUpdateCustomIcons([
       {
         id: generateId(),
@@ -430,12 +432,12 @@ const LinkModal: React.FC<LinkModalProps> = ({
       },
       ...customIcons
     ]);
-    notify(`已收藏「${itemName}」到我的图标`, 'success');
+    notify(t('linkModal.favoritedIcon', { name: itemName }), 'success');
   };
 
   const handleAddRouteRow = (presetName = '') => {
     if (routes.length >= MAX_LINK_ROUTES) {
-      notify(`每张卡片最多添加 ${MAX_LINK_ROUTES} 条备用线路`, 'warning');
+      notify(t('linkModal.maxRoutes', { max: MAX_LINK_ROUTES }), 'warning');
       return;
     }
     setShowRoutesEditor(true);
@@ -460,7 +462,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
     const finalUrl = normalizeSafeHttpUrl(url);
     if (!finalUrl) {
-      notify('请输入有效的 http:// 或 https:// 网址', 'warning');
+      notify(t('siteMeta.invalidUrl'), 'warning');
       return;
     }
 
@@ -468,11 +470,11 @@ const LinkModal: React.FC<LinkModalProps> = ({
       const hasName = Boolean(r.name.trim());
       const hasUrl = Boolean(r.url.trim());
       if (hasName !== hasUrl) {
-        notify('备用线路的名称和网址需成对填写（或删除空行）', 'warning');
+        notify(t('linkModal.routePairRequired'), 'warning');
         return;
       }
       if (hasUrl && !normalizeSafeHttpUrl(r.url)) {
-        notify(`线路「${r.name}」的网址仅支持 http:// 或 https://`, 'warning');
+        notify(t('linkModal.routeInvalidUrl', { name: r.name }), 'warning');
         return;
       }
     }
@@ -541,11 +543,11 @@ const LinkModal: React.FC<LinkModalProps> = ({
   const handleAIAssist = async () => {
     if (!url || !title) return;
     if (!isAIConfigReady(aiConfig)) {
-      notify('请先点击侧边栏左下角设置图标配置 AI 接口与 API Key', 'warning');
+      notify(t('linkModal.aiConfigRequired'), 'warning');
       return;
     }
     if (aiConfig.provider === 'openai' && !aiConfig.model.trim()) {
-      notify('请先在设置 → AI 助手中选择或填写模型名称', 'warning');
+      notify(t('linkModal.aiModelRequired'), 'warning');
       return;
     }
 
@@ -564,11 +566,11 @@ const LinkModal: React.FC<LinkModalProps> = ({
       if (desc) setDescription(desc);
       if (cat) setCategoryId(cat);
       if (!desc && !cat) {
-        notify('AI 生成失败，请检查 AI 配置或网络连接', 'warning');
+        notify(t('linkModal.aiFailed'), 'warning');
       }
     } catch (e) {
       console.error('AI Assist failed', e);
-      notify('AI 生成失败，请检查 AI 配置或网络连接', 'warning');
+      notify(t('linkModal.aiFailed'), 'warning');
     } finally {
       setIsGenerating(false);
     }
@@ -579,7 +581,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
     const safeUrl = normalizeSafeHttpUrl(url);
     if (!safeUrl) {
-      notify('请输入有效的 http:// 或 https:// 网址', 'warning');
+      notify(t('siteMeta.invalidUrl'), 'warning');
       return;
     }
 
@@ -595,7 +597,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
       const iconUrl = buildFaviconProxyUrl(domain);
       if (!iconUrl) {
-        notify('无法识别该网址的域名，请检查URL是否正确', 'error');
+        notify(t('linkModal.invalidHost'), 'error');
         return;
       }
       setIcon(iconUrl);
@@ -603,7 +605,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
       safeSetJsonStorage(FAVICON_CACHE_KEY, cache);
     } catch (e) {
       console.error('Failed to fetch icon', e);
-      notify('无法获取图标，请检查URL是否正确', 'error');
+      notify(t('linkModal.fetchIconFailed'), 'error');
     } finally {
       setIsFetchingIcon(false);
     }
@@ -624,12 +626,15 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
       if (result.compressed && result.outputBytes < result.originalBytes) {
         notify(
-          `图标已自动压缩（${formatByteSize(result.originalBytes)} → ${formatByteSize(result.outputBytes)}）`,
+          t('linkModal.iconCompressed', {
+            before: formatByteSize(result.originalBytes),
+            after: formatByteSize(result.outputBytes)
+          }),
           'info'
         );
       }
     } catch (error) {
-      notify(error instanceof Error ? error.message : '图标处理失败', 'warning');
+      notify(error instanceof Error ? error.message : t('linkModal.iconProcessFailed'), 'warning');
     } finally {
       e.target.value = '';
       setIsFetchingIcon(false);
@@ -732,15 +737,15 @@ const LinkModal: React.FC<LinkModalProps> = ({
       };
     });
     onBatchAdd(items);
-    notify(`已添加 ${items.length} 条链接`, 'success');
+    notify(t('linkModal.batchAdded', { count: items.length }), 'success');
     onClose();
   };
 
   if (!isOpen) return null;
 
   const extraTags: string[] = [];
-  if (note.trim()) extraTags.push('已填备注');
-  if (iconTone) extraTags.push('已设色调');
+  if (note.trim()) extraTags.push(t('linkModal.extraHasNote'));
+  if (iconTone) extraTags.push(t('linkModal.extraHasTone'));
 
   return (
     <div
@@ -751,7 +756,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={isEditRecord ? '编辑链接' : '添加新链接'}
+        aria-label={isEditRecord ? t('linkModal.editTitle') : t('linkModal.addTitle')}
         tabIndex={-1}
         className="nav-link-editor bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 dark:border-slate-800 transition-transform duration-300 flex flex-col max-h-[90vh] outline-none"
         onClick={(e) => e.stopPropagation()}
@@ -759,7 +764,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
         {/* Header */}
         <div className="modal-heading flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0">
           <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-            {isEditRecord ? '编辑链接' : '添加新链接'}
+            {isEditRecord ? t('linkModal.editTitle') : t('linkModal.addTitle')}
           </h3>
           <div className="flex items-center gap-2">
             {!isEditRecord && (
@@ -771,7 +776,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
               >
                 <div className={`w-2 h-2 rounded-full ${batchMode ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-400 select-none">
-                  {batchMode ? '批量模式已开' : '批量模式'}
+                  {batchMode ? t('linkModal.batchModeOn') : t('linkModal.batchMode')}
                 </span>
               </button>
             )}
@@ -785,17 +790,17 @@ const LinkModal: React.FC<LinkModalProps> = ({
                     ? 'bg-accent/10 border-accent/40 text-accent'
                     : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
-                title="批量粘贴多条网址"
+                title={t('linkModal.batchPasteTitle')}
               >
                 <ListPlus size={14} />
-                <span className="hidden sm:inline">批量粘贴</span>
+                <span className="hidden sm:inline">{t('linkModal.batchPaste')}</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={onClose}
-              aria-label="关闭"
+              aria-label={t('common.close')}
               className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
             >
               <X size={20} strokeWidth={2} />
@@ -838,7 +843,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                     }`}
                 >
                   <Pin size={13} className={pinned ? 'fill-current' : ''} />
-                  {pinned ? '已置顶' : '置顶'}
+                  {pinned ? t('linkModal.pinned') : t('linkModal.pin')}
                 </button>
 
                 <button
@@ -849,10 +854,10 @@ const LinkModal: React.FC<LinkModalProps> = ({
                     ? 'bg-slate-900/5 border-slate-300 text-slate-700 dark:bg-slate-900/40 dark:border-slate-600 dark:text-slate-200'
                     : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-750'
                     }`}
-                  title="隐藏链接：需要密码才显示"
+                  title={t('linkModal.hideHint')}
                 >
                   <EyeOff size={13} />
-                  {hidden ? '已隐藏' : '隐藏'}
+                  {hidden ? t('linkModal.hidden') : t('linkModal.hide')}
                 </button>
 
                 {isEditRecord && onDelete && (
@@ -862,7 +867,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border bg-slate-50 border-slate-200 text-slate-500 hover:bg-red-50 hover:border-red-200 hover:text-red-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-red-900/20 dark:hover:border-red-800/30 dark:hover:text-red-400"
                   >
                     <Trash2 size={13} />
-                    删除
+                    {t('common.delete')}
                   </button>
                 )}
               </div>
@@ -890,7 +895,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
             {/* 1. URL Input (First) */}
             <div className="space-y-2">
-              <label htmlFor="ynav-editor-url" className="editor-label">网址</label>
+              <label htmlFor="ynav-editor-url" className="editor-label">{t('linkModal.urlLabel')}</label>
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -905,21 +910,21 @@ const LinkModal: React.FC<LinkModalProps> = ({
                   type="button"
                   onClick={() => void runSiteMetaFetch(url, true)}
                   disabled={!url.trim() || isFetchingMeta}
-                  title="自动抓取网页标题、简介与多枚候选图标"
+                  title={t('linkModal.fetchMetaTitle')}
                   className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {isFetchingMeta ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />}
-                  <span>{isFetchingMeta ? '抓取中' : '抓取'}</span>
+                  <span>{isFetchingMeta ? t('linkModal.fetching') : t('linkModal.fetch')}</span>
                 </button>
                 {rootOriginUrl && (
                   <button
                     type="button"
                     onClick={handleSimplifyUrl}
-                    title={`精简为根地址：${rootOriginUrl}`}
+                    title={t('linkModal.trimRootTitle', { url: rootOriginUrl })}
                     className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                   >
                     <Scissors size={14} />
-                    <span>精简</span>
+                    <span>{t('linkModal.trimRoot')}</span>
                   </button>
                 )}
               </div>
@@ -929,9 +934,9 @@ const LinkModal: React.FC<LinkModalProps> = ({
                 <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200/80 dark:border-amber-700/40 text-amber-700 dark:text-amber-300 text-xs">
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                   <span>
-                    已存在相同链接：{duplicateInfo.exactMatches[0].title}
-                    （{categoryNameMap.get(duplicateInfo.exactMatches[0].categoryId) || '默认分组'}）
-                    {duplicateInfo.exactMatches.length > 1 ? ` 等 ${duplicateInfo.exactMatches.length} 项` : ''}
+                    {t('linkModal.duplicateExact', { title: duplicateInfo.exactMatches[0].title })}
+                    {' '}({categoryNameMap.get(duplicateInfo.exactMatches[0].categoryId) || t('linkModal.defaultGroup')})
+                    {duplicateInfo.exactMatches.length > 1 ? t('linkModal.duplicateMore', { count: duplicateInfo.exactMatches.length }) : ''}
                   </span>
                 </div>
               )}
@@ -940,7 +945,10 @@ const LinkModal: React.FC<LinkModalProps> = ({
                 <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/50 text-slate-500 dark:text-slate-400 text-[11px]">
                   <Info size={12} className="shrink-0 text-slate-400" />
                   <span className="truncate">
-                    同域名已有 {duplicateInfo.domainMatches.length} 条收藏（如 {duplicateInfo.domainMatches[0].title}）
+                    {t('linkModal.duplicateDomain', {
+                      count: duplicateInfo.domainMatches.length,
+                      title: duplicateInfo.domainMatches[0].title
+                    })}
                   </span>
                 </div>
               )}
@@ -962,14 +970,14 @@ const LinkModal: React.FC<LinkModalProps> = ({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-accent hover:bg-accent/5 border border-dashed border-slate-200 dark:border-slate-700 transition-colors"
                 >
                   <Network size={12} />
-                  <span>+ 添加备用线路（内网 / 公网 / Tailscale）</span>
+                  <span>{t('linkModal.addRouteButton')}</span>
                 </button>
               ) : (
                 <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
                       <Network size={13} className="text-accent" />
-                      <span>附加线路（{routes.length}/{MAX_LINK_ROUTES}）</span>
+                      <span>{t('linkModal.extraRoutesTitle', { count: routes.length, max: MAX_LINK_ROUTES })}</span>
                     </div>
                     <div className="flex items-center gap-1 flex-wrap justify-end">
                       {DEFAULT_ROUTE_PRESETS.map((preset) => (
@@ -990,14 +998,14 @@ const LinkModal: React.FC<LinkModalProps> = ({
                         className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-medium bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40 transition-colors"
                       >
                         <Plus size={10} />
-                        自定义
+                        {t('linkModal.customRoute')}
                       </button>
                     </div>
                   </div>
 
                   {routes.length === 0 ? (
                     <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                      点击上方按钮添加线路，留空保存则只保留主地址
+                      {t('linkModal.emptyRoutesHint')}
                     </div>
                   ) : (
                     <div className="space-y-1.5">
@@ -1008,7 +1016,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                             value={route.name}
                             maxLength={24}
                             onChange={(e) => handleUpdateRouteRow(route.id, 'name', e.target.value)}
-                            placeholder="线路名"
+                            placeholder={t('linkModal.routeNamePlaceholder')}
                             className="w-24 shrink-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
                           />
                           <input
@@ -1021,7 +1029,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRemoveRouteRow(route.id)}
-                            title="移除线路"
+                            title={t('linkModal.removeRouteTitle')}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
                           >
                             <Trash2 size={13} />
@@ -1036,7 +1044,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
             {/* 2. Title Input */}
             <div className="space-y-1.5">
-              <label htmlFor="ynav-editor-title" className="editor-label">网站标题</label>
+              <label htmlFor="ynav-editor-title" className="editor-label">{t('linkModal.titleLabel')}</label>
               <input
                 type="text"
                 required
@@ -1047,7 +1055,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                   if (suggestedTitle) setSuggestedTitle('');
                 }}
                 className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm font-medium"
-                placeholder="网站标题"
+                placeholder={t('linkModal.titleLabel')}
               />
               {suggestedTitle && suggestedTitle !== title.trim() && (
                 <button
@@ -1058,14 +1066,14 @@ const LinkModal: React.FC<LinkModalProps> = ({
                   }}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium transition-colors"
                 >
-                  采用抓取标题：「{suggestedTitle}」
+                  {t('linkModal.useFetchedTitle', { title: suggestedTitle })}
                 </button>
               )}
             </div>
 
             {/* 3. Icon Section + Multi-Icon Candidates */}
             <div className="space-y-2.5">
-              <label htmlFor="ynav-editor-icon" className="editor-label">网站图标</label>
+              <label htmlFor="ynav-editor-icon" className="editor-label">{t('linkModal.iconLabel')}</label>
               <div className="flex gap-3 items-start">
                 <div
                   className={`w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 shadow-sm p-2 ${
@@ -1104,7 +1112,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       value={icon}
                       onChange={(e) => setIcon(e.target.value)}
                       className="flex-1 min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-600 dark:text-slate-300 placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all font-mono"
-                      placeholder="图标链接..."
+                      placeholder={t('linkModal.iconPlaceholder')}
                     />
                     <div className="flex gap-1 shrink-0">
                       <button
@@ -1112,7 +1120,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                         onClick={handleFetchIcon}
                         disabled={!url || isFetchingIcon}
                         className="p-2 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="自动获取"
+                        title={t('linkModal.autoFetchIcon')}
                       >
                         {isFetchingIcon ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
                       </button>
@@ -1120,7 +1128,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                         type="button"
                         onClick={handleUploadClick}
                         className="p-2 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                        title="上传"
+                        title={t('linkModal.uploadIcon')}
                       >
                         <Upload size={16} />
                       </button>
@@ -1132,10 +1140,10 @@ const LinkModal: React.FC<LinkModalProps> = ({
                             ? 'bg-accent text-white'
                             : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                         }`}
-                        title="从第三方图标库（HD-Icons / Dashboard Icons / selfh.st / Iconify）或我的图标选择"
+                        title={t('linkModal.iconLibraryTitle')}
                       >
                         <Shapes size={14} />
-                        <span>图标库</span>
+                        <span>{t('linkModal.iconLibrary')}</span>
                       </button>
                     </div>
                   </div>
@@ -1150,7 +1158,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                         className="h-3.5 w-3.5 rounded border-slate-300 text-slate-700 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-700"
                       />
                       <label htmlFor="autoFetchIcon" className="text-[10px] text-slate-500 dark:text-slate-400 select-none cursor-pointer">
-                        输入链接时自动获取
+                        {t('linkModal.autoFetchOnUrl')}
                       </label>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1165,10 +1173,10 @@ const LinkModal: React.FC<LinkModalProps> = ({
                           }`}
                         >
                           <Star size={10} className={isCurrentIconFavorited ? 'fill-current' : ''} />
-                          <span>{isCurrentIconFavorited ? '已在我的图标' : '收藏到我的图标'}</span>
+                          <span>{isCurrentIconFavorited ? t('linkModal.inMyIcons') : t('linkModal.saveToMyIcons')}</span>
                         </button>
                       )}
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500">支持 PNG/JPG/WebP/SVG/ICO</span>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500">{t('linkModal.iconFormatsHint')}</span>
                     </div>
                   </div>
                 </div>
@@ -1177,7 +1185,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
               {visibleCandidates.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    可用图标候选（点击选用）
+                    {t('linkModal.iconCandidates')}
                   </div>
                   <div className="flex gap-2 overflow-x-auto pb-1">
                     {visibleCandidates.map((candidate) => {
@@ -1256,7 +1264,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  简短描述
+                  {t('linkModal.descriptionLabel')}
                 </label>
                 <div className="flex items-center gap-1.5">
                   {fetchedMeta?.description && fetchedMeta.description !== description.trim() && (
@@ -1266,7 +1274,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       className="flex items-center gap-1 text-[10px] font-medium text-slate-600 dark:text-slate-300 hover:text-accent bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md transition-colors"
                     >
                       <FileText size={10} />
-                      填入网页简介
+                      {t('linkModal.useFetchedDesc')}
                     </button>
                   )}
                   {(title && url) && (
@@ -1277,7 +1285,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       className="flex items-center gap-1 text-[10px] font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 transition-colors bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md"
                     >
                       {isGenerating ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={10} />}
-                      {isGenerating ? '生成中...' : 'AI 填写'}
+                      {isGenerating ? t('linkModal.aiGenerating') : t('linkModal.aiFill')}
                     </button>
                   )}
                 </div>
@@ -1286,7 +1294,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm min-h-[76px] resize-none"
-                placeholder="添加描述..."
+                placeholder={t('linkModal.descriptionPlaceholder')}
               />
             </div>
 
@@ -1295,14 +1303,14 @@ const LinkModal: React.FC<LinkModalProps> = ({
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5" htmlFor="ynav-link-tags">
                 <Tags size={12} />
-                标签
+                {t('linkModal.tagsLabel')}
               </label>
               <input
                 id="ynav-link-tags"
                 type="text"
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
-                placeholder="用逗号或空格分隔，如：工作 React 工具"
+                placeholder={t('linkModal.tagsPlaceholder')}
                 className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm"
               />
               {normalizeTags(tagsText).length > 0 && (
@@ -1328,7 +1336,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                 className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
               >
                 <div className="flex items-center gap-2">
-                  <span>更多选项</span>
+                  <span>{t('linkModal.moreOptions')}</span>
                   {!showMoreOptions && extraTags.length > 0 && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-accent/10 text-accent">
                       {extraTags.join(' · ')}
@@ -1344,10 +1352,10 @@ const LinkModal: React.FC<LinkModalProps> = ({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        多行备注（支持站内搜索）
+                        {t('linkModal.noteLabel')}
                       </label>
                       <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                        请勿记录敏感密码
+                        {t('linkModal.noteSecurityHint')}
                       </span>
                     </div>
                     <textarea
@@ -1356,7 +1364,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       rows={3}
                       onChange={(e) => setNote(e.target.value)}
                       className="w-full px-3 py-2.5 bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-xs resize-y min-h-[72px]"
-                      placeholder="记录使用说明、内网端口、账号提示等..."
+                      placeholder={t('linkModal.notePlaceholder')}
                     />
                     <div className="text-right text-[10px] font-mono text-slate-400 dark:text-slate-500">
                       {note.length} / {MAX_LINK_NOTE_LENGTH}
@@ -1365,13 +1373,13 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
                   {/* Icon Background Tone */}
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-600 dark:text-slate-300 shrink-0">图标色调</span>
+                    <span className="text-xs text-slate-600 dark:text-slate-300 shrink-0">{t('linkModal.iconToneLabel')}</span>
                     <input
                       type="color"
                       value={normalizeHexColor(iconToneInput) || '#64748b'}
                       onChange={(e) => handleTonePickerChange(e.target.value)}
                       className="h-8 w-8 rounded-md border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer"
-                      aria-label="选择图标颜色"
+                      aria-label={t('linkModal.pickIconToneAria')}
                     />
                     <input
                       type="text"
@@ -1385,7 +1393,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       onClick={handleToneAuto}
                       className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                     >
-                      自动
+                      {t('linkModal.autoTone')}
                     </button>
                   </div>
                 </div>
@@ -1397,16 +1405,16 @@ const LinkModal: React.FC<LinkModalProps> = ({
             {showSuccessMessage && (
               <div className="absolute -top-12 left-0 right-0 mx-auto w-fit z-10 px-4 py-2 bg-emerald-500 text-white text-xs font-bold rounded-full shadow-lg flex items-center gap-1.5 animate-in fade-in slide-in-from-bottom-2">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                保存成功
+                {t('linkModal.saved')}
               </div>
             )}
 
-            <button type="button" onClick={onClose} className="modal-secondary">取消</button>
+            <button type="button" onClick={onClose} className="modal-secondary">{t('common.cancel')}</button>
             <button
               type="submit"
               className="modal-primary flex items-center justify-center gap-2"
             >
-              <span>保存链接</span>
+              <span>{t('linkModal.saveLink')}</span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"></path><path d="M12 5l7 7-7 7"></path></svg>
             </button>
           </div>

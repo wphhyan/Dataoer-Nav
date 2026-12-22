@@ -882,3 +882,79 @@ test('keeping AI API key local strips it from cloud sync payloads while preservi
   expect(localAi.apiKey).toBe('sk-local-only-secret');
   expect(localAi.keepApiKeyLocal).toBe(true);
 });
+
+test('default zh load skips en and SharedView chunks; switching to English lazy-loads en dictionary across core modals', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'zh' });
+  const isEnModule = (url: string) => /(\/assets\/en-[^/]+\.js|\/src\/i18n\/en\.ts)/i.test(url);
+  const isSharedModule = (url: string) => /(\/assets\/SharedView-[^/]+\.js|\/src\/components\/SharedView\.tsx)/i.test(url);
+  const requestedUrls: string[] = [];
+  page.on('request', request => requestedUrls.push(request.url()));
+  await page.goto('/');
+
+  await expect(page.locator('#ynav-main-scroll')).toBeVisible();
+  expect(requestedUrls.some(isEnModule)).toBe(false);
+  expect(requestedUrls.some(isSharedModule)).toBe(false);
+
+  // Switch language to English in Settings and save
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const settingsDialog = page.getByRole('dialog', { name: '设置' });
+  await settingsDialog.getByRole('button', { name: 'English' }).click();
+  await settingsDialog.getByRole('button', { name: '保存设置' }).click();
+  await expect.poll(() => requestedUrls.some(isEnModule)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Settings' }).first()).toBeVisible();
+
+  // Verify LinkModal renders in English
+  await page.getByRole('button', { name: 'Add link' }).first().click();
+  const linkDialog = page.getByRole('dialog', { name: 'Add link' });
+  await expect(linkDialog).toBeVisible();
+  await expect(linkDialog.getByRole('button', { name: 'Save link' })).toBeVisible();
+  await linkDialog.getByRole('button', { name: 'Icons' }).click();
+  await expect(linkDialog.getByRole('button', { name: 'Icon libraries' })).toBeVisible();
+  await expect(linkDialog.getByRole('button', { name: 'Text icon' })).toBeVisible();
+  await linkDialog.getByRole('button', { name: 'Close' }).click();
+
+  // Verify CategoryManagerModal renders in English
+  await page.getByTitle('Manage categories').click();
+  const catDialog = page.getByRole('dialog', { name: 'Manage categories' });
+  await expect(catDialog).toBeVisible();
+  await expect(catDialog.getByPlaceholder('Category name')).toBeVisible();
+  await catDialog.getByRole('button', { name: 'Close category manager' }).click();
+
+  // Verify CommandPalette commands render in English
+  await page.keyboard.press('ControlOrMeta+k');
+  const paletteDialog = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(paletteDialog).toBeVisible();
+  await expect(paletteDialog.getByText('Open settings')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Verify ContextMenu renders in English
+  await page.locator('.nav-card').first().click({ button: 'right' });
+  await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit link' })).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
+test('English shared view lazy-loads SharedView and renders localized English labels', async ({ page }) => {
+  await page.route('**/api/v1/share/*', async route => {
+    await route.fulfill({
+      json: {
+        success: true,
+        site: { title: 'Team Links', language: 'en', showTags: false },
+        categories: [{ id: 'common', name: 'Tools', icon: 'Folder' }],
+        links: [{ id: 's1', title: 'Example', url: 'https://example.com', categoryId: 'common', createdAt: 1 }]
+      }
+    });
+  });
+
+  const isEnModule = (url: string) => /(\/assets\/en-[^/]+\.js|\/src\/i18n\/en\.ts)/i.test(url);
+  const isSharedModule = (url: string) => /(\/assets\/SharedView-[^/]+\.js|\/src\/components\/SharedView\.tsx)/i.test(url);
+  const requestedUrls: string[] = [];
+  page.on('request', request => requestedUrls.push(request.url()));
+  await page.goto('/?share=demo-token');
+
+  await expect(page.getByRole('heading', { name: 'Team Links' })).toBeVisible();
+  await expect(page.getByText('Read-only share', { exact: true })).toBeVisible();
+  expect(requestedUrls.some(isSharedModule)).toBe(true);
+  expect(requestedUrls.some(isEnModule)).toBe(true);
+});

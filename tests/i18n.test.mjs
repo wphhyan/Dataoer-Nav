@@ -6,23 +6,31 @@ import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './_helpers/loadTs.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const I18N_FILE = path.join(REPO_ROOT, 'src/i18n/index.ts');
+const I18N_DIR = path.join(REPO_ROOT, 'src/i18n');
+const ZH_FILE = path.join(I18N_DIR, 'zh.ts');
+const EN_FILE = path.join(I18N_DIR, 'en.ts');
 const CJK_RE = /[\u4e00-\u9fff]/;
 
-const { translate, setLanguage, getLanguage } = await loadTsModule('src/i18n/index.ts');
+const { translate, setLanguage, getLanguage, ensureLanguageLoaded } = await loadTsModule('src/i18n/index.ts');
 
-const readMessages = () => {
-    const source = fs.readFileSync(I18N_FILE, 'utf8');
+const readDictionary = (filePath) => {
+    const source = fs.readFileSync(filePath, 'utf8');
     const entries = new Map();
     const duplicates = [];
-    const entryRe = /'([^']+)':\s*\{\s*zh:\s*'((?:[^'\\]|\\.)*)',\s*en:\s*'((?:[^'\\]|\\.)*)'\s*\}/g;
+    const entryRe = /^\s*'([^']+)':\s*'((?:[^'\\]|\\.)*)',?\s*$/gm;
     let match;
     while ((match = entryRe.exec(source))) {
-        const [, key, zh, en] = match;
+        const [, key, value] = match;
         if (entries.has(key)) duplicates.push(key);
-        entries.set(key, { zh, en });
+        entries.set(key, value);
     }
     return { entries, duplicates };
+};
+
+const readMessages = () => {
+    const zh = readDictionary(ZH_FILE);
+    const en = readDictionary(EN_FILE);
+    return { zh, en };
 };
 
 const walkSourceFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -31,35 +39,44 @@ const walkSourceFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true }).fl
     return /\.(ts|tsx)$/.test(entry.name) ? [full] : [];
 });
 
-test('message table has unique keys, populated zh/en values, and no Chinese in English copy', () => {
-    const { entries, duplicates } = readMessages();
-    assert.ok(entries.size > 700, `expected a populated message table, got ${entries.size}`);
-    assert.deepEqual(duplicates, []);
+test('zh and en dictionaries have matching unique keys, populated values, and no Chinese in English copy', () => {
+    const { zh, en } = readMessages();
+    assert.ok(zh.entries.size > 700, `expected a populated zh dictionary, got ${zh.entries.size}`);
+    assert.deepEqual(zh.duplicates, []);
+    assert.deepEqual(en.duplicates, []);
+
+    const missingInEn = [...zh.entries.keys()].filter((k) => !en.entries.has(k));
+    const missingInZh = [...en.entries.keys()].filter((k) => !zh.entries.has(k));
+    assert.deepEqual(missingInEn, [], `keys missing in en.ts: ${missingInEn.join(', ')}`);
+    assert.deepEqual(missingInZh, [], `keys missing in zh.ts: ${missingInZh.join(', ')}`);
 
     const broken = [];
-    for (const [key, value] of entries) {
-        if (!value.zh.trim() || !value.en.trim() || CJK_RE.test(value.en)) {
+    for (const [key, zhVal] of zh.entries) {
+        const enVal = en.entries.get(key) ?? '';
+        if (!zhVal.trim() || !enVal.trim() || CJK_RE.test(enVal)) {
             broken.push(key);
         }
     }
     assert.deepEqual(broken, []);
 });
 
-test('all static t()/translate() keys referenced in src exist in the message table', () => {
-    const { entries } = readMessages();
+test('all static t()/translate() keys referenced in src exist in both dictionaries', () => {
+    const { zh, en } = readMessages();
     const missing = new Set();
     for (const file of walkSourceFiles(path.join(REPO_ROOT, 'src'))) {
-        if (file === I18N_FILE) continue;
+        if (file.startsWith(I18N_DIR + path.sep)) continue;
         const source = fs.readFileSync(file, 'utf8');
         for (const match of source.matchAll(/(?:\bt|translate)\(\s*'([^']+)'/g)) {
-            if (!entries.has(match[1])) missing.add(match[1]);
+            if (!zh.entries.has(match[1]) || !en.entries.has(match[1])) {
+                missing.add(match[1]);
+            }
         }
     }
     assert.deepEqual([...missing], []);
 });
 
 test('dynamic settings keys resolve in both languages', () => {
-    const { entries } = readMessages();
+    const { zh, en } = readMessages();
     const dynamicKeys = [
         ...['hd-icons', 'dashboard-icons', 'selfhst', 'iconify'].flatMap((id) => [
             `settings.icons.builtin.${id}.name`,
@@ -71,11 +88,11 @@ test('dynamic settings keys resolve in both languages', () => {
         ...['synced', 'syncing', 'pending', 'conflict', 'error', 'idle']
             .map((status) => `settings.data.status.${status}`)
     ];
-    const missing = dynamicKeys.filter((key) => !entries.has(key));
+    const missing = dynamicKeys.filter((key) => !zh.entries.has(key) || !en.entries.has(key));
     assert.deepEqual(missing, []);
 });
 
-test('translate switches languages, interpolates params, and falls back to the key', () => {
+test('translate lazy-loads English, switches languages, interpolates params, and falls back to the key', async () => {
     const previous = getLanguage();
     try {
         setLanguage('zh');
@@ -83,6 +100,7 @@ test('translate switches languages, interpolates params, and falls back to the k
             translate('webmaster.readOnlyAction', undefined, { action: translate('actions.saveSettings') }),
             '站长模式：需要验证站长密码后才能保存设置'
         );
+        await ensureLanguageLoaded('en');
         setLanguage('en');
         assert.equal(getLanguage(), 'en');
         assert.equal(

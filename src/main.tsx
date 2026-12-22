@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import SharedView from './components/SharedView';
 import ErrorBoundary from './components/ui/ErrorBoundary';
 import { DialogProvider } from './components/ui/DialogProvider';
+import { detectInitialLanguage, ensureLanguageLoaded, setLanguage, translate } from './i18n';
 import './index.css';
+
+const SharedView = lazy(() => import('./components/SharedView'));
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -13,19 +15,38 @@ if (!rootElement) {
 
 const root = ReactDOM.createRoot(rootElement);
 const shareToken = new URLSearchParams(window.location.search).get('share');
-root.render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      {shareToken ? (
-        <SharedView token={shareToken} />
-      ) : (
-        <DialogProvider>
-          <App />
-        </DialogProvider>
-      )}
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+const initialLanguage = detectInitialLanguage();
+setLanguage(initialLanguage);
+
+const renderApp = () => {
+  root.render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        {shareToken ? (
+          <Suspense
+            fallback={
+              <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-sm">
+                {translate('shared.loading', initialLanguage)}
+              </div>
+            }
+          >
+            <SharedView token={shareToken} />
+          </Suspense>
+        ) : (
+          <DialogProvider>
+            <App />
+          </DialogProvider>
+        )}
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
+};
+
+if (initialLanguage === 'en') {
+  ensureLanguageLoaded('en').finally(renderApp);
+} else {
+  renderApp();
+}
 
 if (
   'serviceWorker' in navigator

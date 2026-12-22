@@ -12,6 +12,7 @@ import {
     selectLinksForHealthCheck
 } from '../utils/healthCheck';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
+import { translate } from '../i18n';
 
 export function useHealthCheck() {
     const [results, setResults] = useState<HealthResultMap>(() => (
@@ -30,7 +31,7 @@ export function useHealthCheck() {
         if (runningRef.current) return 0;
         const targets = selectLinksForHealthCheck(links, ignoredIds);
         if (targets.length === 0) {
-            setLastError('没有可检查的链接（可能全部在忽略名单中）');
+            setLastError(translate('health.noTargets'));
             return 0;
         }
 
@@ -63,8 +64,8 @@ export function useHealthCheck() {
 
                 if (!response.ok || payload?.ok !== true) {
                     const message = response.status === 401
-                        ? '同步密码不正确或无权限（链接巡检需要站长密码）'
-                        : (payload?.error || `巡检请求失败（HTTP ${response.status}）`);
+                        ? translate('health.unauthorized')
+                        : (payload?.error || translate('health.requestFailed', undefined, { status: response.status }));
                     setLastError(message);
                     break;
                 }
@@ -76,7 +77,7 @@ export function useHealthCheck() {
                 });
             }
         } catch {
-            setLastError('网络错误，无法连接巡检服务');
+            setLastError(translate('health.networkError'));
         } finally {
             runningRef.current = false;
             setIsChecking(false);

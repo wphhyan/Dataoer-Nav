@@ -133,7 +133,7 @@ const WelcomeWizard: React.FC<WelcomeWizardProps> = ({
               </div>
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">
-                  <Shield size={14} /> {language === 'en' ? 'Site mode' : '站点模式'}
+                  <Shield size={14} /> {t('welcome.siteMode')}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -144,8 +144,8 @@ const WelcomeWizard: React.FC<WelcomeWizardProps> = ({
                       siteMode === 'personal' ? 'bg-accent/10 border-accent/40' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">{language === 'en' ? 'Personal' : '个人自用'}</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">{language === 'en' ? 'Requires the sync password' : '需要同步密码才能访问'}</div>
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t('welcome.modePersonal')}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">{t('welcome.modePersonalHint')}</div>
                   </button>
                   <button
                     type="button"
@@ -155,8 +155,8 @@ const WelcomeWizard: React.FC<WelcomeWizardProps> = ({
                       siteMode === 'webmaster' ? 'bg-accent/10 border-accent/40' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">{language === 'en' ? 'Public read-only' : '公开只读'}</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">{language === 'en' ? 'Visitors see public links' : '访客可浏览公开链接'}</div>
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t('welcome.modePublic')}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">{t('welcome.modePublicHint')}</div>
                   </button>
                 </div>
               </div>

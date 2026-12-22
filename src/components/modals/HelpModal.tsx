@@ -100,7 +100,7 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
               <button
                 type="button"
                 onClick={() => void copyBookmarklet()}
-                aria-label="复制书签脚本"
+                aria-label={t('help.copyBookmarklet')}
                 className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-accent"
               >
                 {copied ? <Check size={14} /> : <Copy size={14} />}

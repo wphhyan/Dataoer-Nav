@@ -38,6 +38,7 @@ import { generateId } from '../../utils/id';
 import { isCorsSafeIconUrl } from '../../utils/iconUrl';
 import { compressIconFile } from '../../utils/imageCompress';
 import { useDialog } from './DialogProvider';
+import { useI18n } from '../../i18n';
 
 interface IconLibraryBrowserProps {
   selectedIcon?: string;
@@ -85,6 +86,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
   compact = false
 }) => {
   const { notify } = useDialog();
+  const { t } = useI18n();
 
   const [activeTab, setActiveTab] = useState<BrowserTab>('third-party');
 
@@ -94,7 +96,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
       .filter((lib) => !disabledSet.has(lib.id))
       .map((lib) => ({
         id: lib.id,
-        name: lib.name,
+        name: t(`settings.icons.builtin.${lib.id}.name`),
         shortName: lib.shortName,
         kind: lib.kind,
         format: lib.format,
@@ -115,7 +117,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
       }));
 
     return [...builtins, ...customs];
-  }, [disabledBuiltinIconLibraries, customIconLibraries]);
+  }, [disabledBuiltinIconLibraries, customIconLibraries, t]);
 
   const [activeSourceId, setActiveSourceId] = useState<string>(() => enabledSources[0]?.id || 'hd-icons');
 
@@ -172,7 +174,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
     } else {
       setIndexedErrorMap((prev) => ({
         ...prev,
-        [source.id]: result.error || '加载图标库失败'
+        [source.id]: result.error || t('iconBrowser.loadFailed')
       }));
     }
   };
@@ -228,7 +230,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
         setIconifyItems(res.items);
       } else {
         setIconifyItems([]);
-        setIconifyError(res.error || '搜索失败');
+        setIconifyError(res.error || t('iconBrowser.searchFailed'));
       }
     }, 320);
 
@@ -264,16 +266,16 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
   const handleTestAndAddSource = async () => {
     if (readOnly || !onUpdateCustomIconLibraries) return;
     if (customIconLibraries.length >= MAX_CUSTOM_ICON_LIBRARIES) {
-      setAddSourceError(`最多添加 ${MAX_CUSTOM_ICON_LIBRARIES} 个自定义图标库`);
+      setAddSourceError(t('iconBrowser.maxLibraries', { max: MAX_CUSTOM_ICON_LIBRARIES }));
       return;
     }
     const normalizedUrl = normalizeIconLibraryUrl(newSourceUrl);
     if (!normalizedUrl) {
-      setAddSourceError('请输入有效的 http:// 或 https:// JSON 图标库地址');
+      setAddSourceError(t('iconBrowser.invalidSourceUrl'));
       return;
     }
     if (customIconLibraries.some((item) => item.url === normalizedUrl)) {
-      setAddSourceError('该图标库地址已添加过了');
+      setAddSourceError(t('iconBrowser.duplicateSource'));
       return;
     }
 
@@ -289,7 +291,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
 
     setAddingSource(false);
     if (!testResult.ok) {
-      setAddSourceError(testResult.error || '测试拉取失败，请检查地址或格式');
+      setAddSourceError(testResult.error || t('iconBrowser.testFailed'));
       return;
     }
 
@@ -310,7 +312,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
     setNewSourceUrl('');
     setNewSourceFormat('auto');
     setAddSourceError(null);
-    notify(`已添加图标库「${nextSource.name}」（共 ${testResult.total} 个图标）`, 'success');
+    notify(t('iconBrowser.sourceAdded', { name: nextSource.name, total: testResult.total }), 'success');
   };
 
   // 我的图标收藏 / 取消收藏
@@ -324,18 +326,18 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
     }
     const check = canAddCustomIcon(customIcons, url);
     if (!check.ok) {
-      notify(check.error || '无法收藏该图标', 'warning');
+      notify(check.error || t('linkModal.cannotFavoriteIcon'), 'warning');
       return;
     }
     const newItem: CustomIconItem = {
       id: generateId(),
-      name: (name || '自定义图标').slice(0, 48),
+      name: (name || t('linkModal.defaultIconName')).slice(0, 48),
       url,
       ...(tags && tags.length > 0 ? { tags: tags.slice(0, 6) } : {}),
       createdAt: Date.now()
     };
     onUpdateCustomIcons([newItem, ...customIcons]);
-    notify(`已收藏「${newItem.name}」到我的图标`, 'success');
+    notify(t('linkModal.favoritedIcon', { name: newItem.name }), 'success');
   };
 
   // 我的图标 Tab 状态
@@ -381,10 +383,10 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
           });
           const check = canAddCustomIcon(workingList, compressed.dataUrl);
           if (!check.ok) {
-            if (!firstError) firstError = check.error || '无法添加图标';
+            if (!firstError) firstError = check.error || t('iconBrowser.cannotAddIcon');
             continue;
           }
-          const baseName = file.name.replace(/\.[^.]+$/, '').trim() || '上传图标';
+          const baseName = file.name.replace(/\.[^.]+$/, '').trim() || t('iconBrowser.uploadedIconName');
           const newItem: CustomIconItem = {
             id: generateId(),
             name: baseName.slice(0, 48),
@@ -396,7 +398,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
           lastAddedUrl = compressed.dataUrl;
         } catch (err) {
           if (!firstError) {
-            firstError = err instanceof Error ? err.message : '图片处理失败';
+            firstError = err instanceof Error ? err.message : t('iconBrowser.imageProcessFailed');
           }
         }
       }
@@ -406,7 +408,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
         if (addedCount === 1 && lastAddedUrl) {
           onSelectIcon(lastAddedUrl);
         }
-        notify(`已上传并保存 ${addedCount} 个自定义图标`, 'success');
+        notify(t('iconBrowser.uploadedCount', { count: addedCount }), 'success');
       }
       if (firstError) {
         notify(firstError, 'warning');
@@ -421,7 +423,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
     const resolved = resolveCustomIconInputUrl(customInputValue);
     const check = canAddCustomIcon(customIcons, resolved);
     if (!check.ok) {
-      notify(check.error || '请输入有效的图标链接或 Iconify 名称', 'warning');
+      notify(check.error || t('iconBrowser.invalidIconInput'), 'warning');
       return;
     }
 
@@ -433,7 +435,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
 
     const newItem: CustomIconItem = {
       id: generateId(),
-      name: (customInputName.trim() || '自定义图标').slice(0, 48),
+      name: (customInputName.trim() || t('linkModal.defaultIconName')).slice(0, 48),
       url: resolved,
       ...(tags.length > 0 ? { tags } : {}),
       createdAt: Date.now()
@@ -445,7 +447,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
     setCustomInputValue('');
     setCustomInputTags('');
     setShowAddCustomForm(false);
-    notify(`已保存「${newItem.name}」并选用`, 'success');
+    notify(t('iconBrowser.savedAndSelected', { name: newItem.name }), 'success');
   };
 
   const handleRemoveCustomIcon = (id: string) => {
@@ -482,22 +484,23 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
   const handleApplyAndSaveBadge = () => {
     onSelectIcon(badgeDataUrl);
     if (readOnly || !onUpdateCustomIcons) return;
+    if (customIconUrlSet.has(badgeDataUrl)) return;
     const check = canAddCustomIcon(customIcons, badgeDataUrl);
     if (!check.ok) {
-      if (check.error && !check.error.includes('已在')) {
+      if (check.error) {
         notify(check.error, 'warning');
       }
       return;
     }
     const newItem: CustomIconItem = {
       id: generateId(),
-      name: `文字 · ${badgeText.trim() || 'Nav'}`.slice(0, 48),
+      name: t('iconBrowser.textBadgePrefix', { text: badgeText.trim() || 'Nav' }).slice(0, 48),
       url: badgeDataUrl,
-      tags: ['文字图标'],
+      tags: [t('iconBrowser.textBadgeTag')],
       createdAt: Date.now()
     };
     onUpdateCustomIcons([newItem, ...customIcons]);
-    notify('已生成文字图标并存入「我的图标」', 'success');
+    notify(t('iconBrowser.textBadgeSaved'), 'success');
   };
 
   const gridMaxHeightClass = compact ? 'max-h-44' : 'max-h-52';
@@ -508,9 +511,9 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="inline-flex p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700/70">
           {[
-            { id: 'third-party' as const, label: '第三方图标库' },
-            { id: 'my-icons' as const, label: `我的图标 (${customIcons.length})` },
-            { id: 'text-badge' as const, label: '文字图标' }
+            { id: 'third-party' as const, label: t('iconBrowser.tabThirdParty') },
+            { id: 'my-icons' as const, label: t('iconBrowser.tabMyIcons', { count: customIcons.length }) },
+            { id: 'text-badge' as const, label: t('iconBrowser.tabTextBadge') }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -530,13 +533,13 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
         {activeTab === 'third-party' && activeSource?.kind === 'indexed' && (
           <div className="flex items-center gap-1.5 text-[10px] text-slate-400 dark:text-slate-500">
             {indexedItemsMap[activeSource.id] && (
-              <span>共 {indexedItemsMap[activeSource.id].length} 枚</span>
+              <span>{t('iconBrowser.totalIcons', { count: indexedItemsMap[activeSource.id].length })}</span>
             )}
             <button
               type="button"
               onClick={() => void loadIndexedSource(activeSource, true)}
               disabled={indexedLoadingId === activeSource.id}
-              title="刷新该图标库索引"
+              title={t('iconBrowser.refreshIndex')}
               className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 disabled:opacity-40"
             >
               <RefreshCw size={12} className={indexedLoadingId === activeSource.id ? 'animate-spin' : ''} />
@@ -583,7 +586,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                 }`}
               >
                 <Plus size={11} />
-                <span>添加源</span>
+                <span>{t('iconBrowser.addSource')}</span>
               </button>
             )}
           </div>
@@ -592,7 +595,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
           {showAddSourceForm && !readOnly && onUpdateCustomIconLibraries && (
             <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-2">
               <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                <span>添加自定义第三方图标库（JSON / GitHub 索引）</span>
+                <span>{t('iconBrowser.addSourceHeader')}</span>
                 <button
                   type="button"
                   onClick={() => setShowAddSourceForm(false)}
@@ -607,7 +610,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   value={newSourceName}
                   onChange={(e) => setNewSourceName(e.target.value)}
                   onKeyDown={BLOCK_FORM_ENTER}
-                  placeholder="名称（如 My Icons）"
+                  placeholder={t('iconBrowser.sourceNamePlaceholder')}
                   maxLength={40}
                   className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 outline-none focus:border-accent"
                 />
@@ -616,11 +619,11 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   onChange={(e) => setNewSourceFormat(e.target.value as CustomIconLibraryFormat)}
                   className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-accent"
                 >
-                  <option value="auto">自动识别格式</option>
-                  <option value="hd-icons">HD-Icons 格式</option>
-                  <option value="selfhst">selfh.st 格式</option>
+                  <option value="auto">{t('iconBrowser.formatAuto')}</option>
+                  <option value="hd-icons">{t('iconBrowser.formatHdIcons')}</option>
+                  <option value="selfhst">{t('iconBrowser.formatSelfhst')}</option>
                   <option value="dashboard-icons">Dashboard Icons</option>
-                  <option value="simple-list">通用列表 / 字典</option>
+                  <option value="simple-list">{t('iconBrowser.formatSimpleList')}</option>
                 </select>
                 <button
                   type="button"
@@ -629,7 +632,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-accent text-white text-xs font-semibold hover:opacity-90 disabled:opacity-40"
                 >
                   {addingSource && <Loader2 size={12} className="animate-spin" />}
-                  <span>{addingSource ? '校验中...' : '测试并添加'}</span>
+                  <span>{addingSource ? t('iconBrowser.verifying') : t('iconBrowser.testAndAdd')}</span>
                 </button>
               </div>
               <input
@@ -637,7 +640,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                 value={newSourceUrl}
                 onChange={(e) => setNewSourceUrl(e.target.value)}
                 onKeyDown={BLOCK_FORM_ENTER}
-                placeholder="https://cdn.jsdelivr.net/gh/.../icons.json 或 GitHub 文件地址"
+                placeholder={t('iconBrowser.sourceUrlPlaceholder')}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:border-accent"
               />
               {addSourceError && (
@@ -648,7 +651,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
 
           {enabledSources.length === 0 ? (
             <div className="py-5 text-center text-xs text-slate-400 dark:text-slate-500">
-              当前没有启用的第三方图标库，请在「设置 → 图标库」开启或上方添加源
+              {t('iconBrowser.noEnabledLibraries')}
             </div>
           ) : (
             <>
@@ -664,7 +667,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                       setSearchQuery(e.target.value);
                     }}
                     onKeyDown={BLOCK_FORM_ENTER}
-                    placeholder="支持中英文搜索，如 飞牛 / 群晖 / docker / bilibili..."
+                    placeholder={t('iconBrowser.searchPlaceholder')}
                     className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
                   />
                   {searchQuery && (
@@ -675,7 +678,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                         setSearchQuery('');
                       }}
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                      aria-label="清空搜索"
+                      aria-label={t('iconBrowser.clearSearchAria')}
                     >
                       <X size={12} />
                     </button>
@@ -685,9 +688,9 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                 {activeSource?.kind === 'iconify' && (
                   <div className="flex items-center gap-1 shrink-0">
                     {[
-                      { key: 'all', label: '全部' },
-                      { key: 'selfhst', label: '自托管' },
-                      { key: 'color', label: '彩色' }
+                      { key: 'all', label: t('iconBrowser.filterAll') },
+                      { key: 'selfhst', label: t('iconBrowser.filterSelfhst') },
+                      { key: 'color', label: t('iconBrowser.filterColor') }
                     ].map((tab) => (
                       <button
                         key={tab.key}
@@ -723,13 +726,13 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                           : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700 hover:text-accent'
                       }`}
                     >
-                      {tag.label}
+                      {t(`iconBrowser.quickTag.${tag.query}`)}
                     </button>
                   ))}
                 </div>
 
                 {activeSource?.kind === 'iconify' && (
-                  <div className="flex items-center gap-1 shrink-0" title="单色图标配色（彩色品牌图标保持原色）">
+                  <div className="flex items-center gap-1 shrink-0" title={t('iconBrowser.monoColorTitle')}>
                     <button
                       type="button"
                       onClick={() => setIconifyColor('')}
@@ -739,7 +742,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                           : 'border-slate-200 dark:border-slate-700 text-slate-400'
                       }`}
                     >
-                      默认色
+                      {t('iconBrowser.defaultColor')}
                     </button>
                     {['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e', '#ffffff'].map((hex) => (
                       <button
@@ -750,7 +753,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                           iconifyColor === hex ? 'ring-2 ring-accent ring-offset-1' : 'border-slate-300 dark:border-slate-600'
                         }`}
                         style={{ backgroundColor: hex }}
-                        aria-label={`选择单色图标颜色 ${hex}`}
+                        aria-label={t('iconBrowser.pickMonoColorAria', { hex })}
                       />
                     ))}
                   </div>
@@ -759,7 +762,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
 
               {showIconifyAliasHint && (
                 <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                  已按关键词「{iconifyEffectiveQuery}」检索开源矢量库
+                  {t('iconBrowser.iconifyQueried', { query: iconifyEffectiveQuery })}
                 </div>
               )}
 
@@ -768,7 +771,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                 indexedLoadingId === activeSource.id && !indexedItemsMap[activeSource.id] ? (
                   <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
                     <Loader2 size={14} className="animate-spin" />
-                    <span>正在加载 {activeSource.shortName} 图标索引...</span>
+                    <span>{t('iconBrowser.loadingIndex', { name: activeSource.shortName })}</span>
                   </div>
                 ) : indexedErrorMap[activeSource.id] ? (
                   <div className="py-4 text-center space-y-2">
@@ -780,12 +783,12 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                       onClick={() => void loadIndexedSource(activeSource, true)}
                       className="px-3 py-1 rounded-md text-[11px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent"
                     >
-                      重试加载
+                      {t('iconBrowser.retryLoad')}
                     </button>
                   </div>
                 ) : indexedSearchResult.items.length === 0 ? (
                   <div className="py-5 text-center text-[11px] text-slate-400 dark:text-slate-500">
-                    未在 {activeSource.shortName} 中找到匹配图标，可切换上方其他图标库或换个关键词
+                    {t('iconBrowser.noMatchesInSource', { name: activeSource.shortName })}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -827,7 +830,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                                   e.stopPropagation();
                                   handleToggleFavoriteIcon(item.name, item.url, item.tags);
                                 }}
-                                title={isSaved ? '从我的图标移除' : '收藏到我的图标'}
+                                title={isSaved ? t('iconBrowser.removeFavoriteTitle') : t('linkModal.saveToMyIcons')}
                                 className={`absolute top-0.5 right-0.5 p-0.5 rounded transition-opacity ${
                                   isSaved
                                     ? 'opacity-100 text-amber-500'
@@ -845,14 +848,14 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                     {indexedSearchResult.totalMatched > indexedSearchResult.items.length && (
                       <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
                         <span>
-                          已显示 {indexedSearchResult.items.length} / 匹配 {indexedSearchResult.totalMatched} 个
+                          {t('iconBrowser.showingCount', { shown: indexedSearchResult.items.length, total: indexedSearchResult.totalMatched })}
                         </span>
                         <button
                           type="button"
                           onClick={() => setDisplayLimit((prev) => prev + 60)}
                           className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-accent hover:border-accent"
                         >
-                          加载更多
+                          {t('iconBrowser.loadMore')}
                         </button>
                       </div>
                     )}
@@ -863,7 +866,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                 iconifyLoading ? (
                   <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-400">
                     <Loader2 size={14} className="animate-spin" />
-                    <span>正在检索 Iconify 图标库...</span>
+                    <span>{t('iconBrowser.searchingIconify')}</span>
                   </div>
                 ) : iconifyError ? (
                   <div className="py-4 text-center text-xs text-amber-600 dark:text-amber-400">
@@ -871,11 +874,11 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   </div>
                 ) : !iconifyEffectiveQuery ? (
                   <div className="py-4 text-center text-[11px] text-slate-400 dark:text-slate-500">
-                    输入服务关键词或点击上方标签，即可免上传选用开源矢量图标
+                    {t('iconBrowser.iconifyEmptyPrompt')}
                   </div>
                 ) : filteredIconifyItems.length === 0 ? (
                   <div className="py-4 text-center text-[11px] text-slate-400 dark:text-slate-500">
-                    未找到匹配的图标，试试换个关键词或切回「全部」
+                    {t('iconBrowser.iconifyNoResults')}
                   </div>
                 ) : (
                   <div className={`grid grid-cols-6 gap-1.5 ${gridMaxHeightClass} overflow-y-auto pr-0.5`}>
@@ -919,7 +922,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                                 e.stopPropagation();
                                 handleToggleFavoriteIcon(item.name, targetUrl, [item.prefix]);
                               }}
-                              title={isSaved ? '从我的图标移除' : '收藏到我的图标'}
+                              title={isSaved ? t('iconBrowser.removeFavoriteTitle') : t('linkModal.saveToMyIcons')}
                               className={`absolute top-0.5 right-0.5 p-0.5 rounded transition-opacity ${
                                 isSaved
                                   ? 'opacity-100 text-amber-500'
@@ -951,7 +954,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                 value={myIconsQuery}
                 onChange={(e) => setMyIconsQuery(e.target.value)}
                 onKeyDown={BLOCK_FORM_ENTER}
-                placeholder="筛选我的图标名称或标签..."
+                placeholder={t('iconBrowser.filterMyIconsPlaceholder')}
                 className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
               />
             </div>
@@ -965,7 +968,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-accent disabled:opacity-50"
                 >
                   {uploadingCustomIcons ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
-                  <span>上传图片</span>
+                  <span>{t('iconBrowser.uploadImage')}</span>
                 </button>
                 <button
                   type="button"
@@ -977,7 +980,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   }`}
                 >
                   <Plus size={12} />
-                  <span>外链 / Iconify</span>
+                  <span>{t('iconBrowser.urlOrIconify')}</span>
                 </button>
                 <input
                   ref={customFileInputRef}
@@ -998,12 +1001,12 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   {resolvedCustomInputPreview ? (
                     <img
                       src={resolvedCustomInputPreview}
-                      alt="预览"
+                      alt={t('iconBrowser.preview')}
                       crossOrigin={isCorsSafeIconUrl(resolvedCustomInputPreview) ? 'anonymous' : undefined}
                       className="w-full h-full object-contain"
                     />
                   ) : (
-                    <span className="text-[10px] text-slate-400">预览</span>
+                    <span className="text-[10px] text-slate-400">{t('iconBrowser.preview')}</span>
                   )}
                 </div>
                 <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-1.5 min-w-0">
@@ -1012,7 +1015,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                     value={customInputName}
                     onChange={(e) => setCustomInputName(e.target.value)}
                     onKeyDown={BLOCK_FORM_ENTER}
-                    placeholder="名称（如 飞牛NAS）"
+                    placeholder={t('iconBrowser.customNamePlaceholder')}
                     maxLength={48}
                     className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 outline-none focus:border-accent"
                   />
@@ -1021,7 +1024,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                     value={customInputTags}
                     onChange={(e) => setCustomInputTags(e.target.value)}
                     onKeyDown={BLOCK_FORM_ENTER}
-                    placeholder="标签（可选，逗号分隔）"
+                    placeholder={t('iconBrowser.customTagsPlaceholder')}
                     className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 outline-none focus:border-accent"
                   />
                 </div>
@@ -1032,7 +1035,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   value={customInputValue}
                   onChange={(e) => setCustomInputValue(e.target.value)}
                   onKeyDown={BLOCK_FORM_ENTER}
-                  placeholder="https://... 或 Iconify 简写如 selfhst:docker"
+                  placeholder={t('iconBrowser.customValuePlaceholder')}
                   className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:border-accent"
                 />
                 <button
@@ -1041,7 +1044,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                   disabled={!resolvedCustomInputPreview}
                   className="px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-semibold hover:opacity-90 disabled:opacity-40 shrink-0"
                 >
-                  保存并选用
+                  {t('iconBrowser.saveAndUse')}
                 </button>
               </div>
             </div>
@@ -1050,8 +1053,8 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
           {filteredCustomIcons.length === 0 ? (
             <div className="py-5 text-center text-[11px] text-slate-400 dark:text-slate-500">
               {customIcons.length === 0
-                ? '还没有保存自定义图标。可上传本地图片、添加外链/Iconify，或在第三方库悬停点星标收藏'
-                : '没有匹配的自定义图标'}
+                ? t('iconBrowser.myIconsEmpty')
+                : t('iconBrowser.myIconsNoMatch')}
             </div>
           ) : (
             <div className={`grid grid-cols-6 gap-1.5 ${gridMaxHeightClass} overflow-y-auto pr-0.5`}>
@@ -1091,7 +1094,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                           e.stopPropagation();
                           handleRemoveCustomIcon(item.id);
                         }}
-                        title="从我的图标删除"
+                        title={t('iconBrowser.deleteFromMyIcons')}
                         className="opacity-0 group-hover:opacity-100 absolute top-0.5 right-0.5 p-0.5 rounded bg-white/85 dark:bg-slate-900/85 text-slate-400 hover:text-red-500 transition-opacity"
                       >
                         <X size={10} />
@@ -1110,7 +1113,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center shrink-0 p-1">
-              <img src={badgeDataUrl} alt="文字图标预览" className="w-full h-full object-contain" />
+              <img src={badgeDataUrl} alt={t('iconBrowser.textPreviewAlt')} className="w-full h-full object-contain" />
             </div>
 
             <div className="flex-1 space-y-2 min-w-0">
@@ -1126,15 +1129,15 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                       setBadgeText(e.target.value);
                     }}
                     onKeyDown={BLOCK_FORM_ENTER}
-                    placeholder="1–4 个字符"
+                    placeholder={t('iconBrowser.textBadgePlaceholder')}
                     className="w-full pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 outline-none focus:border-accent"
                   />
                 </div>
 
                 <div className="inline-flex p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700">
                   {[
-                    { value: 'rounded' as const, label: '圆角' },
-                    { value: 'circle' as const, label: '圆形' }
+                    { value: 'rounded' as const, label: t('iconBrowser.shapeRounded') },
+                    { value: 'circle' as const, label: t('iconBrowser.shapeCircle') }
                   ].map((shape) => (
                     <button
                       key={shape.value}
@@ -1153,15 +1156,17 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap">
-                {TEXT_BADGE_COLOR_PRESETS.map((preset, idx) => (
+                {TEXT_BADGE_COLOR_PRESETS.map((preset, idx) => {
+                  const presetLabel = t(`settings.icons.badgeColor.${preset.id}`);
+                  return (
                   <button
-                    key={preset.name}
+                    key={preset.id}
                     type="button"
                     onClick={() => {
                       setBadgePresetIdx(idx);
                       setBadgeCustomBg('');
                     }}
-                    title={preset.name}
+                    title={presetLabel}
                     className={`w-5 h-5 rounded-md border transition-transform ${
                       !badgeCustomBg && badgePresetIdx === idx
                         ? 'ring-2 ring-accent ring-offset-1 scale-105'
@@ -1170,18 +1175,19 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                     style={{
                       background: `linear-gradient(135deg, ${preset.bgColor}, ${preset.bgColorEnd})`
                     }}
-                    aria-label={`预设配色 ${preset.name}`}
+                    aria-label={t('iconBrowser.presetColorAria', { name: presetLabel })}
                   />
-                ))}
+                  );
+                })}
                 <label className="inline-flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 ml-1 cursor-pointer">
                   <input
                     type="color"
                     value={badgeCustomBg || badgePreset.bgColor}
                     onChange={(e) => setBadgeCustomBg(e.target.value)}
                     className="w-5 h-5 rounded border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer"
-                    aria-label="自定义背景颜色"
+                    aria-label={t('iconBrowser.customBgAria')}
                   />
-                  <span>自选色</span>
+                  <span>{t('iconBrowser.customBg')}</span>
                 </label>
               </div>
             </div>
@@ -1193,7 +1199,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
               onClick={() => onSelectIcon(badgeDataUrl)}
               className="px-3 py-1.5 rounded-lg text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-accent"
             >
-              直接使用
+              {t('iconBrowser.useDirectly')}
             </button>
             {!readOnly && onUpdateCustomIcons && (
               <button
@@ -1201,7 +1207,7 @@ const IconLibraryBrowser: React.FC<IconLibraryBrowserProps> = ({
                 onClick={handleApplyAndSaveBadge}
                 className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-accent text-white hover:opacity-90"
               >
-                使用并存入我的图标
+                {t('iconBrowser.useAndSave')}
               </button>
             )}
           </div>

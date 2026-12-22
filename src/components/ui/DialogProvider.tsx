@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useMemo, useState } from
 import { generateId } from '../../utils/id';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 export type ConfirmVariant = 'default' | 'danger';
@@ -54,6 +55,7 @@ const toastToneClass = (variant: ToastVariant) => {
 };
 
 export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t } = useI18n();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const handleResolveRef = React.useRef<(value: boolean) => void>(() => {});
@@ -98,7 +100,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       <div
         className="fixed top-5 right-5 z-[120] space-y-2"
         role="region"
-        aria-label="通知"
+        aria-label={t('dialog.notificationsAria')}
         aria-live="polite"
       >
         {toasts.map(toast => {
@@ -130,7 +132,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               <button
                 onClick={() => removeToast(toast.id)}
                 className="ml-2 p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                aria-label="关闭提示"
+                aria-label={t('dialog.closeToast')}
               >
                 <X size={14} />
               </button>
@@ -161,7 +163,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 </div>
                 <div className="flex-1">
                   <h3 id="ynav-confirm-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {confirmState.options.title || '请确认操作'}
+                    {confirmState.options.title || t('dialog.confirmDefaultTitle')}
                   </h3>
                 </div>
               </div>
@@ -177,7 +179,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 data-autofocus
                 className="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
-                {confirmState.options.cancelText || '取消'}
+                {confirmState.options.cancelText || t('common.cancel')}
               </button>
               <button
                 onClick={() => handleResolve(true)}
@@ -186,7 +188,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                   : 'bg-accent hover:bg-accent/90'
                   }`}
               >
-                {confirmState.options.confirmText || '确定'}
+                {confirmState.options.confirmText || t('common.confirm')}
               </button>
             </div>
           </div>

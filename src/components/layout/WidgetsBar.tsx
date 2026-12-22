@@ -192,7 +192,7 @@ const WidgetsBar: React.FC<WidgetsBarProps> = ({ widgets, onChange, readOnly = f
               )}
             </>
           ) : (
-            <div className="text-[11px] text-slate-400">在「设置 → 扩展」中填写目标时间</div>
+            <div className="text-[11px] text-slate-400">{t('widgets.countdownHint')}</div>
           )}
         </div>
       )}

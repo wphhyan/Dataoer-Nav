@@ -6,6 +6,7 @@ import { useDialog } from '../ui/DialogProvider';
 import Icon from '../ui/Icon';
 import { generateId } from '../../utils/id';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useI18n } from '../../i18n';
 const IconSelector = React.lazy(() => import('../ui/IconSelector'));
 import {
   canSetParent,
@@ -66,6 +67,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   const [isBatchMode, setIsBatchMode] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
   const { notify, confirm } = useDialog();
+  const { t } = useI18n();
   const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
   const closeIconSelector = React.useCallback(() => {
     setIsIconSelectorOpen(false);
@@ -121,21 +123,25 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   // 批量删除
   const handleBatchDelete = async () => {
     if (selectedCategories.size === 0) {
-      notify('请先选择要删除的分类', 'warning');
+      notify(t('categoryManager.selectToDelete'), 'warning');
       return;
     }
 
     const fallbackCategory = getFallbackCategory(selectedCategories);
     if (!fallbackCategory) {
-      notify('至少保留一个分类', 'warning');
+      notify(t('dataStore.keepOneCategory'), 'warning');
       return;
     }
 
     const shouldDelete = await confirm({
-      title: '删除分类',
-      message: `确定删除选中的 ${selectedCategories.size} 个分类${buildChildHint(Array.from(selectedCategories))}吗？这些分类下的书签将移动到"${fallbackCategory.name}"。`,
-      confirmText: '删除',
-      cancelText: '取消',
+      title: t('categoryManager.deleteTitle'),
+      message: t('categoryManager.batchDeleteConfirm', {
+        count: selectedCategories.size,
+        childHint: buildChildHint(Array.from(selectedCategories)),
+        fallback: fallbackCategory.name
+      }),
+      confirmText: t('common.delete'),
+      cancelText: t('common.cancel'),
       variant: 'danger'
     });
 
@@ -176,26 +182,26 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   const buildChildHint = (ids: string[]) => {
     const cascade = getCategoryCascadeIds(categories, ids);
     const extra = cascade.length - new Set(ids).size;
-    return extra > 0 ? `（将同时删除其下的 ${extra} 个子分类）` : '';
+    return extra > 0 ? t('categoryManager.childCascadeHint', { count: extra }) : '';
   };
 
   const handleDeleteClick = async (cat: Category) => {
     const fallbackCategory = getFallbackCategory(new Set([cat.id]));
     if (!fallbackCategory) {
-      notify('至少保留一个分类', 'warning');
+      notify(t('dataStore.keepOneCategory'), 'warning');
       return;
     }
 
     const childHint = buildChildHint([cat.id]);
     const prompt = cat.id === 'common'
-      ? `确定删除默认分类"${cat.name}"吗？${childHint}该分类下的书签将移动到"${fallbackCategory.name}"。`
-      : `确定删除"${cat.name}"分类吗？${childHint}该分类下的书签将移动到"${fallbackCategory.name}"。`;
+      ? t('categoryManager.deleteDefaultConfirm', { name: cat.name, childHint, fallback: fallbackCategory.name })
+      : t('categoryManager.deleteSingleConfirm', { name: cat.name, childHint, fallback: fallbackCategory.name });
 
     const shouldDelete = await confirm({
-      title: '删除分类',
+      title: t('categoryManager.deleteTitle'),
       message: prompt,
-      confirmText: '删除',
-      cancelText: '取消',
+      confirmText: t('common.delete'),
+      cancelText: t('common.cancel'),
       variant: 'danger'
     });
 
@@ -273,7 +279,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-heading flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700">
-          <h3 id="ynav-category-manager-title" className="text-lg font-semibold dark:text-white">分类管理</h3>
+          <h3 id="ynav-category-manager-title" className="text-lg font-semibold dark:text-white">{t('categoryManager.title')}</h3>
           <div className="flex items-center gap-2">
             {/* 多选模式切换按钮 */}
             <button
@@ -283,9 +289,9 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
                 }`}
             >
-              {isBatchMode ? '取消多选' : '多选'}
+              {isBatchMode ? t('categoryManager.batchOn') : t('categoryManager.batchOff')}
             </button>
-            <button onClick={onClose} aria-label="关闭分类管理" className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors">
+            <button onClick={onClose} aria-label={t('categoryManager.closeAria')} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors">
               <X className="w-5 h-5 dark:text-slate-400" />
             </button>
           </div>
@@ -304,10 +310,10 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 ) : (
                   <Square size={16} />
                 )}
-                <span>全选</span>
+                <span>{t('common.selectAll')}</span>
               </button>
               <span className="text-sm text-slate-600 dark:text-slate-400">
-                已选择 {selectedCategories.size} 个分类
+                {t('categoryManager.selectedCount', { count: selectedCategories.size })}
               </span>
             </div>
             <button
@@ -316,7 +322,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium transition-colors"
             >
               <Trash2 size={14} />
-              <span>删除选中</span>
+              <span>{t('categoryManager.deleteSelected')}</span>
             </button>
           </div>
         )}
@@ -341,7 +347,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 {isBatchMode && (
                   <button
                     onClick={() => toggleCategorySelection(cat.id)}
-                    aria-label={`选择分类 ${cat.name}`}
+                    aria-label={t('categoryManager.selectAria', { name: cat.name })}
                     aria-pressed={selectedCategories.has(cat.id)}
                     className="flex-shrink-0 p-1"
                   >
@@ -360,7 +366,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                       onClick={() => handleMove(cat, 'up')}
                       disabled={!canMoveUp}
                       className="p-0.5 text-slate-400 hover:text-blue-500 disabled:opacity-30"
-                      title="上移（同级内）"
+                      title={t('categoryManager.moveUp')}
                     >
                       <ArrowUp size={14} />
                     </button>
@@ -368,7 +374,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                       onClick={() => handleMove(cat, 'down')}
                       disabled={!canMoveDown}
                       className="p-0.5 text-slate-400 hover:text-blue-500 disabled:opacity-30"
-                      title="下移（同级内）"
+                      title={t('categoryManager.moveDown')}
                     >
                       <ArrowDown size={14} />
                     </button>
@@ -385,14 +391,14 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
                           className="flex-1 p-1.5 px-2 text-sm rounded border border-accent dark:bg-slate-800 dark:text-white outline-none"
-                          placeholder="分类名称"
+                          placeholder={t('categoryManager.namePlaceholder')}
                           autoFocus
                         />
                         <button
                           type="button"
                           className="p-1 text-slate-400 hover:text-blue-600 transition-colors"
                           onClick={() => openIconSelector('edit')}
-                          title="选择图标"
+                          title={t('categoryManager.chooseIcon')}
                         >
                           <Palette size={16} />
                         </button>
@@ -400,7 +406,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                           type="button"
                           className={`p-1 transition-colors ${editHidden ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'}`}
                           onClick={() => setEditHidden(!editHidden)}
-                          title={editHidden ? '已隐藏（需要密码显示）' : '设为隐藏（需要密码显示）'}
+                          title={editHidden ? t('categoryManager.hiddenTitle') : t('categoryManager.hideTitle')}
                         >
                           {editHidden ? <EyeOff size={16} /> : <Eye size={16} />}
                         </button>
@@ -412,9 +418,9 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                           value={editParentId}
                           onChange={(e) => setEditParentId(e.target.value)}
                           className="flex-1 p-1.5 px-2 text-sm rounded border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white outline-none"
-                          title="选择所属父分类"
+                          title={t('categoryManager.parentTitle')}
                         >
-                          <option value="">顶级分类</option>
+                          <option value="">{t('categoryManager.topLevel')}</option>
                           {getTopLevelCategories(categories)
                             .filter(parent => canSetParent(categories, cat.id, parent.id))
                             .map(parent => (
@@ -432,15 +438,15 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                         {cat.hidden && (
                           <span className="ml-2 inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                             <EyeOff size={12} />
-                            隐藏
+                            {t('categoryManager.hiddenBadge')}
                           </span>
                         )}
                         {cat.id === 'common' && (
-                          <span className="ml-2 text-xs text-slate-400">(默认分类)</span>
+                          <span className="ml-2 text-xs text-slate-400">{t('categoryManager.defaultBadge')}</span>
                         )}
                         {hasChildren && (
                           <span className="ml-2 text-xs text-slate-400">
-                            {getChildCategories(categories, cat.id).length} 个子分类
+                            {t('categoryManager.childCount', { count: getChildCategories(categories, cat.id).length })}
                           </span>
                         )}
                       </span>
@@ -461,7 +467,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                             onUpdateCategories(newCats);
                           }}
                           className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded"
-                          title={cat.hidden ? '取消隐藏' : '设为隐藏'}
+                          title={cat.hidden ? t('categoryManager.unhide') : t('categoryManager.setHidden')}
                         >
                           {cat.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
                         </button>
@@ -469,7 +475,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                           <Edit2 size={14} />
                         </button>
                         <button
-                          aria-label={`删除分类 ${cat.name}`}
+                          aria-label={t('categoryManager.deleteAria', { name: cat.name })}
                           onClick={() => handleDeleteClick(cat)}
                           className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-slate-200 dark:hover:bg-slate-600 rounded"
                         >
@@ -486,7 +492,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
         </div>
 
         <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-          <label className="text-xs font-semibold text-slate-500 uppercase mb-2 block">添加新分类</label>
+          <label className="text-xs font-semibold text-slate-500 uppercase mb-2 block">{t('categoryManager.addNew')}</label>
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <Icon name={newCatIcon} size={16} />
@@ -494,14 +500,14 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 type="text"
                 value={newCatName}
                 onChange={(e) => setNewCatName(e.target.value)}
-                placeholder="分类名称"
+                placeholder={t('categoryManager.namePlaceholder')}
                 className="flex-1 p-2 rounded-lg border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 outline-none"
               />
               <button
                 type="button"
                 className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
                 onClick={() => openIconSelector('new')}
-                title="选择图标"
+                title={t('categoryManager.chooseIcon')}
               >
                 <Palette size={16} />
               </button>
@@ -509,7 +515,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 type="button"
                 className={`p-1 transition-colors ${newCatHidden ? 'text-slate-700 dark:text-slate-200' : 'text-gray-500 hover:text-slate-700 dark:hover:text-slate-200'}`}
                 onClick={() => setNewCatHidden(!newCatHidden)}
-                title={newCatHidden ? '已隐藏（需要密码显示）' : '设为隐藏（需要密码显示）'}
+                title={newCatHidden ? t('categoryManager.hiddenTitle') : t('categoryManager.hideTitle')}
               >
                 {newCatHidden ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
@@ -521,9 +527,9 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 value={newCatParentId}
                 onChange={(e) => setNewCatParentId(e.target.value)}
                 className="flex-1 p-2 rounded-lg border border-slate-300 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                title="选择所属父分类"
+                title={t('categoryManager.parentTitle')}
               >
-                <option value="">顶级分类</option>
+                <option value="">{t('categoryManager.topLevel')}</option>
                 {getTopLevelCategories(categories).map(parent => (
                   <option key={parent.id} value={parent.id}>{parent.name}</option>
                 ))}
@@ -559,18 +565,18 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-700">
-                  <h3 id="ynav-icon-selector-title" className="text-lg font-semibold text-slate-800 dark:text-slate-200">选择图标</h3>
+                  <h3 id="ynav-icon-selector-title" className="text-lg font-semibold text-slate-800 dark:text-slate-200">{t('categoryManager.chooseIcon')}</h3>
                   <button
                     type="button"
                     onClick={closeIconSelector}
-                    aria-label="关闭选择图标"
+                    aria-label={t('categoryManager.closeIconSelector')}
                     className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                   >
                     <X size={20} />
                   </button>
                 </div>
                 <div className="flex-1 overflow-auto p-4">
-                  <React.Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">加载图标库...</div>}>
+                  <React.Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">{t('categoryManager.loadingIcons')}</div>}>
                     <IconSelector
                       initialIcon={iconSelectorTarget === 'edit' ? editIcon : newCatIcon}
                       customIcons={customIcons}

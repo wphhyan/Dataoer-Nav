@@ -63,11 +63,12 @@ import { ensurePinyinLoaded, searchLinks, parseSearchQuery, queryNeedsPinyin } f
 import { extractUrlsFromText } from './utils/batchUrls';
 import { isProblemHealthState } from './utils/healthCheck';
 import { LinkOrganizeSuggestion, applyOrganizeSuggestions } from './utils/aiOrganize';
-import { translate } from './i18n';
+import { translate, useI18n } from './i18n';
 
 const NOOP = () => {};
 
 function App() {
+  const { t } = useI18n();
   // === Core Data & Dialog ===
   const {
     links,
@@ -456,8 +457,8 @@ function App() {
     const entries = trashLinks(ids);
     if (entries.length === 0) return entries;
     const entryIds = entries.map(entry => entry.id);
-    notify(`已将 ${entries.length} 个链接移入回收站`, 'info', {
-      actionLabel: '撤销',
+    notify(translate('app.movedToTrash', undefined, { count: entries.length }), 'info', {
+      actionLabel: translate('dataStore.undo'),
       onAction: () => {
         restoreRecycleEntries(entryIds);
       }
@@ -469,7 +470,7 @@ function App() {
     if (!ensureEditable(translate('actions.checkLinks'))) return;
     const checkedCount = await runHealthCheck(targetLinks);
     if (checkedCount > 0) {
-      notify(`已完成 ${checkedCount} 条链接巡检`, 'success');
+      notify(translate('health.completed', undefined, { count: checkedCount }), 'success');
     }
   }, [ensureEditable, runHealthCheck, notify]);
 
@@ -483,7 +484,7 @@ function App() {
 
   const handleClearHealthResults = useCallback(() => {
     clearHealthResults();
-    notify('已清除链接巡检结果', 'info');
+    notify(translate('health.cleared'), 'info');
   }, [clearHealthResults, notify]);
 
   const handleToggleTag = useCallback((tag: string) => {
@@ -564,7 +565,7 @@ function App() {
     onToggleHealthIgnore: (link) => {
       const wasIgnored = isHealthIgnored(link.id);
       toggleHealthIgnore(link.id);
-      notify(wasIgnored ? `已恢复巡检「${link.title}」` : `已忽略巡检「${link.title}」`, 'info');
+      notify(translate(wasIgnored ? 'health.resumed' : 'health.ignored', undefined, { title: link.title }), 'info');
     },
     isHealthIgnored: (link) => isHealthIgnored(link.id),
     isBatchEditMode,
@@ -723,7 +724,7 @@ function App() {
     if (!ensureEditable(translate('actions.add'))) return;
     const count = addLinks(items);
     if (count > 0) {
-      notify(`已添加 ${count} 个链接`, 'success');
+      notify(translate('app.addedLinks', undefined, { count }), 'success');
       setPrefillLink(undefined);
     }
   };
@@ -738,10 +739,10 @@ function App() {
   const handleDeleteLink = async (id: string) => {
     if (!ensureEditable(translate('actions.delete'))) return;
     const shouldDelete = await confirm({
-      title: '删除链接',
-      message: '确定删除此链接吗？',
-      confirmText: '删除',
-      cancelText: '取消',
+      title: translate('contextMenu.deleteTitle'),
+      message: translate('app.deleteLinkConfirm'),
+      confirmText: translate('common.delete'),
+      cancelText: translate('common.cancel'),
       variant: 'danger'
     });
 
@@ -913,9 +914,9 @@ function App() {
     visibleCategories.slice(0, 36).forEach(category => {
       commands.push({
         id: `category-${category.id}`,
-        group: '跳转分类',
-        title: `跳转到「${category.name}」`,
-        subtitle: isStreamMode ? '滚动到该分类区块' : '只显示该分类下的链接',
+        group: t('app.palette.groupCategory'),
+        title: t('app.palette.jumpTo', { name: category.name }),
+        subtitle: isStreamMode ? t('app.palette.scrollToSection') : t('app.palette.filterCategory'),
         icon: Folder,
         keywords: category.name,
         run: () => handleSidebarSelectCategory(category)
@@ -925,10 +926,10 @@ function App() {
     if (!isReadOnly) {
       commands.push({
         id: 'add-link',
-        group: '操作',
-        title: '添加链接',
-        subtitle: '打开添加表单，可粘贴多条网址',
-        keywords: '新建 添加 链接 书签 n',
+        group: t('app.palette.groupAction'),
+        title: t('header.addLink'),
+        subtitle: t('app.palette.addLinkSubtitle'),
+        keywords: '新建 添加 链接 书签 add link bookmark n',
         icon: Plus,
         run: handleAddLinkRequest
       });
@@ -937,28 +938,28 @@ function App() {
     commands.push(
       {
         id: 'theme-light',
-        group: '外观',
-        title: '切换为浅色主题',
-        subtitle: themeMode === 'light' ? '当前已启用' : undefined,
-        keywords: '主题 浅色 light',
+        group: t('app.palette.groupAppearance'),
+        title: t('app.palette.themeLight'),
+        subtitle: themeMode === 'light' ? t('app.palette.active') : undefined,
+        keywords: '主题 浅色 theme light',
         icon: Sun,
         run: () => setThemeAndApply('light')
       },
       {
         id: 'theme-dark',
-        group: '外观',
-        title: '切换为深色主题',
-        subtitle: themeMode === 'dark' ? '当前已启用' : undefined,
-        keywords: '主题 深色 dark',
+        group: t('app.palette.groupAppearance'),
+        title: t('app.palette.themeDark'),
+        subtitle: themeMode === 'dark' ? t('app.palette.active') : undefined,
+        keywords: '主题 深色 theme dark',
         icon: Moon,
         run: () => setThemeAndApply('dark')
       },
       {
         id: 'theme-system',
-        group: '外观',
-        title: '主题跟随系统',
-        subtitle: themeMode === 'system' ? '当前已启用' : undefined,
-        keywords: '主题 自动 system',
+        group: t('app.palette.groupAppearance'),
+        title: t('app.palette.themeSystem'),
+        subtitle: themeMode === 'system' ? t('app.palette.active') : undefined,
+        keywords: '主题 自动 theme auto system',
         icon: Monitor,
         run: () => setThemeAndApply('system')
       }
@@ -968,28 +969,28 @@ function App() {
       commands.push(
         {
           id: 'view-detailed',
-          group: '视图',
-          title: '切换为详细卡片',
-          subtitle: effectiveSiteSettings.cardStyle === 'detailed' ? '当前已启用' : undefined,
-          keywords: '布局 卡片 详细',
+          group: t('app.palette.groupView'),
+          title: t('app.palette.viewDetailed'),
+          subtitle: effectiveSiteSettings.cardStyle === 'detailed' ? t('app.palette.active') : undefined,
+          keywords: '布局 卡片 详细 view detailed card',
           icon: LayoutGrid,
           run: () => handleViewModeChange('detailed')
         },
         {
           id: 'view-simple',
-          group: '视图',
-          title: '切换为简洁卡片',
-          subtitle: effectiveSiteSettings.cardStyle === 'simple' ? '当前已启用' : undefined,
-          keywords: '布局 卡片 简洁',
+          group: t('app.palette.groupView'),
+          title: t('app.palette.viewSimple'),
+          subtitle: effectiveSiteSettings.cardStyle === 'simple' ? t('app.palette.active') : undefined,
+          keywords: '布局 卡片 简洁 view simple card',
           icon: List,
           run: () => handleViewModeChange('simple')
         },
         {
           id: 'view-compact',
-          group: '视图',
-          title: '切换为紧凑宫格',
-          subtitle: effectiveSiteSettings.cardStyle === 'compact' ? '当前已启用' : undefined,
-          keywords: '布局 宫格 紧凑',
+          group: t('app.palette.groupView'),
+          title: t('app.palette.viewCompact'),
+          subtitle: effectiveSiteSettings.cardStyle === 'compact' ? t('app.palette.active') : undefined,
+          keywords: '布局 宫格 紧凑 view compact grid',
           icon: Grid3X3,
           run: () => handleViewModeChange('compact')
         }
@@ -998,10 +999,10 @@ function App() {
 
     commands.push({
       id: 'open-settings',
-      group: '设置',
-      title: '打开设置',
-      subtitle: '站点、外观、图标库与数据管理',
-      keywords: '设置 配置',
+      group: t('app.palette.groupSettings'),
+      title: t('app.palette.openSettings'),
+      subtitle: t('app.palette.openSettingsSubtitle'),
+      keywords: '设置 配置 settings preferences',
       icon: Settings,
       run: handleOpenSettings
     });
@@ -1009,10 +1010,10 @@ function App() {
     if (!isReadOnly) {
       commands.push({
         id: 'import-data',
-        group: '数据',
-        title: '导入书签或 JSON',
-        subtitle: '也支持把文件直接拖入页面',
-        keywords: '导入 书签 html json',
+        group: t('app.palette.groupData'),
+        title: t('app.palette.importTitle'),
+        subtitle: t('app.palette.importSubtitle'),
+        keywords: '导入 书签 import bookmarks html json',
         icon: Upload,
         run: () => {
           if (!ensureEditable(translate('actions.import'))) return;
@@ -1023,10 +1024,10 @@ function App() {
 
     commands.push({
       id: 'export-data',
-      group: '数据',
-      title: '导出数据',
-      subtitle: 'JSON 或浏览器书签 HTML',
-      keywords: '导出 备份 书签',
+      group: t('app.palette.groupData'),
+      title: t('app.palette.exportTitle'),
+      subtitle: t('app.palette.exportSubtitle'),
+      keywords: '导出 备份 书签 export backup bookmarks',
       icon: Download,
       run: () => setIsExportModalOpen(true)
     });
@@ -1035,19 +1036,19 @@ function App() {
       commands.push(
         {
           id: 'health-current',
-          group: '链接巡检',
-          title: '巡检当前视图',
-          subtitle: `检查当前筛选结果中的 ${displayedLinks.length} 条链接`,
-          keywords: '健康 检查 失效 链接',
+          group: t('app.palette.groupHealth'),
+          title: t('dashboard.checkCurrent'),
+          subtitle: t('app.palette.checkCurrentSubtitle', { count: displayedLinks.length }),
+          keywords: '健康 检查 失效 链接 health check broken',
           icon: Activity,
           run: () => { void handleRunHealthForLinks(displayedLinks); }
         },
         {
           id: 'health-all',
-          group: '链接巡检',
-          title: '巡检全部链接',
-          subtitle: `检查全部 ${visibleLinks.length} 条可见链接`,
-          keywords: '健康 检查 失效 链接',
+          group: t('app.palette.groupHealth'),
+          title: t('app.palette.checkAllTitle'),
+          subtitle: t('app.palette.checkAllSubtitle', { count: visibleLinks.length }),
+          keywords: '健康 检查 失效 链接 health check all',
           icon: Activity,
           run: () => { void handleRunHealthForLinks(visibleLinks); }
         }
@@ -1057,13 +1058,13 @@ function App() {
     if (!isReadOnly && Object.keys(healthResults).length > 0) {
       commands.push({
         id: 'health-clear',
-        group: '链接巡检',
-        title: '清除巡检结果',
-        keywords: '健康 检查 清除',
+        group: t('app.palette.groupHealth'),
+        title: t('app.palette.clearHealth'),
+        keywords: '健康 检查 清除 health clear',
         icon: Trash2,
         run: () => {
           clearHealthResults();
-          notify('已清除链接巡检结果', 'info');
+          notify(translate('health.cleared'), 'info');
         }
       });
     }
@@ -1071,9 +1072,9 @@ function App() {
     if (showTags && selectedTags.length > 0) {
       commands.push({
         id: 'clear-tags-filter',
-        group: '筛选',
-        title: '清空标签筛选',
-        keywords: '标签 筛选 清空',
+        group: t('app.palette.groupFilter'),
+        title: t('app.palette.clearTagFilter'),
+        keywords: '标签 筛选 清空 tag filter clear',
         icon: Trash2,
         run: () => setSelectedTags([])
       });
@@ -1083,9 +1084,9 @@ function App() {
       commands.push({
         id: 'ai-batch-organize',
         group: 'AI',
-        title: 'AI 批量整理链接',
-        subtitle: showTags ? '生成描述、标签与分类建议，先预览再应用' : '生成描述与分类建议，先预览再应用',
-        keywords: showTags ? 'ai 整理 标签 描述 分类 ollama lm studio' : 'ai 整理 描述 分类 ollama lm studio',
+        title: t('app.palette.aiBatchTitle'),
+        subtitle: showTags ? t('app.palette.aiBatchSubtitle') : t('app.palette.aiBatchSubtitleNoTags'),
+        keywords: showTags ? 'ai 整理 标签 描述 分类 organize tags description category ollama lm studio' : 'ai 整理 描述 分类 organize description category ollama lm studio',
         icon: Sparkles,
         run: handleOpenAIBatch
       });
@@ -1094,10 +1095,10 @@ function App() {
     workspaces.forEach(workspace => {
       commands.push({
         id: `workspace-${workspace.id}`,
-        group: '工作区',
-        title: `切换到工作区「${workspace.name}」`,
-        subtitle: activeWorkspaceId === workspace.id ? '当前已启用' : undefined,
-        keywords: `工作区 看板 ${workspace.name}`,
+        group: t('app.palette.groupWorkspace'),
+        title: t('app.palette.switchWorkspace', { name: workspace.name }),
+        subtitle: activeWorkspaceId === workspace.id ? t('app.palette.active') : undefined,
+        keywords: `工作区 看板 workspace ${workspace.name}`,
         icon: Folder,
         run: () => handleSelectWorkspace(workspace.id)
       });
@@ -1106,9 +1107,9 @@ function App() {
     if (activeWorkspaceId !== 'all') {
       commands.push({
         id: 'workspace-all',
-        group: '工作区',
-        title: '切换回全部网站',
-        keywords: '工作区 全部',
+        group: t('app.palette.groupWorkspace'),
+        title: t('app.palette.backToAllSites'),
+        keywords: '工作区 全部 workspace all',
         icon: Folder,
         run: () => handleSelectWorkspace('all')
       });
@@ -1117,18 +1118,18 @@ function App() {
     commands.push(
       {
         id: 'open-help',
-        group: '帮助',
-        title: '打开帮助与快捷键',
-        subtitle: '快捷键、书签脚本与 API 说明',
-        keywords: '帮助 快捷键 书签脚本 api',
+        group: t('app.palette.groupHelp'),
+        title: t('app.palette.openHelp'),
+        subtitle: t('app.palette.openHelpSubtitle'),
+        keywords: '帮助 快捷键 书签脚本 help shortcuts bookmarklet api',
         icon: HelpCircle,
         run: handleOpenHelp
       },
       {
         id: 'open-welcome',
-        group: '帮助',
-        title: '打开首次使用向导',
-        keywords: '欢迎 向导 引导 设置',
+        group: t('app.palette.groupHelp'),
+        title: t('app.palette.openWelcome'),
+        keywords: '欢迎 向导 引导 设置 welcome wizard setup',
         icon: Compass,
         run: () => setWelcomeOpen(true)
       }
@@ -1136,6 +1137,7 @@ function App() {
 
     return commands;
   }, [
+    t,
     visibleCategories,
     visibleLinks,
     displayedLinks,
@@ -1202,12 +1204,12 @@ function App() {
       }
       const safeAddUrl = normalizeSafeHttpUrl(sharedUrl);
       if (!safeAddUrl) {
-        notify('分享内容中没有可保存的 http:// 或 https:// 链接', 'warning');
+        notify(translate('app.noShareableUrl'), 'warning');
         return;
       }
       if (selectedCategory === PRIVATE_CATEGORY_ID) {
         if (!isPrivateUnlocked) {
-          notify('请先解锁隐私分组', 'warning');
+          notify(translate('privateVault.unlockFirst'), 'warning');
           return;
         }
         openPrivateAddModal({
@@ -1287,7 +1289,7 @@ function App() {
         || lowerName.endsWith('.htm')
         || lowerName.endsWith('.json');
       if (!isSupported) {
-        notify('仅支持拖入浏览器书签 HTML 或 JSON 备份文件', 'warning');
+        notify(translate('app.unsupportedDropFile'), 'warning');
         return;
       }
       if (!ensureEditable(translate('actions.import'))) return;
@@ -1393,7 +1395,7 @@ function App() {
         <div className="pointer-events-none fixed inset-0 z-[105] flex items-center justify-center bg-accent/10 backdrop-blur-[2px]">
           <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-accent bg-white/95 dark:bg-slate-900/95 px-8 py-7 text-accent shadow-2xl">
             <Upload size={30} />
-            <span className="text-sm font-semibold">松开鼠标导入书签 HTML / JSON</span>
+            <span className="text-sm font-semibold">{t('app.dropToImport')}</span>
           </div>
         </div>
       )}
