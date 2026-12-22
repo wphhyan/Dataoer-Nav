@@ -488,22 +488,28 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         }
     }, [onError]);
 
-    // 从备份恢复（服务端会创建回滚点）
+    // 从备份恢复（服务端会创建回滚点，并校验版本冲突）
     const restoreBackup = useCallback(async (backupKey: string): Promise<YNavSyncData | null> => {
         setSyncStatus('syncing');
 
         try {
+            const localMeta = getLocalSyncMeta();
+            const payload: { backupKey: string; deviceId: string; expectedVersion?: number } = {
+                backupKey,
+                deviceId: getDeviceId(),
+                ...(typeof localMeta?.version === 'number' ? { expectedVersion: localMeta.version } : {})
+            };
             const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=restore`, {
                 method: 'POST',
                 headers: getAuthHeaders(),
-                body: JSON.stringify({ backupKey, deviceId: getDeviceId() })
+                body: JSON.stringify(payload)
             });
             if (!response.ok || !result?.success || !result.data) {
                 const message = response.status === 401
                     ? translate('syncEngine.authRequired')
                     : (result?.error || translate('syncEngine.restoreFailed'));
                 setLastError(message);
-                setSyncStatus('error');
+                setSyncStatus(response.status === 409 && result?.conflict ? 'conflict' : 'error');
                 onError?.(message);
                 return null;
             }

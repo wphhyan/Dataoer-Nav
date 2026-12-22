@@ -388,9 +388,14 @@ export const useDataStore = () => {
         }
     }, [updateData]);
 
-    const sortCategoryLinks = useCallback((categoryId: string, preset: SortPreset, recentOrderIds: string[] = []) => {
+    const sortCategoryLinks = useCallback((
+        categoryId: string,
+        preset: SortPreset,
+        recentOrderIds: string[] = [],
+        visibleOrderedIds?: string[]
+    ) => {
         const current = linksRef.current;
-        const updatedLinks = sortCategoryLinksByPreset(current, categoryId, preset, recentOrderIds);
+        const updatedLinks = sortCategoryLinksByPreset(current, categoryId, preset, recentOrderIds, visibleOrderedIds);
         if (updatedLinks !== current) {
             updateData(updatedLinks, categoriesRef.current);
         }

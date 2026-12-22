@@ -1,7 +1,13 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { LinkItem, Category } from '../types';
 import { PRIVATE_CATEGORY_ID } from '../utils/constants';
-import { SortPreset } from '../utils/sorting';
+import {
+    SortPreset,
+    captureCategoryOrderSnapshot,
+    capturePinnedOrderSnapshot,
+    restoreCategoryOrderSnapshot,
+    restorePinnedOrderSnapshot
+} from '../utils/sorting';
 
 interface UseSortingProps {
     links: LinkItem[];
@@ -12,7 +18,7 @@ interface UseSortingProps {
     updateData: (links: LinkItem[], categories: Category[]) => void;
     reorderLinks: (activeId: string, overId: string, categoryId: string, visibleOrderedIds?: string[]) => void;
     moveLinkToEdge: (linkId: string, edge: 'top' | 'bottom', categoryId: string, visibleOrderedIds?: string[]) => void;
-    sortCategoryLinks: (categoryId: string, preset: SortPreset, recentOrderIds?: string[]) => void;
+    sortCategoryLinks: (categoryId: string, preset: SortPreset, recentOrderIds?: string[], visibleOrderedIds?: string[]) => void;
     reorderPinnedLinks: (activeId: string, overId: string) => void;
     movePinnedLinkToEdge: (linkId: string, edge: 'top' | 'bottom') => void;
 }
@@ -34,8 +40,8 @@ export function useSorting({
     const [isSortingPinned, setIsSortingPinned] = useState(false);
     const [hasCategoryChanges, setHasCategoryChanges] = useState(false);
     const [hasPinnedChanges, setHasPinnedChanges] = useState(false);
-    const linksSnapshotRef = useRef<LinkItem[] | null>(null);
-    const pinnedSnapshotRef = useRef<LinkItem[] | null>(null);
+    const linksSnapshotRef = useRef<Map<string, number | undefined> | null>(null);
+    const pinnedSnapshotRef = useRef<Map<string, number | undefined> | null>(null);
     const hasCategoryChangesRef = useRef(false);
     const hasPinnedChangesRef = useRef(false);
 
@@ -44,9 +50,9 @@ export function useSorting({
     const categoriesRef = useRef(categories);
     categoriesRef.current = categories;
 
-    // Start sorting for a category (changes save immediately; snapshot enables undo)
+    // Start sorting for a category (changes save immediately; order-only snapshot enables safe undo)
     const startSorting = useCallback((categoryId: string) => {
-        linksSnapshotRef.current = linksRef.current.map(link => ({ ...link }));
+        linksSnapshotRef.current = captureCategoryOrderSnapshot(linksRef.current, categoryId);
         hasCategoryChangesRef.current = false;
         setHasCategoryChanges(false);
         setIsSortingPinned(false);
@@ -64,10 +70,13 @@ export function useSorting({
         setIsSortingMode(null);
     }, []);
 
-    // Undo / Cancel sorting: restore snapshot if available, then exit
+    // Undo / Cancel sorting: restore only order fields from snapshot, preserving concurrent edits/adds/syncs
     const cancelSorting = useCallback(() => {
         if (linksSnapshotRef.current && hasCategoryChangesRef.current) {
-            updateData(linksSnapshotRef.current, categoriesRef.current);
+            const restored = restoreCategoryOrderSnapshot(linksRef.current, linksSnapshotRef.current);
+            if (restored !== linksRef.current) {
+                updateData(restored, categoriesRef.current);
+            }
         }
         linksSnapshotRef.current = null;
         hasCategoryChangesRef.current = false;
@@ -77,7 +86,7 @@ export function useSorting({
 
     // Start pinned sorting
     const startPinnedSorting = useCallback(() => {
-        pinnedSnapshotRef.current = linksRef.current.map(link => ({ ...link }));
+        pinnedSnapshotRef.current = capturePinnedOrderSnapshot(linksRef.current);
         hasPinnedChangesRef.current = false;
         setHasPinnedChanges(false);
         setIsSortingMode(null);
@@ -95,10 +104,13 @@ export function useSorting({
         setIsSortingPinned(false);
     }, []);
 
-    // Undo / Cancel pinned sorting
+    // Undo / Cancel pinned sorting: restore only pinnedOrder fields
     const cancelPinnedSorting = useCallback(() => {
         if (pinnedSnapshotRef.current && hasPinnedChangesRef.current) {
-            updateData(pinnedSnapshotRef.current, categoriesRef.current);
+            const restored = restorePinnedOrderSnapshot(linksRef.current, pinnedSnapshotRef.current);
+            if (restored !== linksRef.current) {
+                updateData(restored, categoriesRef.current);
+            }
         }
         pinnedSnapshotRef.current = null;
         hasPinnedChangesRef.current = false;
@@ -166,15 +178,23 @@ export function useSorting({
         }
     }, [moveLinkToEdge, isSortingMode, selectedCategory]);
 
-    const handleSortCategoryByPreset = useCallback((categoryId: string, preset: SortPreset, recentOrderIds: string[] = []) => {
-        const snapshot = linksRef.current.map(link => ({ ...link }));
-        sortCategoryLinks(categoryId, preset, recentOrderIds);
+    const handleSortCategoryByPreset = useCallback((
+        categoryId: string,
+        preset: SortPreset,
+        recentOrderIds: string[] = [],
+        visibleOrderedIds?: string[]
+    ) => {
+        const snapshot = captureCategoryOrderSnapshot(linksRef.current, categoryId);
+        sortCategoryLinks(categoryId, preset, recentOrderIds, visibleOrderedIds);
         if (isSortingMode === categoryId) {
             hasCategoryChangesRef.current = true;
             setHasCategoryChanges(true);
         }
         return () => {
-            updateData(snapshot, categoriesRef.current);
+            const restored = restoreCategoryOrderSnapshot(linksRef.current, snapshot);
+            if (restored !== linksRef.current) {
+                updateData(restored, categoriesRef.current);
+            }
         };
     }, [sortCategoryLinks, isSortingMode, updateData]);
 

@@ -268,7 +268,7 @@ async function handleBackup(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleRestore(request: Request, env: Env): Promise<Response> {
-    const body = await parseJsonBody<{ backupKey?: string; deviceId?: string }>(request);
+    const body = await parseJsonBody<{ backupKey?: string; deviceId?: string; expectedVersion?: number; force?: boolean }>(request);
     if (!body) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '请求体不是有效的 JSON' }, 400);
     }
@@ -278,12 +278,37 @@ async function handleRestore(request: Request, env: Env): Promise<Response> {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '无效的备份 key' }, 400);
     }
 
-    const backupData = await env.YNAV_WORKER_KV.get(backupKey, 'json') as YNavSyncData | null;
-    if (!backupData) {
+    const rawBackupData = await env.YNAV_WORKER_KV.get(backupKey, 'json');
+    if (!rawBackupData) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '备份不存在或已过期' }, 404);
     }
 
+    const validatedBackup = validateSyncDataShape(rawBackupData);
+    if (!validatedBackup.ok) {
+        return jsonResponse({
+            success: false,
+            apiVersion: SYNC_API_VERSION,
+            error: `备份数据格式无效，无法恢复：${validatedBackup.error}`
+        }, 400);
+    }
+    const backupData = validatedBackup.data;
+
     const existingData = await loadCurrentData(env);
+
+    // 版本冲突保护：当调用方提供 expectedVersion 且非强制覆盖时，校验云端版本未被其他设备更新
+    if (existingData && body.force !== true && body.expectedVersion !== undefined) {
+        const currentVersion = existingData.meta?.version ?? 0;
+        if (body.expectedVersion !== currentVersion) {
+            return jsonResponse({
+                success: false,
+                apiVersion: SYNC_API_VERSION,
+                conflict: true,
+                data: existingData,
+                error: '版本冲突，云端数据已被其他设备更新，请刷新后再恢复备份'
+            }, 409);
+        }
+    }
+
     const now = Date.now();
     let rollbackKey: string | null = null;
 

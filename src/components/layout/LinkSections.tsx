@@ -101,7 +101,7 @@ interface LinkSectionsProps {
   selectedLinks: Set<string>;
   onCategoryReorder: (activeId: string, overId: string, visibleOrderedIds?: string[]) => void;
   onMoveCategoryLinkToEdge?: (linkId: string, edge: 'top' | 'bottom', visibleOrderedIds?: string[]) => void;
-  onAutoSortCategory?: (categoryId: string, preset: SortPreset) => void;
+  onAutoSortCategory?: (categoryId: string, preset: SortPreset, visibleOrderedIds?: string[]) => void;
   onToggleBatchEditMode: () => void;
   onBatchDelete: () => void;
   onBatchPin: () => void;
@@ -787,12 +787,12 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
   const isAnySorting = isSortingPinned || isSortingMode !== null;
 
-  const renderCategorySortingControls = (categoryId: string, compact = false) => (
+  const renderCategorySortingControls = (categoryId: string, compact = false, visibleOrderedIds?: string[]) => (
     <div className="flex items-center gap-1">
       {onAutoSortCategory && (
         <AutoSortMenu
           compact={compact}
-          onSelect={(preset) => onAutoSortCategory(categoryId, preset)}
+          onSelect={(preset) => onAutoSortCategory(categoryId, preset, visibleOrderedIds)}
         />
       )}
       {hasCategoryChanges && (
@@ -1067,7 +1067,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                           )}
 
                           {isSortingThisParent ? (
-                            renderCategorySortingControls(section.category.id)
+                            renderCategorySortingControls(section.category.id, false, section.ownLinks.map(link => link.id))
                           ) : !isAnySorting && (
                             <>
                               {section.ownLinks.length > 1 && (
@@ -1188,7 +1188,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   {!readOnly && !isBatchEditMode && (
                                     isSortingThisChild ? (
-                                      renderCategorySortingControls(child.category.id, true)
+                                      renderCategorySortingControls(child.category.id, true, child.links.map(link => link.id))
                                     ) : !isAnySorting && (
                                       <>
                                         {child.links.length > 1 && (
@@ -1331,7 +1331,11 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
                 {selectedCategory !== 'all' && !categoryGroups && !isPrivateCategory && !readOnly && !isBatchEditMode && (
                   isSortingMode === selectedCategory ? (
-                    renderCategorySortingControls(selectedCategory)
+                    renderCategorySortingControls(
+                      selectedCategory,
+                      false,
+                      displayedLinks.filter(link => link.categoryId === selectedCategory).map(link => link.id)
+                    )
                   ) : !isAnySorting && displayedLinks.filter(link => link.categoryId === selectedCategory).length > 1 && (
                     <button
                       type="button"
@@ -1446,7 +1450,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                             <div className="flex items-center gap-1.5 shrink-0">
                               {!readOnly && !isBatchEditMode && (
                                 isSortingThisGroup ? (
-                                  renderCategorySortingControls(group.id, true)
+                                  renderCategorySortingControls(group.id, true, group.links.map(link => link.id))
                                 ) : !isAnySorting && group.links.length > 1 && (
                                   <button
                                     type="button"

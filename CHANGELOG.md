@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.9] - 2026-12-23
+
+### 数据可靠性补强
+- 精准排序撤销：在 `src/utils/sorting.ts` 新增 `captureCategoryOrderSnapshot` / `restoreCategoryOrderSnapshot` 与 `capturePinnedOrderSnapshot` / `restorePinnedOrderSnapshot`，`src/hooks/useSorting.ts` 不再复制整份链接数组作为撤销快照，撤销时仅恢复 `order` / `pinnedOrder` 字段，保留排序期间并发发生的新增、编辑与远端同步内容。
+- 标签筛选自动排序一致性：`sortCategoryLinksByPreset` 新增 `visibleOrderedIds` 支持，并在瀑布流父分类、子分类、单分类与子分组 4 处排序工具栏透传当前可见链接列表，确保标签筛选状态下执行一键自动排序时仅重排可见槽位，保持隐藏链接原位不动。
+- 备份恢复结构复检与版本冲突保护：`worker/sync.ts` 的 `action=restore` 在写入主数据前先通过 `validateSyncDataShape` 校验备份格式（损坏或异常旧备份返回 HTTP `400` 拒绝恢复），并新增 `expectedVersion` 乐观锁版本校验；前端 `src/hooks/useSyncEngine.ts` 恢复备份时主动附带本地已知云端版本，若云端已被其他设备更新则返回 HTTP `409` 冲突并切入冲突状态，避免静默覆盖新数据。
+- 新增 4 项回归测试（`tests/sorting.test.mjs` 与 `tests/worker.test.mjs`），通过 131 项单元/Worker 测试与 53 项 Playwright 端到端测试。
+
+完整提交记录：[v0.6.8...v0.6.9 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.8...v0.6.9)
+
 ## [v0.6.8] - 2026-12-22
 
 ### 排序功能全面修复与交互升级

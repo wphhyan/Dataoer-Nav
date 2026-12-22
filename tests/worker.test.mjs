@@ -202,6 +202,67 @@ test('backup restore increments version, clears mutationId, saves rollback point
     assert.deepEqual(staleBody.data.links.map(l => l.id), ['v1']);
 });
 
+test('restore backup rejects corrupted shape and enforces expectedVersion conflict protection', async () => {
+    const categories = [{ id: 'dev', name: 'Dev', icon: 'Code' }];
+    const current = {
+        links: [{ id: 'v2', title: 'Current', url: 'https://v2.example', categoryId: 'dev', createdAt: 2 }],
+        categories,
+        meta: { updatedAt: 20, deviceId: 'device-b', version: 5 },
+    };
+    const validBackup = {
+        links: [{ id: 'v1', title: 'Backup', url: 'https://v1.example', categoryId: 'dev', createdAt: 1 }],
+        categories,
+        meta: { updatedAt: 10, deviceId: 'device-a', version: 4 },
+    };
+    const brokenBackup = {
+        links: [{ id: '', url: 123 }],
+        categories: 'not-an-array',
+    };
+
+    const env = makeEnv({
+        kvEntries: {
+            'ynav:data:v1': { value: JSON.stringify(current) },
+            'ynav:backup:v1:2026-12-22T10-00-00Z': { value: JSON.stringify(validBackup) },
+            'ynav:backup:v1:2026-12-22T09-00-00Z': { value: JSON.stringify(brokenBackup) },
+        },
+    });
+    const postRestore = (body) => worker.fetch(new Request('https://nav.example.com/api/v1/sync?action=restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' },
+        body: JSON.stringify(body),
+    }), env, mockCtx);
+
+    // Corrupted backup must be rejected with 400 and leave main data intact
+    const badRes = await postRestore({ backupKey: 'ynav:backup:v1:2026-12-22T09-00-00Z', deviceId: 'device-a' });
+    assert.equal(badRes.status, 400);
+    const badBody = await badRes.json();
+    assert.equal(badBody.success, false);
+    assert.match(badBody.error, /备份数据格式无效/);
+
+    // Stale expectedVersion must return 409 conflict without overwriting cloud data
+    const conflictRes = await postRestore({
+        backupKey: 'ynav:backup:v1:2026-12-22T10-00-00Z',
+        deviceId: 'device-a',
+        expectedVersion: 4,
+    });
+    assert.equal(conflictRes.status, 409);
+    const conflictBody = await conflictRes.json();
+    assert.equal(conflictBody.conflict, true);
+    assert.equal(conflictBody.data.meta.version, 5);
+
+    // Matching expectedVersion succeeds and advances version to 6
+    const okRes = await postRestore({
+        backupKey: 'ynav:backup:v1:2026-12-22T10-00-00Z',
+        deviceId: 'device-a',
+        expectedVersion: 5,
+    });
+    assert.equal(okRes.status, 200);
+    const okBody = await okRes.json();
+    assert.equal(okBody.success, true);
+    assert.equal(okBody.data.meta.version, 6);
+    assert.deepEqual(okBody.data.links.map(l => l.id), ['v1']);
+});
+
 test('sync API enforces authentication, whoami flags, and optimistic version conflict', async () => {
     const seed = {
         links: [{ id: 'l1', title: 'GitHub', url: 'https://github.com', categoryId: 'dev', createdAt: 1 }],

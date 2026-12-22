@@ -170,23 +170,109 @@ const normalizeUrlForSort = (rawUrl: string): string => {
   }
 };
 
+export function captureCategoryOrderSnapshot(
+  allLinks: LinkItem[],
+  categoryId: string
+): Map<string, number | undefined> {
+  const snapshot = new Map<string, number | undefined>();
+  for (const link of allLinks) {
+    if (categoryId === 'all' || link.categoryId === categoryId) {
+      snapshot.set(link.id, link.order);
+    }
+  }
+  return snapshot;
+}
+
+export function restoreCategoryOrderSnapshot(
+  currentLinks: LinkItem[],
+  snapshot: Map<string, number | undefined>
+): LinkItem[] {
+  if (snapshot.size === 0) return currentLinks;
+  let changed = false;
+  const restored = currentLinks.map((link) => {
+    if (!snapshot.has(link.id)) return link;
+    const prevOrder = snapshot.get(link.id);
+    if (link.order === prevOrder) return link;
+    changed = true;
+    if (prevOrder === undefined) {
+      const next = { ...link };
+      delete next.order;
+      return next;
+    }
+    return { ...link, order: prevOrder };
+  });
+  if (!changed) return currentLinks;
+  return restored.sort((a, b) => getLinkOrderValue(a) - getLinkOrderValue(b));
+}
+
+export function capturePinnedOrderSnapshot(
+  allLinks: LinkItem[]
+): Map<string, number | undefined> {
+  const snapshot = new Map<string, number | undefined>();
+  for (const link of allLinks) {
+    if (link.pinned) {
+      snapshot.set(link.id, link.pinnedOrder);
+    }
+  }
+  return snapshot;
+}
+
+export function restorePinnedOrderSnapshot(
+  currentLinks: LinkItem[],
+  snapshot: Map<string, number | undefined>
+): LinkItem[] {
+  if (snapshot.size === 0) return currentLinks;
+  let changed = false;
+  const restored = currentLinks.map((link) => {
+    if (!link.pinned || !snapshot.has(link.id)) return link;
+    const prevPinnedOrder = snapshot.get(link.id);
+    if (link.pinnedOrder === prevPinnedOrder) return link;
+    changed = true;
+    if (prevPinnedOrder === undefined) {
+      const next = { ...link };
+      delete next.pinnedOrder;
+      return next;
+    }
+    return { ...link, pinnedOrder: prevPinnedOrder };
+  });
+  if (!changed) return currentLinks;
+  return restored.sort((a, b) => {
+    if (a.pinned && b.pinned) return getPinnedOrderValue(a, b);
+    if (a.pinned) return -1;
+    if (b.pinned) return 1;
+    return getLinkOrderValue(a) - getLinkOrderValue(b);
+  });
+}
+
 export function sortCategoryLinksByPreset(
   allLinks: LinkItem[],
   categoryId: string,
   preset: SortPreset,
-  recentOrderIds: string[] = []
+  recentOrderIds: string[] = [],
+  visibleOrderedIds?: string[]
 ): LinkItem[] {
-  const targetLinks = allLinks
+  const categoryLinks = allLinks
     .filter((link) => categoryId === 'all' || link.categoryId === categoryId)
-    .slice();
+    .slice()
+    .sort((a, b) => getLinkOrderValue(a) - getLinkOrderValue(b));
+
+  if (categoryLinks.length < 2) return allLinks;
+
+  const visibleSet = visibleOrderedIds && visibleOrderedIds.length > 0
+    ? new Set(visibleOrderedIds)
+    : null;
+  const isPartialView = Boolean(
+    visibleSet && categoryLinks.some((link) => !visibleSet.has(link.id))
+  );
+
+  const targetLinks = isPartialView && visibleSet
+    ? categoryLinks.filter((link) => visibleSet.has(link.id))
+    : categoryLinks;
 
   if (targetLinks.length < 2) return allLinks;
 
   const currentRank = new Map<string, number>();
-  targetLinks
-    .slice()
-    .sort((a, b) => getLinkOrderValue(a) - getLinkOrderValue(b))
-    .forEach((link, idx) => currentRank.set(link.id, idx));
+  targetLinks.forEach((link, idx) => currentRank.set(link.id, idx));
 
   const recentRank = new Map<string, number>();
   recentOrderIds.forEach((id, idx) => {
@@ -212,7 +298,15 @@ export function sortCategoryLinksByPreset(
   });
 
   const orderMap = new Map<string, number>();
-  sorted.forEach((link, idx) => orderMap.set(link.id, idx));
+  if (isPartialView && visibleSet) {
+    const slotById = new Map<string, number>();
+    categoryLinks.forEach((link, idx) => slotById.set(link.id, idx));
+    const visibleSlots = targetLinks.map((link) => slotById.get(link.id) ?? 0);
+    categoryLinks.forEach((link, idx) => orderMap.set(link.id, idx));
+    sorted.forEach((link, idx) => orderMap.set(link.id, visibleSlots[idx]));
+  } else {
+    sorted.forEach((link, idx) => orderMap.set(link.id, idx));
+  }
 
   const updated = allLinks.map((link) => {
     const nextOrder = orderMap.get(link.id);

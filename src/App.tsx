@@ -457,9 +457,14 @@ function App() {
     moveLinkToEdge(linkId, edge, targetCategory, visibleOrderedIds);
   }, [ensureEditable, moveLinkToEdge]);
 
-  const sortCategoryLinksGuarded = useCallback((categoryId: string, preset: SortPreset, recentOrderIds: string[] = []) => {
+  const sortCategoryLinksGuarded = useCallback((
+    categoryId: string,
+    preset: SortPreset,
+    recentOrderIds: string[] = [],
+    visibleOrderedIds?: string[]
+  ) => {
     if (!ensureEditable(translate('actions.sort'))) return;
-    sortCategoryLinks(categoryId, preset, recentOrderIds);
+    sortCategoryLinks(categoryId, preset, recentOrderIds, visibleOrderedIds);
   }, [ensureEditable, sortCategoryLinks]);
 
   const reorderPinnedLinksGuarded = useCallback((activeId: string, overId: string) => {
@@ -632,11 +637,11 @@ function App() {
     movePinnedLinkToEdge: movePinnedLinkToEdgeGuarded
   });
 
-  const handleAutoSortCategory = useCallback((categoryId: string, preset: SortPreset) => {
+  const handleAutoSortCategory = useCallback((categoryId: string, preset: SortPreset, visibleOrderedIds?: string[]) => {
     if (!ensureEditable(translate('actions.sort'))) return;
     const recentRaw = safeGetJsonStorage<unknown>(RECENT_LINKS_KEY, []);
     const recentIds = Array.isArray(recentRaw) ? recentRaw.filter((id): id is string => typeof id === 'string') : [];
-    const undo = handleSortCategoryByPreset(categoryId, preset, recentIds);
+    const undo = handleSortCategoryByPreset(categoryId, preset, recentIds, visibleOrderedIds);
     const labelKeyMap: Record<SortPreset, string> = {
       title: 'dashboard.sortByTitle',
       url: 'dashboard.sortByUrl',
