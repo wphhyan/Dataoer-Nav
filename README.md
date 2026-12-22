@@ -347,8 +347,13 @@ npx wrangler secret list -c wrangler.local.toml
 Dataoer-Nav/
 ├── .github/
 │   └── workflows/
+│   ├── ISSUE_TEMPLATE/         # Issue 反馈与功能建议表单模板
+│   ├── dependabot.yml          # npm 与 GitHub Actions 依赖周更配置
+│   └── workflows/
 │       └── ci.yml              # GitHub Actions CI（类型检查、单测、构建、预检与 E2E）
 ├── AGENTS.md                   # 项目级 AI Agent 开发与部署操作规范
+├── CONTRIBUTING.md             # 贡献指南与 PR 验收清单
+├── SECURITY.md                 # 安全漏洞私密披露与自部署安全说明
 ├── README.md                   # 简体中文说明文档（默认首页）
 ├── README_EN.md                # 英文说明文档
 ├── CHANGELOG.md                # 各版本中文更新日志
@@ -363,17 +368,17 @@ Dataoer-Nav/
 ├── tests/                      # 单元与 Worker 测试（19 个 .test.mjs 文件及辅助模块）
 ├── e2e/                        # Playwright 端到端测试（4 个测试套件）
 ├── docs/
-│   ├── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
+│   ├── ROADMAP.md              # 演进路线图与已完成里程碑归档
 │   └── screenshots/            # 首页、功能、设置与移动端示例截图
 ├── worker/
-│   ├── index.ts                # Worker 路由：/api/v1/*（9 组接口）、/favicon/* 与 SPA 回退
-│   ├── siteMeta.ts             # 站点元信息抓取与解析
+│   ├── index.ts                # Worker 路由分发入口（/api/v1/*、/favicon/* 与 SPA 回退）
+│   ├── types.ts / http.ts / auth.ts / sync.ts / proxies.ts / health.ts / shares.ts / static.ts / siteMeta.ts
 │   └── tsconfig.json           # Worker 独立严格 TypeScript 编译配置
 ├── src/
 │   ├── App.tsx                 # 主界面编排与全局视图状态
 │   ├── components/             # 布局组件、弹窗面板（按需懒加载）与基础 UI
 │   ├── hooks/                  # useCloudSync、useWebmasterAuth、usePrivateVault 等状态钩子
-│   ├── i18n/                   # 中英文界面消息与语言状态
+│   ├── i18n/                   # 按需加载的中英文词典（zh.ts 内联、en.ts 动态加载）
 │   ├── services/               # 书签解析、AI 兼容接口、图标库、站点元信息与分享 API 封装
 │   └── utils/                  # 协议安全校验、图标压缩、加密保险箱、存储容错等工具
 ├── playwright.config.ts        # E2E 开发服务器与浏览器配置
@@ -387,8 +392,9 @@ Dataoer-Nav/
 * **缓存与安全响应头**：`public/_headers` 对带内容哈希的 `/assets/*` 启用一年 `immutable` 强缓存，对 `/sw.js` 设置 `no-cache`，对 `/manifest.webmanifest` 设置 `max-age=3600`；同时为全站补充 CSP、HSTS、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy`、`Permissions-Policy` 与 `Cross-Origin-Opener-Policy`。
 * **API 路由与防缓存**：Worker 精确匹配 9 组 API 路由（`/api/v1/` 下的 `sync`、`ai-proxy`、`meta`、`icon-library`、`health-check`、`feed`、`tokens`、`shares`、`share`，同时兼容无 `v1` 前缀的 `/api/*`），并统一返回 `Cache-Control: no-store`。
 
-## 开源协议与来源
+## 贡献、安全与开源协议
 
-本项目采用 [MITNC-1.0](LICENSE)（MIT + No Claude）许可发布。
+- 参与开发与提交流程请查看 [CONTRIBUTING.md](CONTRIBUTING.md)；安全漏洞请按 [SECURITY.md](SECURITY.md) 走私密披露流程；演进规划见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+- 本项目采用 [MITNC-1.0](LICENSE)（MIT + No Claude）许可发布。
 
 Originally forked from [yml2213/Y-Nav](https://github.com/yml2213/Y-Nav).

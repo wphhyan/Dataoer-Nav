@@ -1,0 +1,73 @@
+name: Bug Report / 问题反馈
+description: 报告程序缺陷、同步异常或界面显示问题 / Report a bug, sync issue, or UI defect
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先确认已在最新版本复现，并**切勿粘贴任何密码、API Key、Token 或真实 KV Namespace ID**。
+        Thanks for reporting! Please verify on the latest version and **never paste passwords, API keys, tokens, or real KV namespace IDs**.
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本号 / Version
+      description: 页面左下角显示的版本号（如 v0.6.3）或当前 commit 哈希
+      placeholder: "v0.6.3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: 运行环境 / Deployment Mode
+      options:
+        - Cloudflare Workers（线上部署）
+        - 本地预览（npm run dev:workers）
+        - 本地前端开发（npm run dev）
+        - 浏览器扩展（extension/）
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: 浏览器与设备 / Browser & Device
+      placeholder: "Chrome 135 on macOS / Safari on iOS"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to Reproduce
+      placeholder: |
+        1. 打开页面并切换到...
+        2. 点击...
+        3. 观察到...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为与实际结果 / Expected vs Actual Behavior
+      placeholder: 描述你期望看到的结果以及实际发生的现象
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 控制台报错或截图（可选，已脱敏）/ Console Errors or Screenshots (Optional, Redacted)
+      description: 请确认已隐去域名凭据、同步密码、AI API Key 等敏感信息
+      placeholder: 粘贴脱敏后的报错信息或拖入截图
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前确认 / Pre-submission Checklist
+      options:
+        - label: 我已确认内容中不包含任何密码、API Key 或私密凭据 / I confirmed no secrets or credentials are included
+          required: true

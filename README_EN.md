@@ -263,8 +263,10 @@ Bind via **Cloudflare Dashboard → Workers & Pages → your Worker → Settings
 
 ```text
 Dataoer-Nav/
-├── .github/workflows/ci.yml    # GitHub Actions CI (typecheck, tests, build, deploy:check, E2E)
+├── .github/                    # Issue templates, Dependabot config & GitHub Actions CI
 ├── AGENTS.md                   # Project playbook for AI coding & deployment agents
+├── CONTRIBUTING.md             # Contribution guide & PR checklist
+├── SECURITY.md                 # Security policy & private vulnerability reporting
 ├── README.md                   # Simplified Chinese documentation (default)
 ├── README_EN.md                # English documentation
 ├── CHANGELOG.md                # Release changelog
@@ -273,8 +275,9 @@ Dataoer-Nav/
 ├── extension/                  # Manifest V3 browser extension
 ├── tests/                      # Unit & Worker test suites (19 .test.mjs files)
 ├── e2e/                        # Playwright end-to-end tests (4 spec suites)
-├── worker/                     # Cloudflare Worker API routes, favicon proxy & SPA fallback
-├── src/                        # React 19 SPA (components, hooks, i18n, services, utils)
+├── docs/                       # Roadmap (ROADMAP.md) & README screenshots
+├── worker/                     # Modular Cloudflare Worker (index.ts router + 9 domain modules)
+├── src/                        # React 19 SPA (components, hooks, on-demand i18n, services, utils)
 ├── playwright.config.ts        # Playwright configuration
 ├── vite.config.ts              # Vite build & chunking strategy
 └── wrangler.toml               # Cloudflare Workers & Static Assets template config
@@ -286,8 +289,9 @@ Dataoer-Nav/
 * **Security & Cache Headers**: `public/_headers` serves hashed `/assets/*` with 1-year `immutable` caching, `/sw.js` with `no-cache`, and sets CSP, HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, and `Cross-Origin-Opener-Policy`.
 * **API Routes**: Worker handles 9 exact `/api/v1/*` route groups (`sync`, `ai-proxy`, `meta`, `icon-library`, `health-check`, `feed`, `tokens`, `shares`, `share`) with `Cache-Control: no-store`.
 
-## License
+## Contributing, Security & License
 
-Licensed under [MITNC-1.0](LICENSE) (MIT + No Claude).
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines, [SECURITY.md](SECURITY.md) for private vulnerability reporting, and [docs/ROADMAP.md](docs/ROADMAP.md) for the evolution roadmap.
+- Licensed under [MITNC-1.0](LICENSE) (MIT + No Claude).
 
 Originally forked from [yml2213/Y-Nav](https://github.com/yml2213/Y-Nav).

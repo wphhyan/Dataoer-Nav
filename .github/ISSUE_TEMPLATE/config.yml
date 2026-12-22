@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 简体中文文档 / Chinese README
+    url: https://github.com/wphhyan/Dataoer-Nav/blob/main/README.md
+    about: 查看完整功能介绍、部署教程与常见问题
+  - name: English Documentation
+    url: https://github.com/wphhyan/Dataoer-Nav/blob/main/README_EN.md
+    about: Read full features, Cloudflare deployment guide, and automation scripts
+  - name: 安全漏洞私密披露 / Security Policy
+    url: https://github.com/wphhyan/Dataoer-Nav/blob/main/SECURITY.md
+    about: 发现安全漏洞请走私密披露流程，勿在公开 Issue 暴露细节
