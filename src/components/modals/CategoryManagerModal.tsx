@@ -277,7 +277,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
         className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[85vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700">
+        <div className="modal-heading flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700">
           <h3 id="ynav-category-manager-title" className="text-lg font-semibold dark:text-white">分类管理</h3>
           <div className="flex items-center gap-2">
             {/* 多选模式切换按钮 */}

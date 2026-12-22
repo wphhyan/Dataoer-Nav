@@ -54,7 +54,7 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
         className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl outline-none"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900">
+        <div className="modal-heading flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900">
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{t('help.title')}</h3>
           <button
             type="button"

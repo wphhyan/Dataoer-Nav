@@ -750,11 +750,11 @@ const LinkModal: React.FC<LinkModalProps> = ({
         aria-modal="true"
         aria-label={isEditRecord ? '编辑链接' : '添加新链接'}
         tabIndex={-1}
-        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 dark:border-slate-800 transition-transform duration-300 flex flex-col max-h-[90vh] outline-none"
+        className="nav-link-editor bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 dark:border-slate-800 transition-transform duration-300 flex flex-col max-h-[90vh] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0">
+        <div className="modal-heading flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0">
           <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 tracking-tight">
             {isEditRecord ? '编辑链接' : '添加新链接'}
           </h3>
@@ -820,15 +820,16 @@ const LinkModal: React.FC<LinkModalProps> = ({
             />
           ) : (
           <>
-          <div className="flex-1 overflow-y-auto scrollbar-stable p-6 space-y-4">
+          <div className="editor-content flex-1 overflow-y-auto scrollbar-stable p-6 space-y-5">
             {/* Top Actions Row: Pin, Hidden, Delete, Category */}
-            <div className="flex items-center justify-between gap-2">
+            <div className="editor-options flex flex-wrap items-center justify-between gap-2">
               <div className="flex gap-2">
                 <button
                   type="button"
+                  aria-pressed={pinned}
                   onClick={() => setPinned(!pinned)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${pinned
-                    ? 'bg-amber-50 border-amber-200 text-amber-600 dark:bg-amber-900/20 dark:border-amber-700/50 dark:text-amber-400'
+                    ? 'bg-slate-100 border-slate-300 text-slate-900 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-100'
                     : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-750'
                     }`}
                 >
@@ -838,6 +839,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
                 <button
                   type="button"
+                  aria-pressed={hidden}
                   onClick={() => setHidden(!hidden)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${hidden
                     ? 'bg-slate-900/5 border-slate-300 text-slate-700 dark:bg-slate-900/40 dark:border-slate-600 dark:text-slate-200'
@@ -884,10 +886,12 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
             {/* 1. URL Input (First) */}
             <div className="space-y-2">
+              <label htmlFor="ynav-editor-url" className="editor-label">网址</label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   required
+                  id="ynav-editor-url"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   className="flex-1 min-w-0 px-4 py-3 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm font-medium font-mono"
@@ -1028,9 +1032,11 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
             {/* 2. Title Input */}
             <div className="space-y-1.5">
+              <label htmlFor="ynav-editor-title" className="editor-label">网站标题</label>
               <input
                 type="text"
                 required
+                id="ynav-editor-title"
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
@@ -1046,7 +1052,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                     setTitle(suggestedTitle);
                     setSuggestedTitle('');
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/30 text-[11px] font-medium transition-colors"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium transition-colors"
                 >
                   采用抓取标题：「{suggestedTitle}」
                 </button>
@@ -1055,6 +1061,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
             {/* 3. Icon Section + Multi-Icon Candidates */}
             <div className="space-y-2.5">
+              <label htmlFor="ynav-editor-icon" className="editor-label">网站图标</label>
               <div className="flex gap-3 items-start">
                 <div
                   className={`w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 shadow-sm p-2 ${
@@ -1089,6 +1096,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                   <div className="flex gap-2">
                     <input
                       type="text"
+                      id="ynav-editor-icon"
                       value={icon}
                       onChange={(e) => setIcon(e.target.value)}
                       className="flex-1 min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-600 dark:text-slate-300 placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all font-mono"
@@ -1099,7 +1107,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                         type="button"
                         onClick={handleFetchIcon}
                         disabled={!url || isFetchingIcon}
-                        className="p-2 bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="p-2 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         title="自动获取"
                       >
                         {isFetchingIcon ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
@@ -1135,7 +1143,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                         id="autoFetchIcon"
                         checked={autoFetchIcon}
                         onChange={(e) => setAutoFetchIcon(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-700"
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-slate-700 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-700"
                       />
                       <label htmlFor="autoFetchIcon" className="text-[10px] text-slate-500 dark:text-slate-400 select-none cursor-pointer">
                         输入链接时自动获取
@@ -1254,7 +1262,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
                       type="button"
                       onClick={handleAIAssist}
                       disabled={isGenerating}
-                      className="flex items-center gap-1 text-[10px] font-medium text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition-colors bg-purple-50 dark:bg-purple-900/20 px-2 py-1 rounded-md"
+                      className="flex items-center gap-1 text-[10px] font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 transition-colors bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md"
                     >
                       {isGenerating ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={10} />}
                       {isGenerating ? '生成中...' : 'AI 填写'}
@@ -1371,7 +1379,7 @@ const LinkModal: React.FC<LinkModalProps> = ({
             </div>
           </div>
 
-          <div className="px-6 pb-6 pt-3 border-t border-slate-100 dark:border-slate-800/50 shrink-0 relative">
+          <div className="modal-footer px-6 py-4 shrink-0 relative flex justify-end gap-2">
             {showSuccessMessage && (
               <div className="absolute -top-12 left-0 right-0 mx-auto w-fit z-10 px-4 py-2 bg-emerald-500 text-white text-xs font-bold rounded-full shadow-lg flex items-center gap-1.5 animate-in fade-in slide-in-from-bottom-2">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
@@ -1379,9 +1387,10 @@ const LinkModal: React.FC<LinkModalProps> = ({
               </div>
             )}
 
+            <button type="button" onClick={onClose} className="modal-secondary">取消</button>
             <button
               type="submit"
-              className="w-full bg-slate-900 dark:bg-accent text-white font-bold py-3.5 px-4 rounded-xl hover:bg-slate-800 dark:hover:bg-accent/90 transition-all shadow-lg shadow-slate-200 dark:shadow-none active:scale-[0.99] text-sm flex items-center justify-center gap-2"
+              className="modal-primary flex items-center justify-center gap-2"
             >
               <span>保存链接</span>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"></path><path d="M12 5l7 7-7 7"></path></svg>

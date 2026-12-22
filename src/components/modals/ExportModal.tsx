@@ -211,7 +211,7 @@ const ExportModal: React.FC<ExportModalProps> = ({
                 className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700 flex flex-col max-h-[88vh] outline-none"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 shrink-0">
+                <div className="modal-heading flex justify-between items-center px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 shrink-0">
                     <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
                         <Download size={18} className="text-accent" />
                         {t('exportModal.title')}

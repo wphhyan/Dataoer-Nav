@@ -5,7 +5,6 @@ import {
     CheckCircle,
     AlertCircle,
     Zap,
-    Layers,
     Key,
     PauseCircle,
     Eye,
@@ -16,7 +15,7 @@ import {
     Check,
     X
 } from 'lucide-react';
-import { AIConfig, AIProvider, LinkItem } from '../../../types';
+import { AIConfig, LinkItem } from '../../../types';
 import {
     generateLinkDescription,
     testAIConnectionDetailed,
@@ -54,8 +53,8 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
     const modelSectionRef = useRef<HTMLDivElement>(null);
 
     const modelsEndpointPreview = useMemo(
-        () => (config.provider === 'openai' ? resolveOpenAIModelsEndpoint(config.baseUrl) : ''),
-        [config.provider, config.baseUrl]
+        () => resolveOpenAIModelsEndpoint(config.baseUrl),
+        [config.baseUrl]
     );
 
     const filteredModels = useMemo(() => {
@@ -91,20 +90,6 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
         setConnectionStatus('idle');
         setConnectionMessage('');
         setFetchError('');
-    };
-
-    const handleProviderChange = (nextProvider: AIProvider) => {
-        onChange('provider', nextProvider);
-        setAvailableModels([]);
-        setShowModelList(false);
-        setModelFilter('');
-        resetTransientStatus();
-
-        if (nextProvider === 'openai' && config.model === 'gemini-2.5-flash') {
-            onChange('model', '');
-        } else if (nextProvider === 'gemini' && !config.model.trim()) {
-            onChange('model', 'gemini-2.5-flash');
-        }
     };
 
     const handleBaseUrlChange = (value: string) => {
@@ -170,14 +155,12 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
     const handleBulkGenerate = async () => {
         if (!isAIConfigReady(config)) {
             notify(
-                config.provider === 'gemini'
-                    ? t('settings.ai.needApiKey')
-                    : t('settings.ai.needBaseUrlAndKey'),
+                t('settings.ai.needBaseUrlAndKey'),
                 'warning'
             );
             return;
         }
-        if (config.provider === 'openai' && !config.model.trim()) {
+        if (!config.model.trim()) {
             notify(t('settings.ai.needModel'), 'warning');
             return;
         }
@@ -291,18 +274,8 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
             <div className="space-y-4">
                 <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">{t('settings.ai.providerType')}</label>
-                    <div className="relative">
-                        <select
-                            value={config.provider}
-                            onChange={(e) => handleProviderChange(e.target.value as AIProvider)}
-                            className="w-full appearance-none px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
-                        >
-                            <option value="openai">{t('settings.ai.providerOpenAI')}</option>
-                            <option value="gemini">{t('settings.ai.providerGemini')}</option>
-                        </select>
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                            <Layers size={14} />
-                        </div>
+                    <div className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium">
+                        {t('settings.ai.providerOpenAI')}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 mt-2">
                         <span className="text-[11px] text-slate-400 dark:text-slate-500">{t('settings.ai.localPresets')}</span>
@@ -335,20 +308,16 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
 
                 <div className="animate-in fade-in slide-in-from-top-1 duration-200">
                     <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                        {config.provider === 'openai' ? t('settings.ai.baseUrlRequired') : t('settings.ai.baseUrlOptional')}
+                        {t('settings.ai.baseUrlRequired')}
                     </label>
                     <input
                         type="text"
                         value={config.baseUrl}
                         onChange={(e) => handleBaseUrlChange(e.target.value)}
-                        placeholder={
-                            config.provider === 'gemini'
-                                ? 'https://generativelanguage.googleapis.com'
-                                : t('settings.ai.baseUrlOpenAIHint')
-                        }
+                        placeholder={t('settings.ai.baseUrlOpenAIHint')}
                         className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                     />
-                    {config.provider === 'openai' && modelsEndpointPreview && (
+                    {modelsEndpointPreview && (
                         <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-mono truncate" title={modelsEndpointPreview}>
                             {t('settings.ai.modelsEndpoint', { endpoint: modelsEndpointPreview })}
                         </p>
@@ -363,7 +332,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                             type={showApiKey ? 'text' : 'password'}
                             value={config.apiKey}
                             onChange={(e) => handleApiKeyChange(e.target.value)}
-                            placeholder={config.provider === 'openai' ? t('settings.ai.apiKeyPlaceholderOpenAI') : 'AIza...'}
+                            placeholder={t('settings.ai.apiKeyPlaceholderOpenAI')}
                             className="w-full pl-9 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                         />
                         <button
@@ -389,7 +358,7 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
                                     onChange('model', e.target.value);
                                     setFetchError('');
                                 }}
-                                placeholder={config.provider === 'gemini' ? 'gemini-2.5-flash' : t('settings.ai.modelPlaceholder')}
+                                placeholder={t('settings.ai.modelPlaceholder')}
                                 className={`w-full pl-4 ${availableModels.length > 0 ? 'pr-9' : 'pr-4'} py-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none`}
                             />
                             {availableModels.length > 0 && (

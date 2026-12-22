@@ -260,7 +260,7 @@ const SearchConfigModal: React.FC<SearchConfigModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm">
+        <div className="modal-heading flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-accent/10 rounded-xl text-accent">
               <Search size={22} strokeWidth={2.5} />

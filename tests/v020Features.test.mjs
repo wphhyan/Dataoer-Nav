@@ -27,6 +27,7 @@ const {
 
 const {
     normalizeSiteSettings,
+    normalizeAIConfig,
 } = await loadTsModule('src/hooks/useConfig.ts');
 
 const {
@@ -167,6 +168,12 @@ test('subgroupCollapse manages composite keys and collapse-all helpers', () => {
 
     collapsed = setAllSubgroupsCollapsed('dev', ['sub1', 'sub2'], collapsed, false);
     assert.equal(collapsed.size, 0);
+});
+
+test('AI settings migrate legacy Gemini to the compatible provider while retaining saved fields', () => {
+    assert.equal(normalizeAIConfig(null).provider, 'openai');
+    const legacy = normalizeAIConfig({ provider: 'gemini', baseUrl: 'https://api.example/v1', apiKey: 'test-key', model: 'gemini-model' });
+    assert.deepEqual(legacy, { provider: 'openai', baseUrl: 'https://api.example/v1', apiKey: 'test-key', model: 'gemini-model' });
 });
 
 test('normalizeSiteSettings preserves default detailed view, supports compact view, homepage toggles, and routeRules', () => {

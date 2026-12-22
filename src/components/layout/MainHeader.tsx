@@ -82,6 +82,8 @@ interface MainHeaderProps {
   onSearchSourceSelect: (source: ExternalSearchSource) => void;
   onToggleMobileSearch: () => void;
   onStartPinnedSorting: () => void;
+  onPinnedReorder: (activeId: string, overId: string) => void;
+  onSelectAll: () => void;
   onStartCategorySorting: () => void;
   onSavePinnedSorting: () => void;
   onCancelPinnedSorting: () => void;
@@ -125,6 +127,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onSearchSourceSelect,
   onToggleMobileSearch,
   onStartPinnedSorting,
+  onPinnedReorder,
+  onSelectAll,
   onStartCategorySorting,
   onSavePinnedSorting,
   onCancelPinnedSorting,
@@ -151,7 +155,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   const [showThemeMenu, setShowThemeMenu] = useState(false);
   const showRouteSwitcher = availableRoutes.length > 0 || routeRulesCount > 0;
 
-  // Page width live popover state (updates CSS variable directly without re-rendering App while dragging)
+  // Keep the slider in place during a drag; apply the layout once on release.
   const normalizedPropWidth = normalizeContentMaxWidth(contentMaxWidth);
   const [showWidthMenu, setShowWidthMenu] = useState(false);
   const [draftWidth, setDraftWidth] = useState<number>(normalizedPropWidth);
@@ -173,8 +177,14 @@ const MainHeader: React.FC<MainHeaderProps> = ({
     if (!showWidthMenu) return;
     const syncAvailable = () => setAvailableWidth(measureAvailableContentWidth());
     syncAvailable();
+    const scrollRoot = document.getElementById('ynav-main-scroll');
+    const observer = typeof ResizeObserver !== 'undefined' && scrollRoot ? new ResizeObserver(syncAvailable) : null;
+    if (scrollRoot) observer?.observe(scrollRoot);
     window.addEventListener('resize', syncAvailable);
-    return () => window.removeEventListener('resize', syncAvailable);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', syncAvailable);
+    };
   }, [showWidthMenu]);
 
   const commitWidth = React.useCallback((nextWidth: number) => {
@@ -192,7 +202,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
 
   const displayWidth = showWidthMenu ? draftWidth : normalizedPropWidth;
   const effectiveWidth = getEffectiveRenderedWidth(displayWidth, availableWidth);
-  const estimatedCols = effectiveWidth !== null ? estimateGridColumns(effectiveWidth, siteCardStyle) : null;
+  const estimatedCols = effectiveWidth !== null ? estimateGridColumns(effectiveWidth, siteCardStyle, displayWidth) : null;
   const routeButtonLabel = activeRouteMode === 'auto'
     ? (effectiveRouteName ? t('header.autoRouteWith', { route: effectiveRouteName }) : t('header.autoRoute'))
     : activeRouteMode === 'default'
@@ -264,7 +274,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
     return t('dashboard.greetingEvening');
   };
 
-  const expanded = !privateView && (showGreeting || showClock);
+  const expanded = !privateView && (showGreeting || showClock || pinned.length > 0);
   const [quickTab, setQuickTab] = React.useState<"home" | "recent" | "pinned">("home");
   const searchBar = (
     <div className="relative w-full group">
@@ -402,20 +412,33 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                 onExternalSearch();
               }
             }}
-            className="w-full h-full pl-10 pr-24 bg-transparent text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:ring-0"
+            className={`w-full h-full pl-10 ${searchQuery ? "pr-10" : "pr-24"} bg-transparent text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:ring-0`}
             style={{ fontSize: '14px' }}
             inputMode="search"
             enterKeyHint="search"
           />
 
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none select-none">
+          {searchQuery ? (
+            <button
+              type="button"
+              className="search-clear absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:text-slate-100 dark:hover:bg-slate-800"
+              title={t('header.clearSearch')}
+              aria-label={t('header.clearSearch')}
+              onClick={() => {
+                onSearchQueryChange('');
+                searchInputRef.current?.focus();
+              }}
+            >
+              <X size={18} />
+            </button>
+          ) : <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none select-none">
             <kbd className="hidden md:inline-flex h-5 items-center rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 font-mono text-[10px] font-medium text-slate-500 dark:text-slate-400 border-b-2">
               /
             </kbd>
             <kbd className="hidden md:inline-flex h-5 items-center gap-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 font-mono text-[10px] font-medium text-slate-500 dark:text-slate-400 border-b-2">
               <span className="text-xs">⌘</span>K
             </kbd>
-          </div>
+          </div>}
         </div>
 
         {searchMode === 'external' && (
@@ -443,7 +466,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
 
         <div className="nav-brand"><Layers size={26} /><span className="truncate">{navTitleText || 'Dataoer'}</span></div>
         {expanded && <nav className="nav-top-tabs" aria-label={language === 'en' ? 'Navigation' : '导航'}>
-          <button onClick={() => { setQuickTab('home'); onSearchQueryChange(''); document.getElementById('ynav-main-scroll')?.scrollTo({ top: 0, behavior: 'instant' }); }} aria-pressed={quickTab === 'home'}>{language === 'en' ? 'My navigation' : '我的导航'}</button>
+          <button onClick={() => { setQuickTab('home'); onSelectAll(); }} aria-pressed={quickTab === 'home'}>{language === 'en' ? 'My navigation' : '我的导航'}</button>
           <button onClick={() => setQuickTab('recent')} aria-pressed={quickTab === 'recent'}>{language === 'en' ? 'Recent' : '最近访问'}</button>
           <button onClick={() => setQuickTab('pinned')} aria-pressed={quickTab === 'pinned'}>{language === 'en' ? 'Quick links' : '常用链接'}</button>
         </nav>}
@@ -578,9 +601,11 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                       onChange={(e) => {
                         const next = sliderValueToContentWidth(Number(e.target.value));
                         setDraftWidthSync(next);
-                        applyContentMaxWidthCssVar(next);
+
                       }}
+                      onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
                       onPointerUp={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
+                      onPointerCancel={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
                       onKeyUp={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
                       onBlur={(e) => commitWidth(sliderValueToContentWidth(Number(e.currentTarget.value)))}
                       className="w-full accent-accent cursor-pointer"
@@ -750,7 +775,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               </div>
             ) : (
               <button
-                onClick={canSortPinned ? onStartPinnedSorting : onStartCategorySorting}
+                onClick={canSortPinned ? () => { setQuickTab('pinned'); onStartPinnedSorting(); } : onStartCategorySorting}
                 className="p-2 rounded-xl text-slate-500 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 transition-all border border-transparent hover:border-slate-200/50 dark:hover:border-white/5"
                 title={sortLabel}
                 aria-label={sortLabel}
@@ -844,7 +869,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
       </div>
 
       {expanded && (
-        <div className="nav-hero">
+        <div className={`nav-hero ${!(showGreeting || showClock) ? "nav-hero-compact" : ""}`}>
           <div className="min-w-0 flex-1">
             <div className="nav-greeting">
               {showGreeting && <h1>{getGreeting()}{language === 'en' ? '.' : '。'}</h1>}
@@ -855,7 +880,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             </div>
             {searchBar}
           </div>
-          {quickLinks.length > 0 && <QuickLinks links={quickLinks} pinned={pinned} route={effectiveRouteName} showRecent={quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} />}
+          {quickLinks.length > 0 && <QuickLinks links={quickLinks} pinned={pinned} route={effectiveRouteName} showRecent={!isSortingPinned && quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} isSorting={isSortingPinned} onReorder={onPinnedReorder} />}
         </div>
       )}
       {!expanded && isMobileSearchOpen && (

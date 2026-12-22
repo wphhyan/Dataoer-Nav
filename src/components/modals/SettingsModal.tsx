@@ -194,13 +194,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         aria-modal="true"
         aria-labelledby="ynav-settings-title"
         tabIndex={-1}
-        className={`bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-100 dark:border-slate-800 transition-opacity duration-200 flex flex-col max-h-[90vh] ${
+        className={`nav-settings bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-100 dark:border-slate-800 transition-opacity duration-200 flex flex-col max-h-[90vh] ${
           isPeekingPreview ? 'opacity-20' : 'opacity-100'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0">
+        <div className="modal-heading flex justify-between items-center px-6 py-5 border-b border-slate-100 dark:border-slate-800/50 shrink-0">
           <h3 id="ynav-settings-title" className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
             {t('settings.title')}
           </h3>
@@ -213,74 +213,25 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Tabs - Centered Segmented Control */}
-        <div className="px-6 pt-6 shrink-0">
-          <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl gap-0.5 overflow-x-auto scrollbar-hide">
-            <button
-              onClick={() => setActiveTab('site')}
-              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'site'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-            >
-              <Globe size={15} />
-              <span>{t('settings.tab.site')}</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('ai')}
-              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'ai'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-            >
-              <Bot size={15} />
-              <span>{t('settings.tab.ai')}</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('appearance')}
-              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'appearance'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-            >
-              <Palette size={15} />
-              <span>{t('settings.tab.appearance')}</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('icons')}
-              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'icons'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-            >
-              <Shapes size={15} />
-              <span>{t('settings.tab.icons')}</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('data')}
-              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'data'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-            >
-              <Database size={15} />
-              <span>{t('settings.tab.data')}</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('extensions')}
-              className={`flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all duration-200 ${activeTab === 'extensions'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                }`}
-            >
-              <Puzzle size={15} />
-              <span>{t('settings.tab.extensions')}</span>
-            </button>
-          </div>
-        </div>
+        <div className="settings-body">
+          <nav aria-label={t('settings.title')} className="settings-navigation">
+            {([
+              ['site', Globe, 'settings.tab.site'],
+              ['ai', Bot, 'settings.tab.ai'],
+              ['appearance', Palette, 'settings.tab.appearance'],
+              ['icons', Shapes, 'settings.tab.icons'],
+              ['data', Database, 'settings.tab.data'],
+              ['extensions', Puzzle, 'settings.tab.extensions']
+            ] as const).map(([tab, Icon, label]) => (
+              <button key={tab} type="button" aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}>
+                <Icon size={17} strokeWidth={1.8} />
+                <span>{t(label)}</span>
+              </button>
+            ))}
+          </nav>
 
         {/* Content Area */}
-        <div className="flex-1 overflow-y-auto p-6 scrollbar-stable">
+        <div className="settings-content flex-1 min-w-0 overflow-y-auto p-6 scrollbar-stable">
           {activeTab === 'site' && (
             <SiteTab settings={localSiteSettings} onChange={handleSiteChange} />
           )}
@@ -358,13 +309,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
         </div>
 
+        </div>
+
         {/* Footer */}
-        <div className="p-6 pt-2 border-t border-transparent shrink-0">
+        <div className="modal-footer flex justify-end gap-2 px-6 py-4 shrink-0">
+          <button type="button" onClick={onClose} className="modal-secondary">{t('common.cancel')}</button>
           <button
             onClick={handleSave}
             disabled={readOnly}
             title={readOnly ? t('settings.readOnlySave') : undefined}
-            className="w-full bg-slate-900 dark:bg-accent text-white font-bold py-3.5 px-4 rounded-xl hover:bg-slate-800 dark:hover:bg-accent/90 transition-all shadow-lg shadow-slate-200 dark:shadow-none active:scale-[0.99] text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="modal-primary flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save size={16} />
             <span>{t('settings.save')}</span>

@@ -151,8 +151,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   }, [isStreamMode, selectedCategory, highlightedId]);
 
-  const pinnedCount = linkCounts['pinned'] || 0;
-  const topButtonLabel = isStreamMode && pinnedCount === 0 ? t('sidebar.backToTop') : t('sidebar.pinnedSites');
+  const topButtonLabel = isStreamMode ? t('sidebar.backToTop') : t('sidebar.allSites');
   const isTopHighlighted = highlightedId === 'all';
 
   return (
@@ -196,8 +195,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         ref={scrollContainerRef}
         className={`flex-1 overflow-y-auto scrollbar-hide ${isSidebarCollapsed ? 'px-2 pt-2 pb-4' : 'px-3 pt-2 pb-4'}`}
       >
-        {/* All / Pinned */}
-        <button
+        {/* Single-category navigation and return from private view. */}
+        {(!isStreamMode || selectedCategory === PRIVATE_CATEGORY_ID) && <button
           ref={setAnchorButtonRef('all')}
           onClick={onSelectAll}
           title={topButtonLabel}
@@ -210,19 +209,14 @@ const Sidebar: React.FC<SidebarProps> = ({
             <span className="absolute left-0.5 top-1/2 -translate-y-1/2 h-6 w-1 rounded-full bg-accent"></span>
           )}
           <div className={`flex items-center justify-center transition-colors ${isSidebarCollapsed ? 'p-2 rounded-lg' : 'p-1'} ${isTopHighlighted ? 'text-accent' : 'text-slate-500 dark:text-slate-400'}`}>
-            <Icon name="Pin" size={18} />
+            <Icon name={isStreamMode ? "ArrowUp" : "LayoutGrid"} size={18} />
           </div>
           {!isSidebarCollapsed && (
             <>
               <span className="font-medium flex-1 text-left">{topButtonLabel}</span>
-              {pinnedCount > 0 && (
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isTopHighlighted ? 'bg-accent/20 text-accent' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400 border border-slate-200/50 dark:border-slate-700/50'}`}>
-                  {pinnedCount}
-                </span>
-              )}
             </>
           )}
-        </button>
+        </button>}
 
         {!isSidebarCollapsed && workspaces.length > 0 && (
           <div className="mb-3 px-1">

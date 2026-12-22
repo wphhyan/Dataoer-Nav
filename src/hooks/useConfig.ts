@@ -12,10 +12,10 @@ import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
 import { setLanguage } from '../i18n';
 
 export const DEFAULT_AI_CONFIG: AIConfig = {
-    provider: 'gemini',
+    provider: 'openai',
     apiKey: '',
     baseUrl: '',
-    model: 'gemini-2.5-flash'
+    model: ''
 };
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
@@ -57,15 +57,14 @@ const clampNumber = (value: unknown, min: number, max: number, fallback: number)
 };
 
 export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => {
-    const provider = raw?.provider === 'openai' ? 'openai' : 'gemini';
     const rawModel = typeof raw?.model === 'string' ? raw.model.trim() : '';
     return {
         ...DEFAULT_AI_CONFIG,
         ...(raw && typeof raw === 'object' ? raw : {}),
-        provider,
+        provider: 'openai',
         apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : DEFAULT_AI_CONFIG.apiKey,
         baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl : DEFAULT_AI_CONFIG.baseUrl,
-        model: rawModel || (provider === 'gemini' ? DEFAULT_AI_CONFIG.model : '')
+        model: rawModel
     };
 };
 

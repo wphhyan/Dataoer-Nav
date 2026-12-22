@@ -67,7 +67,16 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
     const showClock = settings.showClock ?? true;
     const showHitokoto = settings.showHitokoto ?? true;
     const navigationLayout = settings.navigationLayout ?? 'stream';
-    const contentMaxWidth = normalizeContentMaxWidth(settings.contentMaxWidth);
+    const savedWidth = normalizeContentMaxWidth(settings.contentMaxWidth);
+    const [contentMaxWidth, setContentMaxWidth] = React.useState(savedWidth);
+    React.useEffect(() => setContentMaxWidth(savedWidth), [savedWidth]);
+    const commitContentWidth = (next: number) => {
+        setContentMaxWidth(next);
+        if (next !== savedWidth) {
+            applyContentMaxWidthCssVar(next);
+            onChange('contentMaxWidth', next);
+        }
+    };
     const [availableWidth, setAvailableWidth] = React.useState<number | null>(() => measureAvailableContentWidth());
 
     React.useEffect(() => {
@@ -78,7 +87,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
     }, []);
 
     const effectiveWidth = getEffectiveRenderedWidth(contentMaxWidth, availableWidth);
-    const estimatedCols = effectiveWidth !== null ? estimateGridColumns(effectiveWidth, settings.cardStyle) : null;
+    const estimatedCols = effectiveWidth !== null ? estimateGridColumns(effectiveWidth, settings.cardStyle, contentMaxWidth) : null;
     const rawBg = settings.backgroundImage?.trim() || '';
     const safePreviewBg = rawBg && isSafeBookmarkIconUrl(rawBg) ? rawBg.replace(/["\\\r\n]/g, '') : '';
 
@@ -212,8 +221,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             <button
                                 type="button"
                                 onClick={() => {
-                                    applyContentMaxWidthCssVar(CONTENT_WIDTH_DEFAULT);
-                                    onChange('contentMaxWidth', CONTENT_WIDTH_DEFAULT);
+                                    commitContentWidth(CONTENT_WIDTH_DEFAULT);
                                 }}
                                 className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-accent transition-colors"
                             >
@@ -244,13 +252,15 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             max={CONTENT_WIDTH_SLIDER_MAX}
                             step={CONTENT_WIDTH_STEP}
                             value={contentWidthToSliderValue(contentMaxWidth)}
-                            onPointerDown={() => onLivePeekChange?.(true)}
-                            onTouchStart={() => onLivePeekChange?.(true)}
-                            onChange={(e) => {
-                                const next = sliderValueToContentWidth(Number(e.target.value));
-                                applyContentMaxWidthCssVar(next);
-                                onChange('contentMaxWidth', next);
+                            onPointerDown={(event) => {
+                                event.currentTarget.setPointerCapture(event.pointerId);
+                                onLivePeekChange?.(true);
                             }}
+                            onChange={(event) => setContentMaxWidth(sliderValueToContentWidth(Number(event.target.value)))}
+                            onPointerUp={(event) => commitContentWidth(sliderValueToContentWidth(Number(event.currentTarget.value)))}
+                            onPointerCancel={(event) => commitContentWidth(sliderValueToContentWidth(Number(event.currentTarget.value)))}
+                            onKeyUp={(event) => commitContentWidth(sliderValueToContentWidth(Number(event.currentTarget.value)))}
+                            onBlur={(event) => commitContentWidth(sliderValueToContentWidth(Number(event.currentTarget.value)))}
                             className="w-full accent-accent cursor-pointer"
                             aria-label={t('settings.width.ariaSlider')}
                         />
@@ -269,8 +279,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                                     key={preset.value}
                                     type="button"
                                     onClick={() => {
-                                        applyContentMaxWidthCssVar(preset.value);
-                                        onChange('contentMaxWidth', preset.value);
+                                        commitContentWidth(preset.value);
                                     }}
                                     className={`py-1.5 px-2 rounded-lg text-xs font-medium border transition-colors ${
                                         isActive

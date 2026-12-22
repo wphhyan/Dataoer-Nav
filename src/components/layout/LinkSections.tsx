@@ -71,7 +71,6 @@ const getTodayKey = () => {
 
 interface LinkSectionsProps {
   linksCount: number;
-  pinnedLinks: LinkItem[];
   displayedLinks: LinkItem[];
   allVisibleLinks?: LinkItem[];
   streamSections?: StreamCategorySection[];
@@ -95,7 +94,6 @@ interface LinkSectionsProps {
   isBatchEditMode: boolean;
   selectedLinksCount: number;
   selectedLinks: Set<string>;
-  onPinnedReorder: (activeId: string, overId: string) => void;
   onCategoryReorder: (activeId: string, overId: string) => void;
   onToggleBatchEditMode: () => void;
   onBatchDelete: () => void;
@@ -109,10 +107,7 @@ interface LinkSectionsProps {
   onLinkEdit: (link: LinkItem) => void;
   onActiveStreamAnchorChange?: (anchorId: string) => void;
   onCollapsedSubgroupsChange?: (keys: Set<string>) => void;
-  onStartPinnedSorting?: () => void;
   onStartCategorySorting?: (categoryId: string) => void;
-  onSavePinnedSorting?: () => void;
-  onCancelPinnedSorting?: () => void;
   onSaveCategorySorting?: () => void;
   onCancelCategorySorting?: () => void;
   onExitPrivateView?: () => void;
@@ -143,7 +138,6 @@ interface LinkSectionsProps {
 
 const LinkSections: React.FC<LinkSectionsProps> = ({
   linksCount,
-  pinnedLinks,
   displayedLinks,
   allVisibleLinks,
   streamSections: propStreamSections,
@@ -167,7 +161,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   isBatchEditMode,
   selectedLinksCount,
   selectedLinks,
-  onPinnedReorder,
   onCategoryReorder,
   onToggleBatchEditMode,
   onBatchDelete,
@@ -181,10 +174,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   onLinkEdit,
   onActiveStreamAnchorChange,
   onCollapsedSubgroupsChange,
-  onStartPinnedSorting,
   onStartCategorySorting,
-  onSavePinnedSorting,
-  onCancelPinnedSorting,
   onSaveCategorySorting,
   onCancelCategorySorting,
   onExitPrivateView,
@@ -223,11 +213,10 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const isPrivateCategory = selectedCategory === PRIVATE_CATEGORY_ID;
   const hasSearchQuery = Boolean(searchQuery.trim());
   const isStreamView = navigationLayout === 'stream' && !isPrivateCategory && !searchQuery.trim();
-  const showPinnedSection = !isStreamView && pinnedLinks.length > 0 && !searchQuery && (selectedCategory === 'all');
-  const showMainSection = !isStreamView && (selectedCategory !== 'all' || Boolean(searchQuery));
+  const showMainSection = !isStreamView;
   const isCompactView = siteCardStyle === 'compact';
   const progressiveCards = !isBatchEditMode && !isSortingPinned && isSortingMode === null
-    && (isStreamView ? linksCount >= PROGRESSIVE_GRID_THRESHOLD : Math.max(displayedLinks.length, pinnedLinks.length) >= PROGRESSIVE_GRID_THRESHOLD);
+    && (isStreamView ? linksCount >= PROGRESSIVE_GRID_THRESHOLD : displayedLinks.length >= PROGRESSIVE_GRID_THRESHOLD);
   const gridClassName = '';
   const gridStyle = React.useMemo<React.CSSProperties>(
     () => ({ gridTemplateColumns: getCardGridTemplateColumns(siteCardStyle) }),
@@ -235,7 +224,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   );
   const gridGapClassName = isCompactView ? 'gap-2.5 sm:gap-3' : 'gap-3';
   const { notify } = useDialog();
-  const [pinnedExpanded, setPinnedExpanded] = React.useState(false);
   const [hitokoto, setHitokoto] = React.useState<HitokotoPayload | null>(null);
   const [isHitokotoLoading, setIsHitokotoLoading] = React.useState(false);
   const hitokotoFetchingRef = React.useRef(false);
@@ -463,7 +451,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     lastHandledNonceRef.current = scrollRequest.nonce;
 
     const { targetId } = scrollRequest;
-    if (targetId === 'all') setPinnedExpanded(true);
     if (targetId !== 'all') {
       const targetCat = categoriesRef.current.find((c) => c.id === targetId);
       const keysToExpand = [getStreamCollapseKey(targetId)];
@@ -530,7 +517,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   }, [
     isStreamView,
     computedStreamSections,
-    pinnedLinks.length,
     siteCardStyle,
     contentMaxWidth,
     collapsedSubgroups,
@@ -595,7 +581,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
     updateBackToTop(container.scrollTop > 360);
     container.addEventListener('scroll', handleScroll, { passive: true });
-    container.addEventListener('wheel', handleUserScrollIntent, { passive: true });
+    const scrollSurface = container.closest('.nav-surface') ?? container;
+    scrollSurface.addEventListener('wheel', handleUserScrollIntent, { passive: true });
     container.addEventListener('touchstart', handleUserScrollIntent, { passive: true });
     container.addEventListener('pointerdown', handleUserScrollIntent, { passive: true });
     container.addEventListener('keydown', handleUserScrollIntent);
@@ -603,7 +590,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       container.removeEventListener('scroll', handleScroll);
-      container.removeEventListener('wheel', handleUserScrollIntent);
+      scrollSurface.removeEventListener('wheel', handleUserScrollIntent);
       container.removeEventListener('touchstart', handleUserScrollIntent);
       container.removeEventListener('pointerdown', handleUserScrollIntent);
       container.removeEventListener('keydown', handleUserScrollIntent);
@@ -850,7 +837,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   );
 
   return (
-    <div id={MAIN_SCROLL_CONTAINER_ID} ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 lg:px-8 pb-0 scrollbar-hide">
+    <div id={MAIN_SCROLL_CONTAINER_ID} ref={scrollContainerRef} className="flex-1 min-w-0 overflow-y-auto px-4 lg:px-8 pb-0 nav-main-scroll">
       {/* Content wrapper with max-width - Added min-h and flex to push footer to bottom */}
       <div
         ref={contentWrapperRef}
@@ -959,84 +946,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
         {/* Stream Mode: Continuous Waterfall Layout */}
         {isStreamView && (
           <div className="pb-6">
-            {pinnedLinks.length > 0 && (
-                <section
-                  id={getStreamSectionDomId('all')}
-                  data-stream-anchor="all"
-                  className="pt-6 scroll-mt-4"
-                >
-                <div data-stream-heading className="relative z-20 flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-200/50 dark:border-white/5">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-accent/10">
-                      <Pin size={16} className="text-accent" />
-                    </div>
-                    <h2 className="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-700 to-slate-900 dark:from-slate-100 dark:to-slate-400">
-                      {t('dashboard.pinnedFrequent')}
-                    </h2>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-                      <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{linksCount} {t('dashboard.sites')}</span>
-                      <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{categories.length} {t('dashboard.categories')}</span>
-                      <span className="px-2 py-1 rounded-full bg-accent/10 dark:bg-accent/20 text-accent">{pinnedLinks.length} {t('dashboard.pinned')}</span>
-                    </div>
-
-                    {!readOnly && pinnedLinks.length > 1 && !isBatchEditMode && (
-                      isSortingPinned ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={onSavePinnedSorting}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
-                          >
-                            <CheckCircle size={13} />
-                            <span>{t('dashboard.saveSort')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={onCancelPinnedSorting}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 transition-colors"
-                          >
-                            <X size={13} />
-                            <span>取消</span>
-                          </button>
-                        </div>
-                      ) : !isAnySorting && (
-                        <button
-                          type="button"
-                          onClick={onStartPinnedSorting}
-                          className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
-                          title="排序置顶链接"
-                        >
-                          <ArrowUpDown size={12} />
-                          <span>{t('dashboard.sort')}</span>
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-
-                {!isSortingPinned && <button type="button" className="text-xs text-zinc-500 hover:underline" aria-expanded={pinnedExpanded} onClick={() => setPinnedExpanded(value => !value)}>{pinnedExpanded ? (language === 'en' ? 'Collapse' : '收起置顶') : (language === 'en' ? 'Show all pinned' : '展开全部置顶')}</button>}
-                {isSortingPinned ? (
-                  <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{pinnedLinks.map(renderLinkCard)}</div>}>
-                    <SortableLinkGrid
-                      links={pinnedLinks}
-                      gridClassName={gridClassName}
-                      gridStyle={gridStyle}
-                      gridGapClassName={gridGapClassName}
-                      siteCardStyle={siteCardStyle}
-                      isSortingMode={false}
-                      isSortingPinned={isSortingPinned}
-                      onReorder={onPinnedReorder}
-                    />
-                  </React.Suspense>
-                ) : (
-                  <div className={pinnedExpanded || !(showGreeting || showClock) ? "" : "nav-pinned-collapsed"}>{renderCardGrid(pinnedLinks)}</div>
-                )}
-              </section>
-            )}
-
             {computedStreamSections.map((section) => {
               const parentKey = getStreamCollapseKey(section.category.id);
               const isParentCollapsed = collapsedSubgroups.has(parentKey);
@@ -1362,46 +1271,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               {renderBatchToolbar()}
             </div>
           </div>
-        )}
-
-        {/* Pinned Section */}
-        {showPinnedSection && (
-          <section className="pt-6" style={progressiveCards ? undefined : { contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' }}>
-            {/* Section Header with Stats Badge */}
-            <div className="relative z-30 flex items-center justify-between mb-6 pb-4 border-b border-slate-200/50 dark:border-white/5">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-accent/10">
-                  <Pin size={16} className="text-accent" />
-                </div>
-                <h2 className="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-700 to-slate-900 dark:from-slate-100 dark:to-slate-400">
-                  置顶 / 常用
-                </h2>
-              </div>
-              {/* Stats as badge */}
-              <div className="flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500">
-                <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{linksCount} 站点</span>
-                <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800">{categories.length} 分类</span>
-                <span className="px-2 py-1 rounded-full bg-accent/10 dark:bg-accent/20 text-accent">{pinnedLinks.length} 置顶</span>
-              </div>
-            </div>
-
-            {isSortingPinned ? (
-              <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{pinnedLinks.map(renderLinkCard)}</div>}>
-                <SortableLinkGrid
-                  links={pinnedLinks}
-                  gridClassName={gridClassName}
-                  gridStyle={gridStyle}
-                  gridGapClassName={gridGapClassName}
-                  siteCardStyle={siteCardStyle}
-                  isSortingMode={false}
-                  isSortingPinned={isSortingPinned}
-                  onReorder={onPinnedReorder}
-                />
-              </React.Suspense>
-            ) : (
-              renderCardGrid(pinnedLinks)
-            )}
-          </section>
         )}
 
         {/* Main Section */}

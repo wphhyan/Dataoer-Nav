@@ -24,6 +24,47 @@ Dataoer Nav 是一个运行在 Cloudflare Workers Static Assets 与 Cloudflare K
 
 版本变更记录见 [CHANGELOG.md](CHANGELOG.md) 与 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases)。
 
+## 界面预览
+
+截图来自 v0.5.2 本地实际运行界面，使用公开网站示例链接与模拟同步数据。
+
+### 导航首页
+
+![Dataoer Nav 浅色首页](docs/screenshots/v052-home.png)
+
+大字号时间、站内外搜索、常用链接与最近访问集中在顶部。左侧分类可瞬间定位，主页面支持高密度卡片、简约条状和小图标宫格。
+
+| 深色模式 | 多关键词检索与匹配高亮 |
+| :---: | :---: |
+| [![深色首页](docs/screenshots/v052-dark.png)](docs/screenshots/v052-dark.png) | [![搜索结果与一键清空](docs/screenshots/v052-search.png)](docs/screenshots/v052-search.png) |
+
+### 自定义宽度
+
+![宽度滑块与两列长卡片](docs/screenshots/v052-wide.png)
+
+主页面宽度支持紧凑网格到整行长卡片，拖动滑块时保持布局稳定，松开后更新页面。左右空白区均可使用鼠标滚轮浏览主列表。
+
+### 链接与分类管理
+
+| 编辑链接 | 分类管理 |
+| :---: | :---: |
+| [![链接编辑、置顶、备用线路、标签与 AI 简介](docs/screenshots/v052-edit.png)](docs/screenshots/v052-edit.png) | [![分类排序、多选、隐藏与子分类管理](docs/screenshots/v052-categories.png)](docs/screenshots/v052-categories.png) |
+
+### 设置中心
+
+| 网站设置 | 外观与布局 |
+| :---: | :---: |
+| [![网站设置](docs/screenshots/v052-settings.png)](docs/screenshots/v052-settings.png) | [![布局、卡片和宽度设置](docs/screenshots/v052-appearance.png)](docs/screenshots/v052-appearance.png) |
+| **AI 助手** | **云端同步与数据管理** |
+| [![OpenAI 兼容接口和本机模型](docs/screenshots/v052-ai.png)](docs/screenshots/v052-ai.png) | [![同步状态和密码设置](docs/screenshots/v052-data.png)](docs/screenshots/v052-data.png) |
+
+### 移动端
+
+<p align="center">
+  <img src="docs/screenshots/v052-mobile.png" alt="移动端导航首页" width="300" />
+  <img src="docs/screenshots/v052-mobile-sidebar.png" alt="移动端分类菜单" width="300" />
+</p>
+
 ## 架构与数据流
 
 ```mermaid
@@ -49,10 +90,12 @@ flowchart LR
   * 导航链接达到 200 条时，浏览界面按视口分批挂载卡片，滚动到新的区块时提前加载；排序和批量编辑保留完整卡片列表。
   * 瀑布流分类导航瞬间对齐实际标题，点击折叠分类自动展开对应层级，分批渲染期间短时校正布局位移，并为末尾分类保留必要的滚动空间。
   * 上传自定义图标时前端自动按最长边 128px 等比缩放并择优压缩为 WebP 或 PNG；站内外链接、书签导入与重定向在全链路拦截危险协议并保留内网裸端口地址；同源 `/favicon/<host>` 代理强制 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: sandbox`。
+* **自适应导航与交互**
+  * 支持可调主页面与卡片宽度、深色模式、顶部置顶链接及最近访问列表，搜索框支持一键清空，页面两侧空白区均可滚动主内容区。
 * **检索与原生 AI 简介补全**
   * 链接支持标签（最多 20 个/条）与 AND/OR 筛选；站内和已解锁隐私分组搜索复用内存索引，按标题、标签、描述、备注、URL、线路分级计算相关度，支持全拼 / 首字母匹配。空格、逗号或顿号表示同时匹配所有词，`|` 表示匹配任一组合，双引号表示精确短语；结果高亮匹配内容，并显示隐藏字段的命中片段。
   * `⌘K` / `Ctrl+K` 打开命令面板，可跳转分类、切换主题与视图、导入导出、执行巡检或直接站内/站外搜索；同时支持 `/`、`N`、`1–9`、`?`、`Esc` 快捷键。
-  * AI 模块通过原生 `fetch` 连接 Gemini 或 OpenAI 兼容接口；AI 批量整理先生成描述、标签、分类建议，预览确认后才写入，并提供 Ollama / LM Studio 本机模型预设。
+  * AI 模块通过原生 `fetch` 连接第三方 OpenAI 兼容接口；AI 批量整理先生成描述、标签、分类建议，预览确认后才写入，并提供 Ollama / LM Studio 本机模型预设。
 * **工作区、可选组件与国际化**
   * 可把常用分类组合成最多 12 个工作区并在侧边栏一键切换；便签、倒计时与天气组件默认关闭、按需加载，个人组件数据不会同步给公开访客。
   * 支持中文 / English 界面切换（覆盖主导航、命令面板、完整设置页含导入/导出/同步冲突弹窗、只读分享页与新增模块）、首次使用向导和快捷键/书签脚本帮助页。
@@ -72,24 +115,6 @@ flowchart LR
   * 链接巡检通过站长密码鉴权的 `POST /api/v1/health-check` 手动触发，只返回状态不写 KV；使用逐跳重定向校验与私网/回环拦截，并限制 URL 数量、超时与并发。
   * PWA 缓存应用壳与静态资源、排除 `/api/*` 与 `/favicon/*`；同步 outbox 持久化最新待推送快照，断网恢复后自动同步，临时失败按 5 秒起步指数退避并遵守 `Retry-After`。同步请求最多等待 15 秒，鉴权失败和版本冲突暂停自动推送，重复发送同一设备的同一次变更不会再次增加云端版本。
   * 全局 ErrorBoundary 在渲染异常时提供本地数据复制/下载与重新加载入口；Playwright 端到端测试覆盖桌面搜索/工作区/命令面板/添加链接、首次使用向导、英文设置页无中文残留检查和移动端侧栏/只读分享页。
-
-## 界面截图
-
-当前仓库收录了英文设置页及 AI 批量整理弹窗截图（位于 `docs/screenshots/`，主界面截图后续补充）：
-
-<details>
-<summary>展开查看 12 张英文设置页截图</summary>
-
-| 浅色 / 默认 | 深色 / 延伸视图 |
-| :--- | :--- |
-| ![Site settings](docs/screenshots/settings-en-site.png) | ![AI settings](docs/screenshots/settings-en-ai.png) |
-| ![AI batch organize](docs/screenshots/settings-en-ai-batch.png) | ![Appearance settings (light)](docs/screenshots/settings-en-appearance.png) |
-| ![Appearance settings (dark)](docs/screenshots/settings-en-appearance-dark.png) | ![Icon library settings](docs/screenshots/settings-en-icons.png) |
-| ![Icon library settings (bottom)](docs/screenshots/settings-en-icons-bottom.png) | ![Data settings (light)](docs/screenshots/settings-en-data.png) |
-| ![Data settings (dark)](docs/screenshots/settings-en-data-dark.png) | ![Data settings (bottom)](docs/screenshots/settings-en-data-bottom.png) |
-| ![Extensions settings](docs/screenshots/settings-en-extensions.png) | ![Extensions settings (bottom)](docs/screenshots/settings-en-extensions-bottom.png) |
-
-</details>
 
 ## 快速上手与部署
 
@@ -170,7 +195,7 @@ Dataoer-Nav/
 ├── e2e/                        # Playwright 端到端测试
 ├── docs/
 │   ├── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
-│   └── screenshots/            # 英文设置页与 AI 批量整理截图（12 张）
+│   └── screenshots/            # 首页、功能、设置与移动端示例截图
 ├── worker/
 │   ├── index.ts                # Worker 路由：/api/v1/*（9 组接口）、/favicon/* 与 SPA 回退
 │   ├── siteMeta.ts             # 站点元信息抓取与解析
@@ -180,7 +205,7 @@ Dataoer-Nav/
 │   ├── components/             # 布局组件、弹窗面板（按需懒加载）与基础 UI
 │   ├── hooks/                  # useCloudSync、useWebmasterAuth、usePrivateVault 等状态钩子
 │   ├── i18n/                   # 中英文界面消息与语言状态
-│   ├── services/               # 书签解析、Gemini / OpenAI、图标库、站点元信息与分享 API 封装
+│   ├── services/               # 书签解析、AI 兼容接口、图标库、站点元信息与分享 API 封装
 │   └── utils/                  # 协议安全校验、图标压缩、加密保险箱、存储容错等工具
 ├── playwright.config.ts        # E2E 开发服务器与浏览器配置
 ├── vite.config.ts              # Vite 构建与分包策略

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, History, Pin } from 'lucide-react';
+import { ArrowUpRight, ArrowUp, ArrowDown, History, Pin } from 'lucide-react';
 import { LinkItem } from '../../types';
 import { useI18n } from '../../i18n';
 import { resolveLinkActiveUrl } from '../../utils/linkRoutes';
@@ -12,9 +12,11 @@ interface QuickLinksProps {
   route?: string | null;
   showRecent: boolean;
   onShowRecent: (value: boolean) => void;
+  isSorting: boolean;
+  onReorder: (activeId: string, overId: string) => void;
 }
 
-export default function QuickLinks({ links, pinned, route, showRecent, onShowRecent }: QuickLinksProps) {
+export default function QuickLinks({ links, pinned, route, showRecent, onShowRecent, isSorting, onReorder }: QuickLinksProps) {
   const { language } = useI18n();
   const [recent, setRecent] = React.useState<string[]>([]);
   const english = language === 'en';
@@ -45,22 +47,28 @@ export default function QuickLinks({ links, pinned, route, showRecent, onShowRec
         <button aria-pressed={!showRecent} onClick={() => onShowRecent(false)}>
           <Pin size={15} />{english ? 'Quick links' : '常用链接'}
         </button>
-        <button aria-pressed={showRecent} onClick={() => onShowRecent(true)}>
+        <button aria-pressed={showRecent} disabled={isSorting} onClick={() => onShowRecent(true)}>
           <History size={15} />{english ? 'Recent' : '最近访问'}
         </button>
       </div>
       <div className="quick-rows" aria-label={english ? "Quick access" : "快速访问"}>
         {!items.length && <p className="p-4 text-sm text-zinc-500">{english ? 'No recent links' : '暂无访问记录'}</p>}
-        {items.map(link => {
+        {items.map((link, index) => {
           const href = getSafeHref(resolveLinkActiveUrl(link, route ?? null).url);
           if (!href) return null;
           return (
-            <a key={link.id} data-visit-id={link.id} href={href} target="_blank" rel="noopener noreferrer">
+            <div key={link.id} className="quick-row">
+            <a data-visit-id={link.id} href={href} target="_blank" rel="noopener noreferrer">
               <LazyIcon src={link.icon} fallback={link.title.charAt(0)} />
               <b className="truncate">{link.title}</b>
               <span className="truncate">{link.description || href}</span>
               <ArrowUpRight size={16} className="ml-auto shrink-0 text-zinc-400" />
             </a>
+            {isSorting && <div className="quick-sort-actions">
+              <button type="button" disabled={index === 0} aria-label={`${english ? 'Move up' : '上移'} ${link.title}`} onClick={() => onReorder(link.id, items[index - 1].id)}><ArrowUp size={15} /></button>
+              <button type="button" disabled={index === items.length - 1} aria-label={`${english ? 'Move down' : '下移'} ${link.title}`} onClick={() => onReorder(link.id, items[index + 1].id)}><ArrowDown size={15} /></button>
+            </div>}
+            </div>
           );
         })}
       </div>

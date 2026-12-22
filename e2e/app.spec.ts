@@ -181,9 +181,65 @@ test('legacy saved settings restore the large dashboard header with a bounded pi
   const bounds = await page.locator('.quick-rows').evaluate(el => ({ visible: el.clientHeight, total: el.scrollHeight }));
   expect(bounds.visible).toBeLessThanOrEqual(183);
   expect(bounds.total).toBeGreaterThan(bounds.visible);
-  await expect(page.locator('.nav-pinned-collapsed')).toBeHidden();
-  await page.getByRole('button', { name: '展开全部置顶' }).click();
-  await expect(page.locator('#stream-section-all .nav-card').first()).toBeVisible();
+  await expect(page.locator('#stream-section-all')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /置顶网站/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '排序置顶' }).click();
+  await page.getByRole('button', { name: '下移 Legacy link 0', exact: true }).click();
+  await expect(page.locator('.quick-rows a').first()).toContainText('Legacy link 1');
+  await page.getByRole('button', { name: '保存排序', exact: true }).click();
+});
+
+test('wide card slider, outer gutter scrolling and search clear work together', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await mockApi(page);
+  const links = Array.from({ length: 120 }, (_, index) => ({
+    ...seedData.links[0], id: 'wide-' + index, title: 'Wide card ' + index,
+    url: 'https://example.com/' + index, order: index,
+  }));
+  await seedLocalState(page, { ...seedSettings, contentMaxWidth: 1600 }, { links, categories: seedData.categories });
+  await page.goto('/');
+  const scroll = page.locator('#ynav-main-scroll');
+  const card = scroll.locator('.nav-card').first();
+  await expect(card).toBeVisible();
+  const width = () => card.evaluate(el => el.getBoundingClientRect().width);
+  const original = await width();
+
+  await page.getByRole('button', { name: '调节主页面宽度' }).click();
+  const slider = page.getByRole('slider', { name: '主页面宽度滑块' });
+  await slider.fill('2080');
+  const initialSlider = await slider.boundingBox();
+  await expect.poll(width).toBe(original);
+  expect(await slider.boundingBox()).toEqual(initialSlider);
+  await slider.dispatchEvent('pointerup');
+  await expect.poll(width).toBeGreaterThan(original * 1.4);
+  const intermediate = await width();
+  await slider.fill('2440');
+  await expect.poll(width).toBe(intermediate);
+  await slider.dispatchEvent('pointerup');
+  await expect.poll(width).toBeGreaterThan(intermediate * 1.5);
+  await page.mouse.click(5, 5);
+
+  await page.mouse.move(1780, 700);
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await expect(scroll).toHaveCSS('scrollbar-width', 'auto');
+  const beforeTopGutter = await scroll.evaluate(el => el.scrollTop);
+  await page.mouse.move(1780, 90);
+  await page.mouse.wheel(0, 350);
+  await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(beforeTopGutter);
+  const beforeLeftGutter = await scroll.evaluate(el => el.scrollTop);
+  await page.mouse.move(8, 700);
+  await page.mouse.wheel(0, 350);
+  await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(beforeLeftGutter);
+
+  await page.getByRole('button', { name: '站内', exact: true }).click();
+  const search = page.getByLabel('搜索站内链接或全网内容');
+  await search.fill('Wide card 81');
+  await expect(scroll.getByText('Wide card 81', { exact: true })).toBeVisible();
+  await page.locator('.nav-header').getByRole('button', { name: '清空搜索' }).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(page.locator('.nav-header').getByRole('button', { name: '清空搜索' })).toHaveCount(0);
 });
 
 test('desktop dashboard supports search, workspace switching, command palette and adding a link', async ({ page }) => {
@@ -271,6 +327,8 @@ test('English settings tabs have no untranslated Chinese copy', async ({ page })
   }
 
   await dialog.getByRole('button', { name: 'AI', exact: true }).click();
+  await expect(dialog.getByText('Third-party / OpenAI-compatible API', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Google Gemini official / proxy', { exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: /^AI batch organize/ }).click();
   const batchDialog = page.getByRole('dialog', { name: 'AI batch organize links' });
   await expect(batchDialog).toBeVisible();

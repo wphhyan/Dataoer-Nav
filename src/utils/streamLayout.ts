@@ -238,7 +238,7 @@ export function estimateStreamSectionHeight({
     cols = cardStyle === 'compact' ? 7 : 4;
   } else {
     const normalized = normalizeContentMaxWidth(contentMaxWidth);
-    cols = estimateGridColumns(normalized === 0 ? 1920 : normalized, cardStyle);
+    cols = estimateGridColumns(normalized === 0 ? 1920 : normalized, cardStyle, normalized);
   }
   const rowHeight = cardStyle === 'detailed' ? 136 : cardStyle === 'compact' ? 108 : 76;
 

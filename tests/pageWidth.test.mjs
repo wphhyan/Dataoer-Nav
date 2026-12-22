@@ -89,6 +89,8 @@ test('estimateGridColumns scales columns monotonically with width and guards edg
     assert.equal(estimateGridColumns(1600, 'detailed'), 8);
     assert.equal(estimateGridColumns(2240, 'detailed'), 8);
     assert.equal(estimateGridColumns(1600, 'compact'), 12);
+    assert.ok(estimateGridColumns(1600, 'detailed', 2240) < estimateGridColumns(1600, 'detailed', 1600));
+    assert.equal(estimateGridColumns(1600, 'detailed', 0), 1);
 });
 
 test('getEffectiveRenderedWidth caps by available screen width and handles full width', () => {
@@ -107,7 +109,7 @@ test('normalizeSiteSettings normalizes contentMaxWidth properly', () => {
     assert.equal(normalizeSiteSettings({ contentMaxWidth: 3200 }).contentMaxWidth, 2400);
 });
 
-test('estimateStreamSectionHeight adapts to wider contentMaxWidth while staying compatible when omitted', () => {
+test('estimateStreamSectionHeight adapts to wider cards while staying compatible when omitted', () => {
     const defaultOmitted = estimateStreamSectionHeight({
         ownCount: 24,
         cardStyle: 'detailed',
@@ -124,5 +126,5 @@ test('estimateStreamSectionHeight adapts to wider contentMaxWidth while staying 
     });
 
     assert.ok(defaultOmitted > 0);
-    assert.ok(narrowHeight > wideHeight);
+    assert.ok(wideHeight > narrowHeight);
 });

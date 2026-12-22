@@ -378,7 +378,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                 )}
 
                 {/* Header */}
-                <div className="flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+                <div className="modal-heading flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                     <h3 className="text-lg font-semibold dark:text-white flex items-center gap-2">
                         <Upload size={20} className="text-accent" /> {t('importModal.title')}
                     </h3>

@@ -1518,7 +1518,19 @@ function App() {
       )}
 
       {/* Main Content */}
-      <main className={`nav-surface flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}>
+      <main
+        className={`nav-surface flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}
+        onWheel={(event: React.WheelEvent<HTMLElement>) => {
+          const frame = event.currentTarget.querySelector('.nav-frame');
+          const scroll = event.currentTarget.querySelector<HTMLElement>('#ynav-main-scroll');
+          // Both outer gutters are outside the native scrolling container.
+          if (!frame || !scroll || event.ctrlKey || scroll.contains(event.target as Node)) return;
+          const rect = frame.getBoundingClientRect();
+          if (event.clientX >= rect.left && event.clientX <= rect.right) return;
+          const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroll.clientHeight : 1;
+          scroll.scrollBy({ top: event.deltaY * scale, behavior: 'instant' });
+        }}
+      >
         {useCustomBackground && <AtmosphereBackground
           useCustomBackground={useCustomBackground}
           backgroundImage={safeBackgroundImage}
@@ -1568,6 +1580,8 @@ function App() {
             onSearchSourceSelect={handleSearchSourceSelect}
             onToggleMobileSearch={toggleMobileSearch}
             onStartPinnedSorting={handleStartPinnedSorting}
+            onPinnedReorder={handlePinnedReorder}
+            onSelectAll={handleSidebarSelectAll}
             onStartCategorySorting={handleStartSelectedCategorySorting}
             onSavePinnedSorting={savePinnedSorting}
             onCancelPinnedSorting={cancelPinnedSorting}
@@ -1612,7 +1626,6 @@ function App() {
             />
             <LinkSections
               linksCount={visibleLinks.length}
-              pinnedLinks={pinnedLinks}
               displayedLinks={isStreamBrowsing ? streamDisplayedLinks : activeDisplayedLinks}
               allVisibleLinks={visibleLinks}
               streamSections={streamSections}
@@ -1634,7 +1647,6 @@ function App() {
               isSortingMode={isSortingMode}
               isBatchEditMode={effectiveIsBatchEditMode}
               selectedLinksCount={effectiveSelectedLinksCount}
-              onPinnedReorder={handlePinnedReorder}
               onCategoryReorder={handleCategoryReorder}
               onToggleBatchEditMode={effectiveToggleBatchEditMode}
               onBatchDelete={effectiveBatchDelete}
@@ -1648,10 +1660,7 @@ function App() {
               onLinkContextMenu={handleLinkContextMenu}
               onLinkEdit={handleLinkEdit}
               onCollapsedSubgroupsChange={setCollapsedStreamKeys}
-              onStartPinnedSorting={handleStartPinnedSorting}
               onStartCategorySorting={handleStartStreamCategorySorting}
-              onSavePinnedSorting={savePinnedSorting}
-              onCancelPinnedSorting={cancelPinnedSorting}
               onSaveCategorySorting={saveSorting}
               onCancelCategorySorting={cancelSorting}
               onExitPrivateView={handleExitPrivateView}
