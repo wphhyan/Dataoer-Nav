@@ -1,24 +1,16 @@
-import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   X,
   Sparkles,
   Loader2,
   Pin,
-  Wand2,
   Trash2,
-  Upload,
   EyeOff,
   Globe,
   Scissors,
-  ChevronDown,
-  ChevronUp,
   AlertTriangle,
   Info,
   FileText,
-  Network,
-  Plus,
-  Shapes,
-  Star,
   Tags,
   ListPlus
 } from 'lucide-react';
@@ -26,15 +18,12 @@ import { LinkItem, LinkRoute, Category, AIConfig, CustomIconItem, CustomIconLibr
 import { generateLinkDescription, suggestCategory, isAIConfigReady } from '../../services/geminiService';
 import { canAddCustomIcon, resolveCustomIconInputUrl } from '../../services/iconLibraryService';
 import { fetchSiteMetadata, SiteIconCandidate } from '../../services/siteMetaService';
-
-const IconLibraryBrowser = lazy(() => import('../ui/IconLibraryBrowser'));
 import { useDialog } from '../ui/DialogProvider';
 import { generateId } from '../../utils/id';
-import { getIconToneStyle, normalizeHexColor } from '../../utils/iconTone';
+import { normalizeHexColor } from '../../utils/iconTone';
 import { flattenCategoryTree } from '../../utils/categoryTree';
 import { buildFaviconProxyUrl, isCorsSafeIconUrl, isFaviconServiceUrl, resolveIconUrl } from '../../utils/iconUrl';
 import {
-  DEFAULT_ROUTE_PRESETS,
   MAX_LINK_ROUTES,
   sanitizeLinkRoutes
 } from '../../utils/linkRoutes';
@@ -42,10 +31,9 @@ import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
 import {
   extractRootOriginUrl,
   findDuplicateLinks,
-  MAX_LINK_NOTE_LENGTH,
   normalizeLinkNote
 } from '../../utils/linkHelpers';
-import { DarkIconTreatment, detectImageDarkTreatment } from '../../utils/darkIconDetect';
+import { DarkIconTreatment } from '../../utils/darkIconDetect';
 import { FAVICON_CACHE_KEY } from '../../utils/constants';
 import { compressIconFile, formatByteSize } from '../../utils/imageCompress';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
@@ -54,6 +42,9 @@ import { extractUrlsFromText } from '../../utils/batchUrls';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useI18n } from '../../i18n';
 import BatchPastePanel from './link/BatchPastePanel';
+import LinkRoutesEditor from './link/LinkRoutesEditor';
+import LinkIconSection from './link/LinkIconSection';
+import LinkMoreOptionsSection from './link/LinkMoreOptionsSection';
 
 interface LinkModalProps {
   isOpen: boolean;
@@ -963,83 +954,13 @@ const LinkModal: React.FC<LinkModalProps> = ({
               )}
 
               {/* Multi-route alternate URLs */}
-              {!showRoutesEditor && routes.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={() => handleAddRouteRow('内网')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-accent hover:bg-accent/5 border border-dashed border-slate-200 dark:border-slate-700 transition-colors"
-                >
-                  <Network size={12} />
-                  <span>{t('linkModal.addRouteButton')}</span>
-                </button>
-              ) : (
-                <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      <Network size={13} className="text-accent" />
-                      <span>{t('linkModal.extraRoutesTitle', { count: routes.length, max: MAX_LINK_ROUTES })}</span>
-                    </div>
-                    <div className="flex items-center gap-1 flex-wrap justify-end">
-                      {DEFAULT_ROUTE_PRESETS.map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          disabled={routes.length >= MAX_LINK_ROUTES}
-                          onClick={() => handleAddRouteRow(preset)}
-                          className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-accent/50 hover:text-accent disabled:opacity-40 transition-colors"
-                        >
-                          +{preset}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        disabled={routes.length >= MAX_LINK_ROUTES}
-                        onClick={() => handleAddRouteRow('')}
-                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-medium bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40 transition-colors"
-                      >
-                        <Plus size={10} />
-                        {t('linkModal.customRoute')}
-                      </button>
-                    </div>
-                  </div>
-
-                  {routes.length === 0 ? (
-                    <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                      {t('linkModal.emptyRoutesHint')}
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {routes.map((route) => (
-                        <div key={route.id} className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={route.name}
-                            maxLength={24}
-                            onChange={(e) => handleUpdateRouteRow(route.id, 'name', e.target.value)}
-                            placeholder={t('linkModal.routeNamePlaceholder')}
-                            className="w-24 shrink-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
-                          />
-                          <input
-                            type="text"
-                            value={route.url}
-                            onChange={(e) => handleUpdateRouteRow(route.id, 'url', e.target.value)}
-                            placeholder="http://192.168.1.10:8080"
-                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-xs font-mono text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:border-accent outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveRouteRow(route.id)}
-                            title={t('linkModal.removeRouteTitle')}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <LinkRoutesEditor
+                routes={routes}
+                showRoutesEditor={showRoutesEditor}
+                onAddRouteRow={handleAddRouteRow}
+                onUpdateRouteRow={handleUpdateRouteRow}
+                onRemoveRouteRow={handleRemoveRouteRow}
+              />
             </div>
 
             {/* 2. Title Input */}
@@ -1072,193 +993,52 @@ const LinkModal: React.FC<LinkModalProps> = ({
             </div>
 
             {/* 3. Icon Section + Multi-Icon Candidates */}
-            <div className="space-y-2.5">
-              <label htmlFor="ynav-editor-icon" className="editor-label">{t('linkModal.iconLabel')}</label>
-              <div className="flex gap-3 items-start">
-                <div
-                  className={`w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 shadow-sm p-2 ${
-                    previewTreatment === 'light-plate' ? 'dark:bg-white/90' : ''
-                  }`}
-                  style={getIconToneStyle(iconTone)}
-                >
-                  {resolvedPreviewIcon ? (
-                    <img
-                      key={resolvedPreviewIcon}
-                      src={resolvedPreviewIcon}
-                      alt="Icon"
-                      crossOrigin={enablePreviewCors ? 'anonymous' : undefined}
-                      className={`w-full h-full object-contain ${
-                        previewTreatment === 'invert' ? 'dark:invert dark:brightness-110' : ''
-                      }`}
-                      onLoad={(e) => {
-                        setPreviewTreatment(detectImageDarkTreatment(e.currentTarget, resolvedPreviewIcon));
-                      }}
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none';
-                      }}
-                    />
-                  ) : (
-                    <div className="text-slate-300 dark:text-slate-600">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex-1 space-y-2 min-w-0">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      id="ynav-editor-icon"
-                      value={icon}
-                      onChange={(e) => setIcon(e.target.value)}
-                      className="flex-1 min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-600 dark:text-slate-300 placeholder:text-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all font-mono"
-                      placeholder={t('linkModal.iconPlaceholder')}
-                    />
-                    <div className="flex gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleFetchIcon}
-                        disabled={!url || isFetchingIcon}
-                        className="p-2 bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        title={t('linkModal.autoFetchIcon')}
-                      >
-                        {isFetchingIcon ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleUploadClick}
-                        className="p-2 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                        title={t('linkModal.uploadIcon')}
-                      >
-                        <Upload size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowIconLibraryPanel((prev) => !prev)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
-                          showIconLibraryPanel
-                            ? 'bg-accent text-white'
-                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                        }`}
-                        title={t('linkModal.iconLibraryTitle')}
-                      >
-                        <Shapes size={14} />
-                        <span>{t('linkModal.iconLibrary')}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        id="autoFetchIcon"
-                        checked={autoFetchIcon}
-                        onChange={(e) => setAutoFetchIcon(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-slate-700 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-700"
-                      />
-                      <label htmlFor="autoFetchIcon" className="text-[10px] text-slate-500 dark:text-slate-400 select-none cursor-pointer">
-                        {t('linkModal.autoFetchOnUrl')}
-                      </label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {!readOnly && onUpdateCustomIcons && favoriteCandidateUrl && (
-                        <button
-                          type="button"
-                          onClick={handleToggleFavoriteCurrentIcon}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors ${
-                            isCurrentIconFavorited
-                              ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-300'
-                              : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-amber-600 hover:border-amber-300'
-                          }`}
-                        >
-                          <Star size={10} className={isCurrentIconFavorited ? 'fill-current' : ''} />
-                          <span>{isCurrentIconFavorited ? t('linkModal.inMyIcons') : t('linkModal.saveToMyIcons')}</span>
-                        </button>
-                      )}
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500">{t('linkModal.iconFormatsHint')}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {visibleCandidates.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    {t('linkModal.iconCandidates')}
-                  </div>
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {visibleCandidates.map((candidate) => {
-                      const isActive = icon === candidate.url;
-                      return (
-                        <button
-                          key={candidate.url}
-                          type="button"
-                          onClick={() => handleSelectCandidateIcon(candidate.url)}
-                          title={candidate.url}
-                          className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] transition-all ${isActive
-                            ? 'border-accent bg-accent/10 text-accent font-semibold'
-                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-                            }`}
-                        >
-                          <img
-                            src={candidate.url}
-                            alt={candidate.label}
-                            className="w-4 h-4 object-contain shrink-0"
-                            onError={() => {
-                              setFailedCandidateUrls((prev) => {
-                                if (prev.has(candidate.url)) return prev;
-                                const next = new Set(prev);
-                                next.add(candidate.url);
-                                return next;
-                              });
-                            }}
-                          />
-                          <span className="whitespace-nowrap">{candidate.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {showIconLibraryPanel && (
-                <Suspense
-                  fallback={(
-                    <div className="flex items-center justify-center py-8 text-slate-400" aria-busy="true">
-                      <Loader2 size={18} className="animate-spin" />
-                    </div>
-                  )}
-                >
-                  <IconLibraryBrowser
-                    selectedIcon={resolvedPreviewIcon || icon}
-                    suggestedQuery={suggestedIconQuery}
-                    suggestedBadgeText={title.trim()}
-                    customIcons={customIcons}
-                    customIconLibraries={customIconLibraries}
-                    disabledBuiltinIconLibraries={disabledBuiltinIconLibraries}
-                    onSelectIcon={(iconUrl) => {
-                      setIcon(iconUrl);
-                      if (url) {
-                        cacheCustomIcon(url, iconUrl);
-                      }
-                    }}
-                    onUpdateCustomIcons={onUpdateCustomIcons}
-                    onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}
-                    readOnly={readOnly}
-                    compact
-                  />
-                </Suspense>
-              )}
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".png,.jpg,.jpeg,.webp,.svg,.ico,.gif,image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/gif"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </div>
+            <LinkIconSection
+              icon={icon}
+              resolvedPreviewIcon={resolvedPreviewIcon}
+              previewTreatment={previewTreatment}
+              enablePreviewCors={enablePreviewCors}
+              iconTone={iconTone}
+              url={url}
+              title={title}
+              isFetchingIcon={isFetchingIcon}
+              autoFetchIcon={autoFetchIcon}
+              showIconLibraryPanel={showIconLibraryPanel}
+              favoriteCandidateUrl={favoriteCandidateUrl}
+              isCurrentIconFavorited={isCurrentIconFavorited}
+              visibleCandidates={visibleCandidates}
+              suggestedIconQuery={suggestedIconQuery}
+              customIcons={customIcons}
+              customIconLibraries={customIconLibraries}
+              disabledBuiltinIconLibraries={disabledBuiltinIconLibraries}
+              readOnly={readOnly}
+              fileInputRef={fileInputRef}
+              onIconChange={setIcon}
+              onPreviewTreatmentChange={setPreviewTreatment}
+              onFetchIcon={handleFetchIcon}
+              onUploadClick={handleUploadClick}
+              onToggleIconLibrary={() => setShowIconLibraryPanel((prev) => !prev)}
+              onAutoFetchChange={setAutoFetchIcon}
+              onToggleFavorite={handleToggleFavoriteCurrentIcon}
+              onSelectCandidate={handleSelectCandidateIcon}
+              onCandidateError={(candidateUrl) => {
+                setFailedCandidateUrls((prev) => {
+                  if (prev.has(candidateUrl)) return prev;
+                  const next = new Set(prev);
+                  next.add(candidateUrl);
+                  return next;
+                });
+              }}
+              onSelectLibraryIcon={(iconUrl) => {
+                setIcon(iconUrl);
+                if (url) {
+                  cacheCustomIcon(url, iconUrl);
+                }
+              }}
+              onUpdateCustomIcons={onUpdateCustomIcons}
+              onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}
+              onFileUpload={handleFileUpload}
+            />
 
             {/* 4. Description */}
             <div className="space-y-1.5">
@@ -1329,76 +1109,17 @@ const LinkModal: React.FC<LinkModalProps> = ({
             )}
 
             {/* 5. Collapsible More Options (Note & Icon Tone) */}
-            <div className="rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/60 dark:bg-slate-800/30 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowMoreOptions((prev) => !prev)}
-                className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <span>{t('linkModal.moreOptions')}</span>
-                  {!showMoreOptions && extraTags.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-accent/10 text-accent">
-                      {extraTags.join(' · ')}
-                    </span>
-                  )}
-                </div>
-                {showMoreOptions ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-              </button>
-
-              {showMoreOptions && (
-                <div className="px-4 pb-4 pt-2 space-y-4 border-t border-slate-200/60 dark:border-slate-700/60">
-                  {/* Multi-line Note */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        {t('linkModal.noteLabel')}
-                      </label>
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                        {t('linkModal.noteSecurityHint')}
-                      </span>
-                    </div>
-                    <textarea
-                      value={note}
-                      maxLength={MAX_LINK_NOTE_LENGTH}
-                      rows={3}
-                      onChange={(e) => setNote(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-xs resize-y min-h-[72px]"
-                      placeholder={t('linkModal.notePlaceholder')}
-                    />
-                    <div className="text-right text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                      {note.length} / {MAX_LINK_NOTE_LENGTH}
-                    </div>
-                  </div>
-
-                  {/* Icon Background Tone */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-600 dark:text-slate-300 shrink-0">{t('linkModal.iconToneLabel')}</span>
-                    <input
-                      type="color"
-                      value={normalizeHexColor(iconToneInput) || '#64748b'}
-                      onChange={(e) => handleTonePickerChange(e.target.value)}
-                      className="h-8 w-8 rounded-md border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer"
-                      aria-label={t('linkModal.pickIconToneAria')}
-                    />
-                    <input
-                      type="text"
-                      value={iconToneInput}
-                      onChange={(e) => handleToneInputChange(e.target.value)}
-                      placeholder="#RRGGBB"
-                      className="w-24 px-2 py-1.5 bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-md text-[11px] text-slate-600 dark:text-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleToneAuto}
-                      className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                    >
-                      {t('linkModal.autoTone')}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <LinkMoreOptionsSection
+              showMoreOptions={showMoreOptions}
+              extraTags={extraTags}
+              note={note}
+              iconToneInput={iconToneInput}
+              onToggleMoreOptions={() => setShowMoreOptions((prev) => !prev)}
+              onNoteChange={setNote}
+              onTonePickerChange={handleTonePickerChange}
+              onToneInputChange={handleToneInputChange}
+              onToneAuto={handleToneAuto}
+            />
           </div>
 
           <div className="modal-footer px-6 py-4 shrink-0 relative flex justify-end gap-2">

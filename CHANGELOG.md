@@ -2,6 +2,17 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.3] - 2026-12-22
+
+### 核心大文件模块化拆分
+- 将 Cloudflare Worker 后端路由与业务从 2,501 行单文件 `worker/index.ts` 拆分为 72 行纯路由分发入口及 8 个职责单一、单向无环的子模块：`worker/types.ts`、`worker/http.ts`、`worker/auth.ts`、`worker/sync.ts`、`worker/proxies.ts`、`worker/shares.ts`、`worker/health.ts` 与 `worker/static.ts`，所有 API 路径、鉴权与响应行为保持 100% 兼容。
+- 从 `src/App.tsx`（1,859 行降至 1,604 行）抽离命令面板命令组装 `src/hooks/usePaletteCommands.ts` 与页面级书签拖拽导入 `src/hooks/usePageFileDrop.ts`，并在 `src/hooks/index.ts` 统一导出。
+- 从 `src/components/modals/LinkModal.tsx`（1,429 行降至 1,150 行）拆出图标区块 `LinkIconSection.tsx`、多线路编辑器 `LinkRoutesEditor.tsx` 与更多选项区块 `LinkMoreOptionsSection.tsx`。
+- 同步更新项目级 `AGENTS.md` 架构目录地图，反映模块化后的 Worker 文件布局与按需加载的 `src/i18n/` 目录。
+- 前端与 Worker 严格类型检查（`--noUnusedLocals`）零报错，通过 107 项单元/Worker 测试与 47 项 Playwright 端到端测试。
+
+完整提交记录：[v0.6.2...v0.6.3 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.2...v0.6.3)
+
 ## [v0.6.2] - 2026-12-22
 
 ### 全站英文闭环与入口按需拆包

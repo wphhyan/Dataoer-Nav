@@ -4,8 +4,8 @@ This file defines architecture boundaries, standard workflows, safety guardrails
 
 ## 1. Architecture & Directory Map
 
-- `src/`: React 19 + TypeScript + Tailwind CSS 4 SPA (Local-First UI, optimistic updates, coalesced idle `localStorage` persistence, lazy-loaded modals/tabs, i18n in `src/i18n/index.ts`).
-- `worker/`: Cloudflare Worker (`worker/index.ts`, `worker/siteMeta.ts`) serving `/api/v1/*` (sync, backup/restore, AI proxy, site metadata, icon library proxy, health check, feed, tokens, read-only shares), `/favicon/*`, and HTML-only SPA fallback.
+- `src/`: React 19 + TypeScript + Tailwind CSS 4 SPA (Local-First UI, optimistic updates, coalesced idle `localStorage` persistence, lazy-loaded modals/tabs/shares, on-demand i18n in `src/i18n/`).
+- `worker/`: Modular Cloudflare Worker (`index.ts` router + `types.ts`, `http.ts`, `auth.ts`, `sync.ts`, `proxies.ts`, `health.ts`, `shares.ts`, `static.ts`, `siteMeta.ts`) serving `/api/v1/*` (sync, backup/restore, AI proxy, site metadata, icon library proxy, health check, feed, tokens, read-only shares), `/favicon/*`, and HTML-only SPA fallback.
 - `scripts/`: Deployment & maintenance CLI helpers (`doctor.mjs`, `setup.mjs`, `deploy-check.mjs`, `verify.mjs`, plus `scripts/lib/wranglerConfig.mjs`).
 - `tests/`: Node.js built-in unit & Worker tests (`node --test tests/*.test.mjs`).
 - `e2e/`: Playwright browser end-to-end tests (`e2e/app.spec.ts`, `e2e/sync.spec.ts`, `e2e/search.spec.ts`, `e2e/anchor.spec.ts`).

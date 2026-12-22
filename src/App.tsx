@@ -1,7 +1,6 @@
 import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback, useDeferredValue } from 'react';
-import { Activity, Download, Folder, Grid3X3, LayoutGrid, List, Monitor, Moon, Plus, Settings, Sun, Trash2, Upload, Sparkles, HelpCircle, Compass } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySource } from './types';
-import type { PaletteCommand } from './components/modals/CommandPalette';
 
 // Lazy load modal components for better code splitting
 const LinkModal = lazy(() => import('./components/modals/LinkModal'));
@@ -41,7 +40,9 @@ import {
   usePrivateVault,
   useCloudSync,
   useHealthCheck,
-  useGlobalShortcuts
+  useGlobalShortcuts,
+  usePaletteCommands,
+  usePageFileDrop
 } from './hooks';
 
 import {
@@ -113,7 +114,6 @@ function App() {
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState(() => safeGetStorage(ACTIVE_WORKSPACE_KEY) || 'all');
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
-  const [isPageDragActive, setIsPageDragActive] = useState(false);
 
   // === Theme, Sidebar, Config, Search, Modals ===
   const { themeMode, darkMode, setThemeAndApply } = useTheme();
@@ -908,235 +908,24 @@ function App() {
     handleContextMenu(event, link);
   }, [handleContextMenu, isPrivateView]);
 
-  const paletteCommands = useMemo<PaletteCommand[]>(() => {
-    const commands: PaletteCommand[] = [];
+  const handleOpenImportModal = useCallback(() => {
+    if (!ensureEditable(translate('actions.import'))) return;
+    setIsImportModalOpen(true);
+  }, [ensureEditable, setIsImportModalOpen]);
 
-    visibleCategories.slice(0, 36).forEach(category => {
-      commands.push({
-        id: `category-${category.id}`,
-        group: t('app.palette.groupCategory'),
-        title: t('app.palette.jumpTo', { name: category.name }),
-        subtitle: isStreamMode ? t('app.palette.scrollToSection') : t('app.palette.filterCategory'),
-        icon: Folder,
-        keywords: category.name,
-        run: () => handleSidebarSelectCategory(category)
-      });
-    });
+  const handleOpenExportModal = useCallback(() => {
+    setIsExportModalOpen(true);
+  }, [setIsExportModalOpen]);
 
-    if (!isReadOnly) {
-      commands.push({
-        id: 'add-link',
-        group: t('app.palette.groupAction'),
-        title: t('header.addLink'),
-        subtitle: t('app.palette.addLinkSubtitle'),
-        keywords: '新建 添加 链接 书签 add link bookmark n',
-        icon: Plus,
-        run: handleAddLinkRequest
-      });
-    }
+  const handleOpenWelcomeWizard = useCallback(() => {
+    setWelcomeOpen(true);
+  }, []);
 
-    commands.push(
-      {
-        id: 'theme-light',
-        group: t('app.palette.groupAppearance'),
-        title: t('app.palette.themeLight'),
-        subtitle: themeMode === 'light' ? t('app.palette.active') : undefined,
-        keywords: '主题 浅色 theme light',
-        icon: Sun,
-        run: () => setThemeAndApply('light')
-      },
-      {
-        id: 'theme-dark',
-        group: t('app.palette.groupAppearance'),
-        title: t('app.palette.themeDark'),
-        subtitle: themeMode === 'dark' ? t('app.palette.active') : undefined,
-        keywords: '主题 深色 theme dark',
-        icon: Moon,
-        run: () => setThemeAndApply('dark')
-      },
-      {
-        id: 'theme-system',
-        group: t('app.palette.groupAppearance'),
-        title: t('app.palette.themeSystem'),
-        subtitle: themeMode === 'system' ? t('app.palette.active') : undefined,
-        keywords: '主题 自动 theme auto system',
-        icon: Monitor,
-        run: () => setThemeAndApply('system')
-      }
-    );
+  const handleClearTags = useCallback(() => {
+    setSelectedTags([]);
+  }, []);
 
-    if (!isReadOnly) {
-      commands.push(
-        {
-          id: 'view-detailed',
-          group: t('app.palette.groupView'),
-          title: t('app.palette.viewDetailed'),
-          subtitle: effectiveSiteSettings.cardStyle === 'detailed' ? t('app.palette.active') : undefined,
-          keywords: '布局 卡片 详细 view detailed card',
-          icon: LayoutGrid,
-          run: () => handleViewModeChange('detailed')
-        },
-        {
-          id: 'view-simple',
-          group: t('app.palette.groupView'),
-          title: t('app.palette.viewSimple'),
-          subtitle: effectiveSiteSettings.cardStyle === 'simple' ? t('app.palette.active') : undefined,
-          keywords: '布局 卡片 简洁 view simple card',
-          icon: List,
-          run: () => handleViewModeChange('simple')
-        },
-        {
-          id: 'view-compact',
-          group: t('app.palette.groupView'),
-          title: t('app.palette.viewCompact'),
-          subtitle: effectiveSiteSettings.cardStyle === 'compact' ? t('app.palette.active') : undefined,
-          keywords: '布局 宫格 紧凑 view compact grid',
-          icon: Grid3X3,
-          run: () => handleViewModeChange('compact')
-        }
-      );
-    }
-
-    commands.push({
-      id: 'open-settings',
-      group: t('app.palette.groupSettings'),
-      title: t('app.palette.openSettings'),
-      subtitle: t('app.palette.openSettingsSubtitle'),
-      keywords: '设置 配置 settings preferences',
-      icon: Settings,
-      run: handleOpenSettings
-    });
-
-    if (!isReadOnly) {
-      commands.push({
-        id: 'import-data',
-        group: t('app.palette.groupData'),
-        title: t('app.palette.importTitle'),
-        subtitle: t('app.palette.importSubtitle'),
-        keywords: '导入 书签 import bookmarks html json',
-        icon: Upload,
-        run: () => {
-          if (!ensureEditable(translate('actions.import'))) return;
-          setIsImportModalOpen(true);
-        }
-      });
-    }
-
-    commands.push({
-      id: 'export-data',
-      group: t('app.palette.groupData'),
-      title: t('app.palette.exportTitle'),
-      subtitle: t('app.palette.exportSubtitle'),
-      keywords: '导出 备份 书签 export backup bookmarks',
-      icon: Download,
-      run: () => setIsExportModalOpen(true)
-    });
-
-    if (!isReadOnly && !isPrivateView) {
-      commands.push(
-        {
-          id: 'health-current',
-          group: t('app.palette.groupHealth'),
-          title: t('dashboard.checkCurrent'),
-          subtitle: t('app.palette.checkCurrentSubtitle', { count: displayedLinks.length }),
-          keywords: '健康 检查 失效 链接 health check broken',
-          icon: Activity,
-          run: () => { void handleRunHealthForLinks(displayedLinks); }
-        },
-        {
-          id: 'health-all',
-          group: t('app.palette.groupHealth'),
-          title: t('app.palette.checkAllTitle'),
-          subtitle: t('app.palette.checkAllSubtitle', { count: visibleLinks.length }),
-          keywords: '健康 检查 失效 链接 health check all',
-          icon: Activity,
-          run: () => { void handleRunHealthForLinks(visibleLinks); }
-        }
-      );
-    }
-
-    if (!isReadOnly && Object.keys(healthResults).length > 0) {
-      commands.push({
-        id: 'health-clear',
-        group: t('app.palette.groupHealth'),
-        title: t('app.palette.clearHealth'),
-        keywords: '健康 检查 清除 health clear',
-        icon: Trash2,
-        run: () => {
-          clearHealthResults();
-          notify(translate('health.cleared'), 'info');
-        }
-      });
-    }
-
-    if (showTags && selectedTags.length > 0) {
-      commands.push({
-        id: 'clear-tags-filter',
-        group: t('app.palette.groupFilter'),
-        title: t('app.palette.clearTagFilter'),
-        keywords: '标签 筛选 清空 tag filter clear',
-        icon: Trash2,
-        run: () => setSelectedTags([])
-      });
-    }
-
-    if (!isReadOnly && !isPrivateView) {
-      commands.push({
-        id: 'ai-batch-organize',
-        group: 'AI',
-        title: t('app.palette.aiBatchTitle'),
-        subtitle: showTags ? t('app.palette.aiBatchSubtitle') : t('app.palette.aiBatchSubtitleNoTags'),
-        keywords: showTags ? 'ai 整理 标签 描述 分类 organize tags description category ollama lm studio' : 'ai 整理 描述 分类 organize description category ollama lm studio',
-        icon: Sparkles,
-        run: handleOpenAIBatch
-      });
-    }
-
-    workspaces.forEach(workspace => {
-      commands.push({
-        id: `workspace-${workspace.id}`,
-        group: t('app.palette.groupWorkspace'),
-        title: t('app.palette.switchWorkspace', { name: workspace.name }),
-        subtitle: activeWorkspaceId === workspace.id ? t('app.palette.active') : undefined,
-        keywords: `工作区 看板 workspace ${workspace.name}`,
-        icon: Folder,
-        run: () => handleSelectWorkspace(workspace.id)
-      });
-    });
-
-    if (activeWorkspaceId !== 'all') {
-      commands.push({
-        id: 'workspace-all',
-        group: t('app.palette.groupWorkspace'),
-        title: t('app.palette.backToAllSites'),
-        keywords: '工作区 全部 workspace all',
-        icon: Folder,
-        run: () => handleSelectWorkspace('all')
-      });
-    }
-
-    commands.push(
-      {
-        id: 'open-help',
-        group: t('app.palette.groupHelp'),
-        title: t('app.palette.openHelp'),
-        subtitle: t('app.palette.openHelpSubtitle'),
-        keywords: '帮助 快捷键 书签脚本 help shortcuts bookmarklet api',
-        icon: HelpCircle,
-        run: handleOpenHelp
-      },
-      {
-        id: 'open-welcome',
-        group: t('app.palette.groupHelp'),
-        title: t('app.palette.openWelcome'),
-        keywords: '欢迎 向导 引导 设置 welcome wizard setup',
-        icon: Compass,
-        run: () => setWelcomeOpen(true)
-      }
-    );
-
-    return commands;
-  }, [
+  const paletteCommands = usePaletteCommands({
     t,
     visibleCategories,
     visibleLinks,
@@ -1145,25 +934,27 @@ function App() {
     isReadOnly,
     isPrivateView,
     themeMode,
-    effectiveSiteSettings.cardStyle,
-    healthResults,
+    cardStyle: effectiveSiteSettings.cardStyle,
+    hasHealthResults: Object.keys(healthResults).length > 0,
     showTags,
-    selectedTags.length,
-    handleSidebarSelectCategory,
-    handleAddLinkRequest,
-    setThemeAndApply,
-    handleViewModeChange,
-    handleOpenSettings,
-    ensureEditable,
-    handleRunHealthForLinks,
-    clearHealthResults,
-    notify,
-    handleOpenAIBatch,
-    handleOpenHelp,
-    handleSelectWorkspace,
+    selectedTagsCount: selectedTags.length,
     workspaces,
-    activeWorkspaceId
-  ]);
+    activeWorkspaceId,
+    onSelectCategory: handleSidebarSelectCategory,
+    onAddLink: handleAddLinkRequest,
+    onSetTheme: setThemeAndApply,
+    onChangeViewMode: handleViewModeChange,
+    onOpenSettings: handleOpenSettings,
+    onOpenImport: handleOpenImportModal,
+    onOpenExport: handleOpenExportModal,
+    onRunHealthForLinks: handleRunHealthForLinks,
+    onClearHealth: handleClearHealthResults,
+    onClearTags: handleClearTags,
+    onOpenAIBatch: handleOpenAIBatch,
+    onSelectWorkspace: handleSelectWorkspace,
+    onOpenHelp: handleOpenHelp,
+    onOpenWelcome: handleOpenWelcomeWizard
+  });
 
   const handleUpdateCategories = (newCats: Category[]) => {
     if (!ensureEditable(translate('actions.updateCategories'))) return;
@@ -1251,63 +1042,21 @@ function App() {
     };
   }, [searchQuery, pinyinReady]);
 
-  // 页面级拖拽导入：把书签 HTML / JSON 拖到窗口任意位置即可导入
-  useEffect(() => {
-    if (isReadOnly || isImportModalOpen) {
-      setIsPageDragActive(false);
-      return;
-    }
+  const handleUnsupportedDropFile = useCallback((message: string) => {
+    notify(message, 'warning');
+  }, [notify]);
 
-    let dragDepth = 0;
-    const hasFiles = (event: DragEvent) => (
-      Array.from(event.dataTransfer?.types || []).includes('Files')
-    );
-    const handleDragEnter = (event: DragEvent) => {
-      if (!hasFiles(event) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-      event.preventDefault();
-      dragDepth += 1;
-      setIsPageDragActive(true);
-    };
-    const handleDragOver = (event: DragEvent) => {
-      if (!hasFiles(event) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-      event.preventDefault();
-    };
-    const handleDragLeave = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
-      dragDepth = Math.max(0, dragDepth - 1);
-      if (dragDepth === 0) setIsPageDragActive(false);
-    };
-    const handleDrop = (event: DragEvent) => {
-      if (!hasFiles(event) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-      event.preventDefault();
-      dragDepth = 0;
-      setIsPageDragActive(false);
-      const droppedFile = event.dataTransfer?.files?.[0];
-      if (!droppedFile) return;
-      const lowerName = droppedFile.name.toLowerCase();
-      const isSupported = lowerName.endsWith('.html')
-        || lowerName.endsWith('.htm')
-        || lowerName.endsWith('.json');
-      if (!isSupported) {
-        notify(translate('app.unsupportedDropFile'), 'warning');
-        return;
-      }
-      if (!ensureEditable(translate('actions.import'))) return;
-      setPendingImportFile(droppedFile);
-      setIsImportModalOpen(true);
-    };
+  const handlePageFileDropped = useCallback((file: File) => {
+    setPendingImportFile(file);
+    setIsImportModalOpen(true);
+  }, [setIsImportModalOpen]);
 
-    window.addEventListener('dragenter', handleDragEnter);
-    window.addEventListener('dragover', handleDragOver);
-    window.addEventListener('dragleave', handleDragLeave);
-    window.addEventListener('drop', handleDrop);
-    return () => {
-      window.removeEventListener('dragenter', handleDragEnter);
-      window.removeEventListener('dragover', handleDragOver);
-      window.removeEventListener('dragleave', handleDragLeave);
-      window.removeEventListener('drop', handleDrop);
-    };
-  }, [isReadOnly, isImportModalOpen, ensureEditable, notify]);
+  const isPageDragActive = usePageFileDrop({
+    disabled: isReadOnly || isImportModalOpen,
+    ensureEditable,
+    onUnsupportedFile: handleUnsupportedDropFile,
+    onFileDropped: handlePageFileDropped
+  });
 
   // === Appearance Setup ===
   useEffect(() => {
@@ -1351,10 +1100,6 @@ function App() {
   const handleOpenCommandPalette = useCallback(() => {
     setCommandPaletteStartHelp(false);
     setCommandPaletteOpen(true);
-  }, []);
-
-  const handleClearTags = useCallback(() => {
-    setSelectedTags([]);
   }, []);
 
   const handleWidgetsChange = useCallback((widgets: SiteSettings['widgets']) => {

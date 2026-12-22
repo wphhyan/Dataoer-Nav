@@ -14,4 +14,6 @@ export { usePrivateVault } from './usePrivateVault';
 export { useCloudSync } from './useCloudSync';
 export { useHealthCheck } from './useHealthCheck';
 export { useGlobalShortcuts } from './useGlobalShortcuts';
+export { usePaletteCommands } from './usePaletteCommands';
+export { usePageFileDrop } from './usePageFileDrop';
 
