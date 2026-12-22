@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import {
   X,
   Sparkles,
@@ -25,8 +25,9 @@ import {
 import { LinkItem, LinkRoute, Category, AIConfig, CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { generateLinkDescription, suggestCategory, isAIConfigReady } from '../../services/geminiService';
 import { canAddCustomIcon, resolveCustomIconInputUrl } from '../../services/iconLibraryService';
-import IconLibraryBrowser from '../ui/IconLibraryBrowser';
 import { fetchSiteMetadata, SiteIconCandidate } from '../../services/siteMetaService';
+
+const IconLibraryBrowser = lazy(() => import('../ui/IconLibraryBrowser'));
 import { useDialog } from '../ui/DialogProvider';
 import { generateId } from '../../utils/id';
 import { getIconToneStyle, normalizeHexColor } from '../../utils/iconTone';
@@ -1214,24 +1215,32 @@ const LinkModal: React.FC<LinkModalProps> = ({
               )}
 
               {showIconLibraryPanel && (
-                <IconLibraryBrowser
-                  selectedIcon={resolvedPreviewIcon || icon}
-                  suggestedQuery={suggestedIconQuery}
-                  suggestedBadgeText={title.trim()}
-                  customIcons={customIcons}
-                  customIconLibraries={customIconLibraries}
-                  disabledBuiltinIconLibraries={disabledBuiltinIconLibraries}
-                  onSelectIcon={(iconUrl) => {
-                    setIcon(iconUrl);
-                    if (url) {
-                      cacheCustomIcon(url, iconUrl);
-                    }
-                  }}
-                  onUpdateCustomIcons={onUpdateCustomIcons}
-                  onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}
-                  readOnly={readOnly}
-                  compact
-                />
+                <Suspense
+                  fallback={(
+                    <div className="flex items-center justify-center py-8 text-slate-400" aria-busy="true">
+                      <Loader2 size={18} className="animate-spin" />
+                    </div>
+                  )}
+                >
+                  <IconLibraryBrowser
+                    selectedIcon={resolvedPreviewIcon || icon}
+                    suggestedQuery={suggestedIconQuery}
+                    suggestedBadgeText={title.trim()}
+                    customIcons={customIcons}
+                    customIconLibraries={customIconLibraries}
+                    disabledBuiltinIconLibraries={disabledBuiltinIconLibraries}
+                    onSelectIcon={(iconUrl) => {
+                      setIcon(iconUrl);
+                      if (url) {
+                        cacheCustomIcon(url, iconUrl);
+                      }
+                    }}
+                    onUpdateCustomIcons={onUpdateCustomIcons}
+                    onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}
+                    readOnly={readOnly}
+                    compact
+                  />
+                </Suspense>
               )}
 
               <input

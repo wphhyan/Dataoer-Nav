@@ -811,3 +811,23 @@ test('sorting pinned links keeps large main grids progressively mounted', async 
   expect(await mainCards.count()).toBeLessThan(80);
   await expect(page.locator('.nav-header').getByRole('button', { name: '取消' })).toBeVisible();
 });
+
+test('system font stack makes zero webfont requests and icon library loads lazily on demand', async ({ page }) => {
+  const requestedUrls: string[] = [];
+  page.on('request', req => requestedUrls.push(req.url()));
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'zh' });
+  await page.goto('/');
+
+  await expect(page.locator('#ynav-main-scroll')).toBeVisible();
+  expect(requestedUrls.filter(url => /\.woff2(\?|$)/i.test(url))).toEqual([]);
+
+  await page.getByTitle('管理分类').click();
+  await page.getByTitle('选择图标').first().click();
+  await expect(page.getByRole('button', { name: '内置图标（Lucide）' })).toBeVisible();
+  expect(requestedUrls.some(url => /IconLibraryBrowser/i.test(url))).toBe(false);
+
+  await page.getByRole('button', { name: '第三方与自定义图标' }).click();
+  await expect(page.getByRole('button', { name: /上传|自定义/ }).first()).toBeVisible();
+  expect(requestedUrls.some(url => /IconLibraryBrowser/i.test(url))).toBe(true);
+});

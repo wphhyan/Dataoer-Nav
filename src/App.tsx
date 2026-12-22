@@ -222,7 +222,6 @@ function App() {
   // === Webmaster Auth & Read-Only Guard ===
   const {
     remoteAuth,
-    remoteSiteMode,
     setRemoteSiteMode,
     webmasterUnlocked,
     setWebmasterUnlockedPersist,
@@ -1335,11 +1334,46 @@ function App() {
   const backgroundBlur = effectiveSiteSettings.backgroundBlur ?? 0;
   const backgroundMaskLight = effectiveSiteSettings.backgroundMaskLight ?? 15;
   const backgroundMaskDark = effectiveSiteSettings.backgroundMaskDark ?? 55;
-  const healthCheckedCount = visibleLinks.filter(link => Boolean(healthResults[link.id])).length;
-  const healthProblemCount = visibleLinks.filter(link => {
-    const result = healthResults[link.id];
-    return result ? isProblemHealthState(result.state) : false;
-  }).length;
+  const { healthCheckedCount, healthProblemCount } = useMemo(() => {
+    let checked = 0;
+    let problem = 0;
+    for (const link of visibleLinks) {
+      const result = healthResults[link.id];
+      if (!result) continue;
+      checked += 1;
+      if (isProblemHealthState(result.state)) problem += 1;
+    }
+    return { healthCheckedCount: checked, healthProblemCount: problem };
+  }, [visibleLinks, healthResults]);
+
+  const handleOpenCommandPalette = useCallback(() => {
+    setCommandPaletteStartHelp(false);
+    setCommandPaletteOpen(true);
+  }, []);
+
+  const handleClearTags = useCallback(() => {
+    setSelectedTags([]);
+  }, []);
+
+  const handleWidgetsChange = useCallback((widgets: SiteSettings['widgets']) => {
+    updateSiteSettings({ widgets });
+  }, [updateSiteSettings]);
+
+  const widgetsSlot = useMemo(() => {
+    const widgets = siteSettings.widgets;
+    if (!(widgets?.note?.enabled || widgets?.countdown?.enabled || widgets?.weather?.enabled)) {
+      return undefined;
+    }
+    return (
+      <Suspense fallback={null}>
+        <WidgetsBar
+          widgets={widgets}
+          onChange={handleWidgetsChange}
+          readOnly={isReadOnly}
+        />
+      </Suspense>
+    );
+  }, [siteSettings.widgets, handleWidgetsChange, isReadOnly]);
 
   // 新设备访问受保护的站点：先解锁，避免展示示例数据并误报“同步失败”
   if (needsUnlock) {
@@ -1604,10 +1638,7 @@ function App() {
             onCancelCategorySorting={cancelSorting}
             onAddLink={handleAddLinkRequest}
             onOpenSettings={handleOpenSettings}
-            onOpenCommandPalette={() => {
-              setCommandPaletteStartHelp(false);
-              setCommandPaletteOpen(true);
-            }}
+            onOpenCommandPalette={handleOpenCommandPalette}
           />
 
           <div className="nav-body flex min-h-0 flex-1">
@@ -1700,21 +1731,9 @@ function App() {
               onRunHealthCheckAll={handleRunHealthAll}
               onClearHealthResults={handleClearHealthResults}
               onToggleTag={handleToggleTag}
-              onClearTags={() => setSelectedTags([])}
+              onClearTags={handleClearTags}
               onTagFilterModeChange={setTagFilterMode}
-              widgetsSlot={
-                (siteSettings.widgets?.note?.enabled
-                  || siteSettings.widgets?.countdown?.enabled
-                  || siteSettings.widgets?.weather?.enabled) ? (
-                  <Suspense fallback={null}>
-                    <WidgetsBar
-                      widgets={siteSettings.widgets}
-                      onChange={(widgets) => updateSiteSettings({ widgets })}
-                      readOnly={isReadOnly}
-                    />
-                  </Suspense>
-                ) : undefined
-              }
+              widgetsSlot={widgetsSlot}
             />
           </div>
         </div>

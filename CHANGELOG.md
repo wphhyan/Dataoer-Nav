@@ -2,6 +2,18 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.5.6] - 2026-12-22
+
+### 性能与代码瘦身
+- 设置中心 6 个标签页改为按需懒加载：首次打开设置加载体积由 124.08 kB（gzip 25.00 kB）降至 19.60 kB（gzip 6.11 kB），其余标签页在切换时加载。
+- 图标选择器与新增/编辑链接弹窗中的第三方图标库浏览器（`IconLibraryBrowser`，26.94 kB / gzip 7.24 kB）改为按需懒加载，仅打开第三方/自定义图标面板时下载。
+- 移除 Manrope 字体声明并卸载 `@fontsource/manrope`，全站统一采用系统字体栈，产物不再包含 `.woff2` 字体文件，首页零 Web 字体请求。
+- 稳定传给 `MainHeader` 与 `LinkSections` 的回调函数及小组件插槽引用，恢复 `React.memo` 缓存效果；合并链接巡检统计为单次遍历 `useMemo`。
+- 清理前端 6 处未使用变量、状态与导入，前端与 Worker 两侧 `tsc --noEmit --noUnusedLocals` 均零告警。
+- 通过 91 项单元/Worker 测试与 41 项 Playwright 端到端测试。
+
+完整提交记录：[v0.5.5...v0.5.6 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.5.5...v0.5.6)
+
 ## [v0.5.5] - 2026-12-22
 
 ### 使用体验精修

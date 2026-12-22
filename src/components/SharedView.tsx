@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Lock } from 'lucide-react';
-import { fetchSharedView, SharedCategory, SharedLink, SharedViewPayload } from '../services/shareApi';
+import { fetchSharedView, SharedLink, SharedViewPayload } from '../services/shareApi';
 import { getSafeHref, isSafeBookmarkIconUrl } from '../utils/urlSafety';
 import { translate, Language } from '../i18n';
 import { flattenCategoryTree } from '../utils/categoryTree';

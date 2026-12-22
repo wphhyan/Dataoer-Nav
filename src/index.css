@@ -1,34 +1,4 @@
 @import "tailwindcss";
-/* 字体仅引 latin 子集且只打包 woff2（现代浏览器均原生支持），避免附带无用旧格式 woff。
-   中文由 font-family 里的 PingFang SC / Microsoft YaHei 等系统字体兜底。 */
-@font-face {
-    font-family: 'Manrope';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 400;
-    src: url("@fontsource/manrope/files/manrope-latin-400-normal.woff2") format("woff2");
-}
-@font-face {
-    font-family: 'Manrope';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 500;
-    src: url("@fontsource/manrope/files/manrope-latin-500-normal.woff2") format("woff2");
-}
-@font-face {
-    font-family: 'Manrope';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 600;
-    src: url("@fontsource/manrope/files/manrope-latin-600-normal.woff2") format("woff2");
-}
-@font-face {
-    font-family: 'Manrope';
-    font-style: normal;
-    font-display: swap;
-    font-weight: 700;
-    src: url("@fontsource/manrope/files/manrope-latin-700-normal.woff2") format("woff2");
-}
 @variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -46,7 +16,7 @@
     }
 
     body {
-        font-family: "Manrope", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
     }
 }
 

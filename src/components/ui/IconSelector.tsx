@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { Search, ExternalLink } from 'lucide-react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { Search, ExternalLink, Loader2 } from 'lucide-react';
 import { CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { useI18n } from '../../i18n';
 import { isImageIconValue } from '../../utils/iconUrl';
 import { resolveLucideIconName } from '../../utils/lucideLoader';
 import { commonLucideNames as commonIcons } from '../../utils/lucideNames';
 import Icon from './Icon';
-import IconLibraryBrowser from './IconLibraryBrowser';
+
+const IconLibraryBrowser = lazy(() => import('./IconLibraryBrowser'));
 
 interface IconSelectorProps {
   onSelectIcon: (iconName: string) => void;
@@ -221,21 +222,29 @@ const IconSelector: React.FC<IconSelectorProps> = ({
         </>
       ) : (
         <div className="flex-1 overflow-y-auto p-4">
-          <IconLibraryBrowser
-            selectedIcon={selectedIcon}
-            customIcons={customIcons}
-            customIconLibraries={customIconLibraries}
-            disabledBuiltinIconLibraries={disabledBuiltinIconLibraries}
-            onSelectIcon={(iconUrl) => {
-              setSelectedIcon(iconUrl);
-              setCustomIconName('');
-              setIsValidIcon(true);
-              setIsValidatingIcon(false);
-            }}
-            onUpdateCustomIcons={onUpdateCustomIcons}
-            onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}
-            readOnly={readOnly}
-          />
+          <Suspense
+            fallback={(
+              <div className="flex items-center justify-center py-12 text-slate-400" aria-busy="true">
+                <Loader2 size={20} className="animate-spin" />
+              </div>
+            )}
+          >
+            <IconLibraryBrowser
+              selectedIcon={selectedIcon}
+              customIcons={customIcons}
+              customIconLibraries={customIconLibraries}
+              disabledBuiltinIconLibraries={disabledBuiltinIconLibraries}
+              onSelectIcon={(iconUrl) => {
+                setSelectedIcon(iconUrl);
+                setCustomIconName('');
+                setIsValidIcon(true);
+                setIsValidatingIcon(false);
+              }}
+              onUpdateCustomIcons={onUpdateCustomIcons}
+              onUpdateCustomIconLibraries={onUpdateCustomIconLibraries}
+              readOnly={readOnly}
+            />
+          </Suspense>
         </div>
       )}
     </div>

@@ -1,16 +1,17 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Save, Bot, Globe, Palette, Database, Shapes, Puzzle } from 'lucide-react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { X, Save, Bot, Globe, Palette, Database, Shapes, Puzzle, Loader2 } from 'lucide-react';
 import { AIConfig, Category, LinkItem, SiteSettings, SyncStatus } from '../../types';
 import { normalizeAIConfig, normalizeSiteSettings } from '../../hooks/useConfig';
-import SiteTab from './settings/SiteTab';
-import AITab from './settings/AITab';
-import AppearanceTab from './settings/AppearanceTab';
-import IconLibraryTab from './settings/IconLibraryTab';
-import DataTab from './settings/DataTab';
-import ExtensionsTab from './settings/ExtensionsTab';
 import { RecycleBinEntry } from '../../utils/recycleBin';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useI18n } from '../../i18n';
+
+const SiteTab = lazy(() => import('./settings/SiteTab'));
+const AITab = lazy(() => import('./settings/AITab'));
+const AppearanceTab = lazy(() => import('./settings/AppearanceTab'));
+const IconLibraryTab = lazy(() => import('./settings/IconLibraryTab'));
+const DataTab = lazy(() => import('./settings/DataTab'));
+const ExtensionsTab = lazy(() => import('./settings/ExtensionsTab'));
 
 const VISUAL_PREVIEW_KEYS = new Set<keyof SiteSettings>([
   'cardStyle',
@@ -232,81 +233,89 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Content Area */}
         <div className="settings-content flex-1 min-w-0 overflow-y-auto p-6 scrollbar-stable">
-          {activeTab === 'site' && (
-            <SiteTab settings={localSiteSettings} onChange={handleSiteChange} />
-          )}
+          <Suspense
+            fallback={(
+              <div className="flex items-center justify-center py-16 text-slate-400" aria-busy="true">
+                <Loader2 size={20} className="animate-spin" />
+              </div>
+            )}
+          >
+            {activeTab === 'site' && (
+              <SiteTab settings={localSiteSettings} onChange={handleSiteChange} />
+            )}
 
-          {activeTab === 'ai' && (
-            <AITab
-              config={localConfig}
-              onChange={handleChange}
-              links={links}
-              onUpdateLinks={onUpdateLinks}
-              onOpenBatchOrganize={onOpenAIBatchOrganize}
-            />
-          )}
+            {activeTab === 'ai' && (
+              <AITab
+                config={localConfig}
+                onChange={handleChange}
+                links={links}
+                onUpdateLinks={onUpdateLinks}
+                onOpenBatchOrganize={onOpenAIBatchOrganize}
+              />
+            )}
 
-          {activeTab === 'appearance' && (
-            <AppearanceTab
-              settings={localSiteSettings}
-              onChange={handleSiteChange}
-              onLivePeekChange={setIsPeekingPreview}
-            />
-          )}
+            {activeTab === 'appearance' && (
+              <AppearanceTab
+                settings={localSiteSettings}
+                onChange={handleSiteChange}
+                onLivePeekChange={setIsPeekingPreview}
+              />
+            )}
 
-          {activeTab === 'icons' && (
-            <IconLibraryTab
-              settings={localSiteSettings}
-              onChange={handleSiteChange}
-              readOnly={readOnly}
-            />
-          )}
+            {activeTab === 'icons' && (
+              <IconLibraryTab
+                settings={localSiteSettings}
+                onChange={handleSiteChange}
+                readOnly={readOnly}
+              />
+            )}
 
-          {activeTab === 'data' && (
-            <DataTab
-              onOpenImport={onOpenImport}
-              onOpenExport={onOpenExport}
-              onClose={onClose}
-              onCreateBackup={onCreateBackup}
-              onRestoreBackup={onRestoreBackup}
-              onDeleteBackup={onDeleteBackup}
-              onSyncPasswordChange={onSyncPasswordChange}
-              onViewPasswordChange={onViewPasswordChange}
-              useSeparatePrivacyPassword={useSeparatePrivacyPassword}
-              onMigratePrivacyMode={onMigratePrivacyMode}
-              privacyGroupEnabled={privacyGroupEnabled}
-              onTogglePrivacyGroup={onTogglePrivacyGroup}
-              privacyAutoUnlockEnabled={privacyAutoUnlockEnabled}
-              onTogglePrivacyAutoUnlock={onTogglePrivacyAutoUnlock}
-              syncStatus={syncStatus}
-              syncError={syncError}
-              lastSyncTime={lastSyncTime}
-              outboxPendingCount={outboxPendingCount}
-              outboxSavedAt={outboxSavedAt}
-              outboxAttempts={outboxAttempts}
-              isOnline={isOnline}
-              onRetryOutbox={onRetryOutbox}
-              onDiscardOutbox={onDiscardOutbox}
-              recycleBin={recycleBin}
-              onRestoreRecycleEntry={onRestoreRecycleEntry}
-              onDeleteRecycleEntry={onDeleteRecycleEntry}
-              onEmptyRecycleBin={onEmptyRecycleBin}
-              readOnly={readOnly}
-              siteSettings={localSiteSettings}
-              onSiteSettingChange={handleSiteChange}
-              webmasterUnlocked={webmasterUnlocked}
-              onWebmasterUnlockedChange={onWebmasterUnlockedChange}
-            />
-          )}
+            {activeTab === 'data' && (
+              <DataTab
+                onOpenImport={onOpenImport}
+                onOpenExport={onOpenExport}
+                onClose={onClose}
+                onCreateBackup={onCreateBackup}
+                onRestoreBackup={onRestoreBackup}
+                onDeleteBackup={onDeleteBackup}
+                onSyncPasswordChange={onSyncPasswordChange}
+                onViewPasswordChange={onViewPasswordChange}
+                useSeparatePrivacyPassword={useSeparatePrivacyPassword}
+                onMigratePrivacyMode={onMigratePrivacyMode}
+                privacyGroupEnabled={privacyGroupEnabled}
+                onTogglePrivacyGroup={onTogglePrivacyGroup}
+                privacyAutoUnlockEnabled={privacyAutoUnlockEnabled}
+                onTogglePrivacyAutoUnlock={onTogglePrivacyAutoUnlock}
+                syncStatus={syncStatus}
+                syncError={syncError}
+                lastSyncTime={lastSyncTime}
+                outboxPendingCount={outboxPendingCount}
+                outboxSavedAt={outboxSavedAt}
+                outboxAttempts={outboxAttempts}
+                isOnline={isOnline}
+                onRetryOutbox={onRetryOutbox}
+                onDiscardOutbox={onDiscardOutbox}
+                recycleBin={recycleBin}
+                onRestoreRecycleEntry={onRestoreRecycleEntry}
+                onDeleteRecycleEntry={onDeleteRecycleEntry}
+                onEmptyRecycleBin={onEmptyRecycleBin}
+                readOnly={readOnly}
+                siteSettings={localSiteSettings}
+                onSiteSettingChange={handleSiteChange}
+                webmasterUnlocked={webmasterUnlocked}
+                onWebmasterUnlockedChange={onWebmasterUnlockedChange}
+              />
+            )}
 
-          {activeTab === 'extensions' && (
-            <ExtensionsTab
-              settings={localSiteSettings}
-              categories={categories}
-              onChange={handleSiteChange}
-              readOnly={readOnly}
-            />
-          )}
+            {activeTab === 'extensions' && (
+              <ExtensionsTab
+                settings={localSiteSettings}
+                categories={categories}
+                onChange={handleSiteChange}
+                readOnly={readOnly}
+              />
+            )}
+          </Suspense>
         </div>
 
         </div>
