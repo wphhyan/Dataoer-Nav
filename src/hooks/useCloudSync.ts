@@ -84,6 +84,7 @@ export function useCloudSync({
   const initialPullInFlightRef = useRef(false);
   const suppressNextAutoSyncRef = useRef(false);
   const prevSyncDataRef = useRef<string | null>(null);
+  const prevSyncedInputsRef = useRef<readonly unknown[] | null>(null);
   const syncPasswordRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncPasswordRefreshIdRef = useRef(0);
   const lastSyncPasswordRef = useRef((safeGetStorage(SYNC_PASSWORD_KEY) || '').trim());
@@ -158,6 +159,7 @@ export function useCloudSync({
         data.siteSettings,
         data.privateVault
       ));
+      prevSyncedInputsRef.current = null;
     }
   }, [
     updateData,
@@ -257,9 +259,19 @@ export function useCloudSync({
   useEffect(() => {
     if (!isLoaded || hasInitialSyncRun.current) return;
     hasInitialSyncRun.current = true;
+    prevSyncedInputsRef.current = [
+      links,
+      categories,
+      searchMode,
+      externalSearchSources,
+      selectedSearchSourceId,
+      aiConfig,
+      siteSettings,
+      privateVaultCipher
+    ];
     prevSyncDataRef.current = JSON.stringify(currentDataRef.current());
     void checkCloudData();
-  }, [isLoaded, checkCloudData]);
+  }, [isLoaded, checkCloudData, links, categories, searchMode, externalSearchSources, selectedSearchSourceId, aiConfig, siteSettings, privateVaultCipher]);
 
   useEffect(() => {
     if (!initialPullAttempts) return;
@@ -313,8 +325,30 @@ export function useCloudSync({
     if (needsUnlock) return;
     if (isReadOnly || isSortingMode || isSortingPinned) return;
 
+    const currentInputs = [
+      links,
+      categories,
+      searchMode,
+      externalSearchSources,
+      selectedSearchSourceId,
+      aiConfig,
+      siteSettings,
+      privateVaultCipher
+    ] as const;
+
+    const prevInputs = prevSyncedInputsRef.current;
+    if (
+      !suppressNextAutoSyncRef.current
+      && prevInputs
+      && prevInputs.length === currentInputs.length
+      && currentInputs.every((value, index) => Object.is(value, prevInputs[index]))
+    ) {
+      return;
+    }
+
     const syncData = buildCurrentSyncData();
     const serialized = JSON.stringify(syncData);
+    prevSyncedInputsRef.current = currentInputs;
 
     if (suppressNextAutoSyncRef.current) {
       suppressNextAutoSyncRef.current = false;
@@ -324,9 +358,9 @@ export function useCloudSync({
 
     if (serialized !== prevSyncDataRef.current) {
       prevSyncDataRef.current = serialized;
-      schedulePush(syncData);
+      schedulePush(syncData, serialized);
     }
-  }, [isLoaded, buildCurrentSyncData, schedulePush, currentConflict, isReadOnly, isSortingMode, isSortingPinned, needsUnlock, passwordRefreshing]);
+  }, [isLoaded, links, categories, searchMode, externalSearchSources, selectedSearchSourceId, aiConfig, siteSettings, privateVaultCipher, buildCurrentSyncData, schedulePush, currentConflict, isReadOnly, isSortingMode, isSortingPinned, needsUnlock, passwordRefreshing]);
 
   useEffect(() => {
     return () => {

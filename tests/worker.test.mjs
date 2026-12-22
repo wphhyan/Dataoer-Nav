@@ -100,6 +100,108 @@ test('sync retries with the same device and mutation ID acknowledge the committe
     assert.equal((await stale.json()).data.meta.version, 2);
 });
 
+test('two devices editing concurrently detect version conflicts and preserve both edits after merge', async () => {
+    const baseCategory = [{ id: 'dev', name: 'Dev', icon: 'Code' }];
+    const baseLink = { id: 'l0', title: 'Base', url: 'https://base.example', categoryId: 'dev', createdAt: 1 };
+    const env = makeEnv();
+    const post = (url, body) => worker.fetch(new Request(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' },
+        body: JSON.stringify(body),
+    }), env, mockCtx);
+
+    const v1 = await (await post('https://nav.example.com/api/v1/sync', {
+        data: { links: [baseLink], categories: baseCategory, meta: { updatedAt: 1, deviceId: 'device-a', version: 0, mutationId: 'm1' } },
+        expectedVersion: 0,
+    })).json();
+    assert.equal(v1.data.meta.version, 1);
+
+    // Device A and Device B both start from v1 and push concurrently
+    const linkA = { id: 'la', title: 'From A', url: 'https://a.example', categoryId: 'dev', createdAt: 2 };
+    const linkB = { id: 'lb', title: 'From B', url: 'https://b.example', categoryId: 'dev', createdAt: 3 };
+
+    const pushA = await post('https://nav.example.com/api/v1/sync', {
+        data: { links: [baseLink, linkA], categories: baseCategory, meta: { updatedAt: 2, deviceId: 'device-a', version: 1, mutationId: 'm2a' } },
+        expectedVersion: 1,
+    });
+    assert.equal(pushA.status, 200);
+    assert.equal((await pushA.json()).data.meta.version, 2);
+
+    const pushB = await post('https://nav.example.com/api/v1/sync', {
+        data: { links: [baseLink, linkB], categories: baseCategory, meta: { updatedAt: 3, deviceId: 'device-b', version: 1, mutationId: 'm2b' } },
+        expectedVersion: 1,
+    });
+    assert.equal(pushB.status, 409);
+    const conflictBody = await pushB.json();
+    assert.equal(conflictBody.conflict, true);
+    assert.equal(conflictBody.data.meta.version, 2);
+    assert.equal(conflictBody.data.links.some(l => l.id === 'la'), true);
+
+    // Device B merges both sides and pushes on top of v2
+    const mergedPush = await post('https://nav.example.com/api/v1/sync', {
+        data: { links: [baseLink, linkA, linkB], categories: baseCategory, meta: { updatedAt: 4, deviceId: 'device-b', version: 2, mutationId: 'm3b' } },
+        expectedVersion: 2,
+    });
+    assert.equal(mergedPush.status, 200);
+    const mergedBody = await mergedPush.json();
+    assert.equal(mergedBody.data.meta.version, 3);
+    assert.deepEqual(mergedBody.data.links.map(l => l.id), ['l0', 'la', 'lb']);
+});
+
+test('backup restore increments version, clears mutationId, saves rollback point, and blocks stale offline retries', async () => {
+    const categories = [{ id: 'dev', name: 'Dev', icon: 'Code' }];
+    const linkV1 = { id: 'v1', title: 'V1', url: 'https://v1.example', categoryId: 'dev', createdAt: 1 };
+    const linkV2 = { id: 'v2', title: 'V2', url: 'https://v2.example', categoryId: 'dev', createdAt: 2 };
+    const env = makeEnv();
+    const post = (url, body) => worker.fetch(new Request(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' },
+        body: JSON.stringify(body),
+    }), env, mockCtx);
+
+    // Save v1 and back it up
+    const resV1 = await (await post('https://nav.example.com/api/v1/sync', {
+        data: { links: [linkV1], categories, meta: { updatedAt: 10, deviceId: 'device-a', version: 0, mutationId: 'mut-v1' } },
+        expectedVersion: 0,
+    })).json();
+    assert.equal(resV1.data.meta.version, 1);
+
+    const backupRes = await (await post('https://nav.example.com/api/v1/sync?action=backup', {
+        data: resV1.data,
+    })).json();
+    assert.equal(backupRes.success, true);
+    const backupKey = backupRes.backupKey;
+
+    // Device B rapidly advances to v2
+    const resV2 = await (await post('https://nav.example.com/api/v1/sync', {
+        data: { links: [linkV1, linkV2], categories, meta: { updatedAt: 20, deviceId: 'device-b', version: 1, mutationId: 'mut-v2' } },
+        expectedVersion: 1,
+    })).json();
+    assert.equal(resV2.data.meta.version, 2);
+
+    // Device A restores the v1 backup -> creates rollback point of v2, advances to v3, clears mutationId
+    const restoreRes = await (await post('https://nav.example.com/api/v1/sync?action=restore', {
+        backupKey,
+        deviceId: 'device-a',
+    })).json();
+    assert.equal(restoreRes.success, true);
+    assert.equal(restoreRes.data.meta.version, 3);
+    assert.equal(restoreRes.data.meta.mutationId, undefined);
+    assert.equal(typeof restoreRes.rollbackKey, 'string');
+    assert.deepEqual(restoreRes.data.links.map(l => l.id), ['v1']);
+
+    // Device B retries with stale expectedVersion 2 and old mutationId -> MUST conflict (409), not replay or overwrite
+    const staleRetry = await post('https://nav.example.com/api/v1/sync', {
+        data: { links: [linkV1, linkV2], categories, meta: { updatedAt: 30, deviceId: 'device-b', version: 2, mutationId: 'mut-v2' } },
+        expectedVersion: 2,
+    });
+    assert.equal(staleRetry.status, 409);
+    const staleBody = await staleRetry.json();
+    assert.equal(staleBody.conflict, true);
+    assert.equal(staleBody.data.meta.version, 3);
+    assert.deepEqual(staleBody.data.links.map(l => l.id), ['v1']);
+});
+
 test('sync API enforces authentication, whoami flags, and optimistic version conflict', async () => {
     const seed = {
         links: [{ id: 'l1', title: 'GitHub', url: 'https://github.com', categoryId: 'dev', createdAt: 1 }],

@@ -31,7 +31,8 @@ import {
     getDeviceId,
     getDeviceInfo
 } from '../utils/constants';
-import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage, safeSetStorage } from '../utils/storage';
+import { serializeOutboxEntry } from '../utils/localPersistence';
 import { mergeSyncData } from '../utils/syncDiff';
 import { translate } from '../i18n';
 import { generateId } from '../utils/id';
@@ -84,8 +85,8 @@ interface UseSyncEngineReturn {
 
     // 操作
     pullFromCloud: () => Promise<YNavSyncData | null>;
-    pushToCloud: (data: Omit<YNavSyncData, 'meta'>, force?: boolean) => Promise<boolean>;
-    schedulePush: (data: Omit<YNavSyncData, 'meta'>) => void;
+    pushToCloud: (data: Omit<YNavSyncData, 'meta'>, force?: boolean, preSerializedData?: string) => Promise<boolean>;
+    schedulePush: (data: Omit<YNavSyncData, 'meta'>, preSerializedData?: string) => void;
     createBackup: (data: Omit<YNavSyncData, 'meta'>) => Promise<boolean>;
     restoreBackup: (backupKey: string) => Promise<YNavSyncData | null>;
     deleteBackup: (backupKey: string) => Promise<boolean>;
@@ -165,15 +166,28 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     const autoSyncEnabledRef = useRef(autoSyncEnabled);
     autoSyncEnabledRef.current = autoSyncEnabled;
     const outboxRef = useRef<SyncOutboxEntry | null>(outbox);
+    const outboxDataSignatureRef = useRef<string | null>(null);
     // 最近一次拉取结果：null=成功（含云端无数据），0=网络异常，其余为 HTTP 状态码
     const lastPullStatusRef = useRef<number | null>(null);
 
-    const persistOutbox = useCallback((entry: SyncOutboxEntry | null) => {
+    const getOutboxDataSignature = useCallback((): string | null => {
+        if (!outboxRef.current) return null;
+        if (outboxDataSignatureRef.current === null) {
+            outboxDataSignatureRef.current = JSON.stringify(outboxRef.current.data);
+        }
+        return outboxDataSignatureRef.current;
+    }, []);
+
+    const persistOutbox = useCallback((entry: SyncOutboxEntry | null, preSerializedData?: string) => {
+        const isSameDataRef = Boolean(entry && outboxRef.current && entry.data === outboxRef.current.data);
         outboxRef.current = entry;
         setOutbox(entry);
         if (entry) {
-            safeSetJsonStorage(SYNC_OUTBOX_KEY, entry);
+            const signature = preSerializedData ?? (isSameDataRef ? outboxDataSignatureRef.current : null);
+            outboxDataSignatureRef.current = signature;
+            safeSetStorage(SYNC_OUTBOX_KEY, serializeOutboxEntry(entry, signature ?? undefined));
         } else {
+            outboxDataSignatureRef.current = null;
             safeRemoveStorage(SYNC_OUTBOX_KEY);
         }
     }, []);
@@ -387,32 +401,46 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         };
     }, []);
 
-    const pushToCloud = useCallback(async (data: Omit<YNavSyncData, 'meta'>, force = false): Promise<boolean> => {
+    const pushToCloud = useCallback(async (
+        data: Omit<YNavSyncData, 'meta'>,
+        force = false,
+        preSerializedData?: string
+    ): Promise<boolean> => {
         if (conflictRef.current) return false;
         clearDebounce();
         const previous = outboxRef.current;
-        persistOutbox(previous && previous.force === force && JSON.stringify(previous.data) === JSON.stringify(data)
-            ? { ...previous, retryBlocked: false, retryAt: undefined } : createOutboxEntry(data, force));
+        const nextSignature = preSerializedData ?? JSON.stringify(data);
+        const samePayload = Boolean(previous && previous.force === force && getOutboxDataSignature() === nextSignature);
+        persistOutbox(
+            samePayload && previous
+                ? { ...previous, retryBlocked: false, retryAt: undefined }
+                : createOutboxEntry(data, force),
+            nextSignature
+        );
         return pushToCloudInternal();
-    }, [clearDebounce, createOutboxEntry, pushToCloudInternal, persistOutbox]);
+    }, [clearDebounce, createOutboxEntry, getOutboxDataSignature, pushToCloudInternal, persistOutbox]);
 
-    const schedulePush = useCallback((data: Omit<YNavSyncData, 'meta'>) => {
+    const schedulePush = useCallback((data: Omit<YNavSyncData, 'meta'>, preSerializedData?: string) => {
         if (conflictRef.current) return;
         const previous = outboxRef.current;
-        if (previous && JSON.stringify(previous.data) === JSON.stringify(data)) return;
+        const nextSignature = preSerializedData ?? JSON.stringify(data);
+        if (previous && getOutboxDataSignature() === nextSignature) return;
         const entry = createOutboxEntry(data);
         clearDebounce();
         if (previous?.retryBlocked || previous?.attempts) {
-            persistOutbox({ ...entry, attempts: previous.attempts, retryBlocked: previous.retryBlocked, retryAt: previous.retryAt });
+            persistOutbox(
+                { ...entry, attempts: previous.attempts, retryBlocked: previous.retryBlocked, retryAt: previous.retryAt },
+                nextSignature
+            );
             return;
         }
-        persistOutbox(entry);
+        persistOutbox(entry, nextSignature);
         if (!inFlightRef.current) setSyncStatus('pending');
         debounceTimer.current = setTimeout(() => {
             debounceTimer.current = null;
             if (autoSyncEnabledRef.current && hasAutoSyncCredentials()) void pushToCloudInternal();
         }, SYNC_DEBOUNCE_MS);
-    }, [clearDebounce, createOutboxEntry, pushToCloudInternal, persistOutbox]);
+    }, [clearDebounce, createOutboxEntry, getOutboxDataSignature, pushToCloudInternal, persistOutbox]);
 
     const cancelPendingSync = useCallback(() => {
         clearDebounce();

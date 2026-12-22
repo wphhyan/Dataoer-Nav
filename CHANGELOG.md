@@ -2,6 +2,17 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.5.7] - 2026-12-22
+
+### 数据可靠性与存储写入优化
+- 本地数据写入改为短时合并 + 空闲时段落盘（`requestIdleCallback`），并在 `pagehide`、`beforeunload`、`visibilitychange` 与卸载时同步强制刷盘，减少主线程阻塞并确保刷新或切后台不丢数据。
+- 消除云端同步链路中的重复序列化：输入引用未变直接跳过，变更时单次 `JSON.stringify` 复用至变更检测、outbox 去重与元数据拼装，10,000 条链接（1.74 MB JSON）序列化中位数耗时由 10.65 ms 降至 1.91 ms（-82%）。
+- 在「设置 → 数据」新增浏览器本地存储空间用量条与分级预警（≥70% 警告、≥90% 危急，支持中英文）。
+- 补充多设备并发编辑冲突/自动备份/合并、离线队列恢复交叉远端备份恢复，以及 3,000 条链接即时刷新落盘的自动化回归测试。
+- 通过 98 项单元/Worker 测试与 44 项 Playwright 端到端测试。
+
+完整提交记录：[v0.5.6...v0.5.7 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.5.6...v0.5.7)
+
 ## [v0.5.6] - 2026-12-22
 
 ### 性能与代码瘦身

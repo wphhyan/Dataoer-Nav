@@ -7,6 +7,7 @@ import { sanitizeLinkRoutes } from '../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
 import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage } from '../utils/storage';
+import { createCoalescedStorageWriter, type CoalescedStorageWriter } from '../utils/localPersistence';
 import { useDialog } from '../components/ui/DialogProvider';
 import { translate } from '../i18n';
 import { normalizeTags } from '../utils/tags';
@@ -35,9 +36,41 @@ export const useDataStore = () => {
     const linksRef = useRef<LinkItem[]>(links);
     const categoriesRef = useRef<Category[]>(categories);
     const recycleBinRef = useRef<RecycleBinEntry[]>(recycleBin);
+    const notifyRef = useRef(notify);
     linksRef.current = links;
     categoriesRef.current = categories;
     recycleBinRef.current = recycleBin;
+    notifyRef.current = notify;
+
+    const storageWriterRef = useRef<CoalescedStorageWriter<{ links: LinkItem[]; categories: Category[] }> | null>(null);
+    if (!storageWriterRef.current) {
+        storageWriterRef.current = createCoalescedStorageWriter<{ links: LinkItem[]; categories: Category[] }>({
+            key: LOCAL_STORAGE_KEY,
+            onError: () => {
+                notifyRef.current(translate('dataStore.storageFull'), 'warning');
+            }
+        });
+    }
+
+    useEffect(() => {
+        const flushPending = () => {
+            storageWriterRef.current?.flush();
+        };
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                flushPending();
+            }
+        };
+        window.addEventListener('pagehide', flushPending);
+        window.addEventListener('beforeunload', flushPending);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => {
+            window.removeEventListener('pagehide', flushPending);
+            window.removeEventListener('beforeunload', flushPending);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            flushPending();
+        };
+    }, []);
 
     const persistRecycleBin = useCallback((next: RecycleBinEntry[]) => {
         const pruned = pruneRecycleBin(next);
@@ -142,12 +175,9 @@ export const useDataStore = () => {
         setLinks(newLinks);
         setCategories(newCategories);
 
-        // 2. Save to Local Cache
-        const saved = safeSetJsonStorage(LOCAL_STORAGE_KEY, { links: newLinks, categories: newCategories });
-        if (!saved) {
-            notify(translate('dataStore.storageFull'), 'warning');
-        }
-    }, [notify]);
+        // 2. Coalesced idle write to Local Cache (auto-flushed on hide/unload)
+        storageWriterRef.current?.write({ links: newLinks, categories: newCategories });
+    }, []);
 
     const addLink = useCallback((data: Omit<LinkItem, 'id' | 'createdAt'>) => {
         const processedUrl = normalizeSafeHttpUrl(data.url);

@@ -16,6 +16,7 @@ async function setupSync(page: Page, onPost?: PostHandler, onPull?: (route: Rout
   let cloud = structuredClone(initialData) as SyncPayload['data'];
   const requests: SyncPayload[] = [];
   const requestTimes: number[] = [];
+  const backups: SyncPayload['data'][] = [];
   let pulls = 0;
   let writes = 0;
   let active = 0;
@@ -37,7 +38,11 @@ async function setupSync(page: Page, onPost?: PostHandler, onPull?: (route: Rout
     const url = new URL(request.url());
     if (!url.pathname.endsWith('/sync')) return route.fulfill({ status: 404 });
     if (url.searchParams.get('action') === 'whoami') return route.fulfill({ json: { success: true, passwordRequired: true, canWrite: true, canView: true } });
-    if (url.searchParams.get('action') === 'backup') return route.fulfill({ json: { success: true } });
+    if (url.searchParams.get('action') === 'backup') {
+      const payload = request.postDataJSON() as { data?: SyncPayload['data'] } | null;
+      if (payload?.data) backups.push(payload.data);
+      return route.fulfill({ json: { success: true, backupKey: `ynav:backup:v1:test-${backups.length}` } });
+    }
     if (request.method() === 'GET') {
       const count = ++pulls;
       const reply = () => route.fulfill({ json: { success: true, data: cloud } });
@@ -65,6 +70,7 @@ async function setupSync(page: Page, onPost?: PostHandler, onPull?: (route: Rout
   return {
     requests,
     requestTimes,
+    backups,
     cloud: () => cloud,
     pulls: () => pulls,
     peak: () => peak,
@@ -73,7 +79,19 @@ async function setupSync(page: Page, onPost?: PostHandler, onPull?: (route: Rout
       cloud = { ...body.data, meta: { ...body.data.meta, version: cloud.meta.version + 1, updatedAt: Date.now() } };
       writes++;
     },
-    advanceRemote() { cloud = { ...cloud, meta: { ...cloud.meta, deviceId: 'other-device', version: cloud.meta.version + 1, mutationId: 'other-mutation' } }; },
+    advanceRemote(extraLink?: { id: string; title: string; url: string }) {
+      const links = extraLink
+        ? [...cloud.links, { ...extraLink, categoryId: 'common', createdAt: Date.now() }]
+        : cloud.links;
+      cloud = { ...cloud, links, meta: { ...cloud.meta, deviceId: 'other-device', version: cloud.meta.version + 1, mutationId: `other-mutation-${cloud.meta.version + 1}` } };
+    },
+    restoreRemoteBackup(restoredLinks: typeof initialData.links) {
+      cloud = {
+        ...cloud,
+        links: restoredLinks,
+        meta: { ...cloud.meta, deviceId: 'other-device', version: cloud.meta.version + 1, mutationId: undefined, updatedAt: Date.now() },
+      };
+    },
   };
 }
 
@@ -255,4 +273,121 @@ test('new edits after a lost response rebase only against the previous known mut
   expect(server.writes()).toBe(2);
   expect(hasCloudLink(server, 'Earlier lost response')).toBe(true);
   expect(hasCloudLink(server, 'Newer local edit')).toBe(true);
+});
+
+test('concurrent two-device edits detect conflict, auto-backup overwritten side, and merge both devices cleanly', async ({ page }) => {
+  const server = await setupSync(page);
+  await page.goto('/');
+  await expect.poll(() => server.pulls()).toBe(1);
+
+  // Device B pushes a new link while Device A is still on v1
+  server.advanceRemote({ id: 'remote-b', title: 'Remote Device B link', url: 'https://example.com/remote-b' });
+
+  await addLink(page, 'Local Device A link', 'local-a');
+  await expect(page.getByText('检测到数据冲突')).toBeVisible({ timeout: 8000 });
+
+  await page.getByRole('button', { name: /合并两版/ }).click();
+  await expect.poll(() => pending(page), { timeout: 10000 }).toBeNull();
+
+  expect(server.backups.length).toBeGreaterThanOrEqual(1);
+  expect(server.cloud().meta.version).toBe(3);
+  expect(hasCloudLink(server, 'Local Device A link')).toBe(true);
+  expect(hasCloudLink(server, 'Remote Device B link')).toBe(true);
+  await expect(page.locator('#ynav-main-scroll').getByText('Local Device A link', { exact: true })).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll').getByText('Remote Device B link', { exact: true })).toBeVisible();
+});
+
+test('offline queue recovery intersecting a remote backup restore triggers conflict instead of silently overwriting', async ({ page, context }) => {
+  const server = await setupSync(page);
+  await page.goto('/');
+  await expect.poll(() => server.pulls()).toBe(1);
+  // Preload LinkModal chunk while online
+  await page.getByRole('button', { name: '添加链接', exact: true }).click();
+  await page.getByRole('dialog', { name: '添加新链接' }).getByRole('button', { name: '关闭' }).click();
+
+  await context.setOffline(true);
+  await addLink(page, 'Offline queued link', 'offline-queued');
+  await expect.poll(async () => (await pending(page))?.data.links.some((l: { title: string }) => l.title === 'Offline queued link')).toBe(true);
+
+  // Meanwhile another device pushes v2 and then restores a backup advancing cloud to v3 with cleared mutationId
+  server.advanceRemote({ id: 'transient-v2', title: 'Transient v2', url: 'https://example.com/v2' });
+  server.restoreRemoteBackup([
+    { id: 'original', categoryId: 'common', title: 'Original link', url: 'https://example.com/original', createdAt: 1 },
+    { id: 'restored-b', categoryId: 'common', title: 'Restored backup link', url: 'https://example.com/restored', createdAt: 2 },
+  ]);
+
+  await context.setOffline(false);
+  await expect(page.getByText('检测到数据冲突')).toBeVisible({ timeout: 10000 });
+  await page.getByRole('button', { name: /合并两版/ }).click();
+  await expect.poll(() => pending(page), { timeout: 10000 }).toBeNull();
+
+  expect(server.cloud().meta.version).toBe(4);
+  expect(hasCloudLink(server, 'Offline queued link')).toBe(true);
+  expect(hasCloudLink(server, 'Restored backup link')).toBe(true);
+});
+
+test('coalesced local persistence flushes large dataset edits reliably on immediate reload and reports storage usage in Data settings', async ({ page }) => {
+  const categories = [{ id: 'common', name: '常用推荐', icon: 'Folder' }];
+  const bigLinks = Array.from({ length: 3000 }, (_, i) => ({
+    id: `big-${i}`,
+    categoryId: 'common',
+    title: `Big link ${i}`,
+    url: `https://big.example/${i}`,
+    createdAt: i + 1,
+    order: i,
+  }));
+
+  await page.addInitScript(({ data, keys }) => {
+    if (!localStorage.getItem(keys.storage)) {
+      localStorage.setItem(keys.storage, JSON.stringify({ links: data.links, categories: data.categories }));
+      localStorage.setItem(keys.settings, JSON.stringify(data.siteSettings));
+      localStorage.setItem(keys.meta, JSON.stringify(data.meta));
+      localStorage.setItem(keys.device, data.meta.deviceId);
+      localStorage.setItem(keys.password, 'test-password');
+      localStorage.setItem(keys.onboarding, '1');
+    }
+  }, {
+    data: { links: bigLinks, categories, siteSettings: settings, meta: { updatedAt: 1, deviceId: 'test-device', version: 1 } },
+    keys: { storage: LOCAL_STORAGE_KEY, settings: SITE_SETTINGS_KEY, meta: SYNC_META_KEY, device: DEVICE_ID_KEY, password: SYNC_PASSWORD_KEY, onboarding: ONBOARDING_DONE_KEY },
+  });
+
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/sync') && url.searchParams.get('action') === 'whoami') {
+      return route.fulfill({ json: { success: true, passwordRequired: false, canWrite: true, canView: true } });
+    }
+    if (url.pathname.endsWith('/sync') && route.request().method() === 'GET') {
+      return route.fulfill({ json: { success: true, data: null } });
+    }
+    return route.fulfill({ json: { success: true } });
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#ynav-main-scroll')).toBeVisible();
+
+  // Add a link and IMMEDIATELY reload (before the 180ms coalesce timer) to verify beforeunload/pagehide flush
+  await page.getByRole('button', { name: '添加链接', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '添加新链接' });
+  await dialog.getByPlaceholder('https://example.com').fill('https://big.example/instant-flush');
+  await dialog.getByPlaceholder('网站标题').fill('Instant Flush Link');
+  await dialog.getByRole('button', { name: '保存链接' }).click();
+  await page.reload();
+
+  const persisted = await page.evaluate((key) => {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      count: parsed.links?.length ?? 0,
+      hasNew: Boolean(parsed.links?.some((l: { title: string }) => l.title === 'Instant Flush Link')),
+    };
+  }, LOCAL_STORAGE_KEY);
+  expect(persisted).toEqual({ count: 3001, hasNew: true });
+
+  // Verify Data settings tab shows the local storage usage indicator
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const settingsDialog = page.getByRole('dialog', { name: '设置' });
+  await settingsDialog.getByRole('button', { name: '数据', exact: true }).click();
+  await expect(settingsDialog.getByText('浏览器本地存储空间')).toBeVisible();
+  await expect(settingsDialog.getByText(/已用 .* \/ 约 5\.00 MB/)).toBeVisible();
 });

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Database, Upload, Download } from 'lucide-react';
+import { Database, Upload, Download, HardDrive } from 'lucide-react';
 import { SiteSettings, SyncStatus } from '../../../types';
 import { SYNC_API_ENDPOINT, SYNC_META_KEY, SYNC_PASSWORD_KEY, VIEW_PASSWORD_KEY } from '../../../utils/constants';
-import { safeGetJsonStorage, safeGetStorage, safeSetStorage } from '../../../utils/storage';
+import { estimateLocalStorageUsage, formatStorageBytes, safeGetJsonStorage, safeGetStorage, safeSetStorage } from '../../../utils/storage';
 import { fetchSyncJson, SyncTimeoutError } from '../../../utils/syncTransport';
 import { BackupItem, LocalSyncMeta, RemoteAuthInfo, RemoteSyncInfo } from './data/types';
 import SyncCredentialsCard from './data/SyncCredentialsCard';
@@ -89,6 +89,7 @@ const DataTab: React.FC<DataTabProps> = ({
     const [isLoadingBackups, setIsLoadingBackups] = useState(false);
     const [backupError, setBackupError] = useState<string | null>(null);
     const [localMeta, setLocalMeta] = useState<LocalSyncMeta | null>(null);
+    const [storageUsage, setStorageUsage] = useState(() => estimateLocalStorageUsage());
     const [remoteInfo, setRemoteInfo] = useState<RemoteSyncInfo | null>(null);
     const [remoteError, setRemoteError] = useState<string | null>(null);
     const [isLoadingRemote, setIsLoadingRemote] = useState(false);
@@ -100,7 +101,8 @@ const DataTab: React.FC<DataTabProps> = ({
 
     useEffect(() => {
         setLocalMeta(safeGetJsonStorage<LocalSyncMeta | null>(SYNC_META_KEY, null));
-    }, [syncStatus, lastSyncTime]);
+        setStorageUsage(estimateLocalStorageUsage());
+    }, [syncStatus, lastSyncTime, recycleBin]);
 
     const handlePasswordChange = (newVal: string) => {
         setPassword(newVal);
@@ -307,6 +309,48 @@ const DataTab: React.FC<DataTabProps> = ({
                     onDeleteEntry={(entryId) => onDeleteRecycleEntry?.(entryId)}
                     onEmpty={() => onEmptyRecycleBin?.()}
                 />
+
+                <div className={`mb-6 p-4 rounded-xl border ${
+                    storageUsage.level === 'critical'
+                        ? 'bg-red-50/70 dark:bg-red-950/20 border-red-200 dark:border-red-900/60'
+                        : storageUsage.level === 'warning'
+                            ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/60'
+                            : 'bg-slate-50/80 dark:bg-slate-800/50 border-slate-200/80 dark:border-slate-700/70'
+                }`}>
+                    <div className="flex items-center justify-between gap-2 text-xs mb-2">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                            <HardDrive size={14} className="text-slate-500" />
+                            {t('settings.data.localStorageTitle')}
+                        </span>
+                        <span className="font-mono text-slate-500 dark:text-slate-400">
+                            {t('settings.data.localStorageUsage', {
+                                used: formatStorageBytes(storageUsage.totalBytes),
+                                quota: formatStorageBytes(storageUsage.quotaBytes)
+                            })}
+                        </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-700 overflow-hidden">
+                        <div
+                            className={`h-full rounded-full transition-all ${
+                                storageUsage.level === 'critical'
+                                    ? 'bg-red-500'
+                                    : storageUsage.level === 'warning'
+                                        ? 'bg-amber-500'
+                                        : 'bg-accent'
+                            }`}
+                            style={{ width: `${Math.max(2, Math.round(storageUsage.ratio * 100))}%` }}
+                        />
+                    </div>
+                    {storageUsage.level !== 'ok' && (
+                        <p className={`mt-2 text-xs ${
+                            storageUsage.level === 'critical'
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-amber-700 dark:text-amber-300'
+                        }`}>
+                            {t(storageUsage.level === 'critical' ? 'settings.data.localStorageCritical' : 'settings.data.localStorageWarning')}
+                        </p>
+                    )}
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <button
