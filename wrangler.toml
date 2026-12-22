@@ -38,6 +38,16 @@ binding = "ASSETS"
 binding = "YNAV_WORKER_KV"
 id = "your-kv-namespace-id"
 
+# 可选：原生 Workers Rate Limiting 绑定，用于在边缘节点配合密码失败限流防爆破
+# 需 wrangler >= 4.36.0，period 仅支持 10 或 60 秒；如启用可复制到 wrangler.local.toml：
+# [[ratelimits]]
+# name = "AUTH_RATE_LIMITER"
+# namespace_id = "1001"
+#
+# [ratelimits.simple]
+# limit = 10
+# period = 60
+
 # 环境变量 (也可以在 Cloudflare Dashboard 中设置)
 [vars]
 # SYNC_PASSWORD = ""  # 同步密码，建议在 Dashboard 中设置而非此处

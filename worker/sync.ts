@@ -1,12 +1,13 @@
 import {
+    authenticateApiToken,
+    authenticateViewPassword,
+    authenticateWritePassword,
     buildSafeData,
-    getViewAuthStatus,
-    getWriteAuthStatus,
-    isPasswordAuthenticated,
-    isWriteAuthenticated,
-    loadCurrentData
+    isWriteAuthConfigured,
+    loadCurrentData,
+    normalizeApiScopes
 } from './auth';
-import { jsonResponse, parseBoundedJsonBody, parseJsonBody } from './http';
+import { jsonResponse, parseBoundedJsonBody, parseJsonBody, rateLimitResponse } from './http';
 import {
     BACKUP_TTL_SECONDS,
     BackupKeyMetadata,
@@ -16,10 +17,72 @@ import {
     KV_MAIN_DATA_KEY,
     MAX_BACKUP_COUNT,
     SYNC_API_VERSION,
+    SYNC_MAX_CATEGORIES,
+    SYNC_MAX_LINKS,
     SYNC_MAX_REQUEST_BODY_BYTES,
     SyncMetadata,
     YNavSyncData
 } from './types';
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => (
+    Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+);
+
+const BACKUP_KEY_TIMESTAMP_RE = /^(?:rollback-)?(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-(\d{1,3}))?Z$/;
+
+export function parseBackupKeyTime(backupKey: string): number | null {
+    const raw = getBackupTimestamp(backupKey);
+    const match = raw.match(BACKUP_KEY_TIMESTAMP_RE);
+    if (!match) return null;
+    const [, datePart, hour, minute, second, ms] = match;
+    const iso = `${datePart}T${hour}:${minute}:${second}.${(ms || '0').padStart(3, '0')}Z`;
+    const parsed = Date.parse(iso);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function validateSyncDataShape(input: unknown): { ok: true; data: YNavSyncData } | { ok: false; error: string } {
+    if (!isPlainObject(input)) {
+        return { ok: false, error: '同步数据格式无效：data 必须是对象' };
+    }
+    if (!Array.isArray(input.links)) {
+        return { ok: false, error: '同步数据格式无效：links 必须是数组' };
+    }
+    if (!Array.isArray(input.categories)) {
+        return { ok: false, error: '同步数据格式无效：categories 必须是数组' };
+    }
+    if (input.links.length > SYNC_MAX_LINKS) {
+        return { ok: false, error: `链接数量超过上限（最多 ${SYNC_MAX_LINKS} 条）` };
+    }
+    if (input.categories.length > SYNC_MAX_CATEGORIES) {
+        return { ok: false, error: `分类数量超过上限（最多 ${SYNC_MAX_CATEGORIES} 个）` };
+    }
+    for (const item of input.links) {
+        if (!isPlainObject(item) || typeof item.id !== 'string' || item.id.trim() === '' || typeof item.url !== 'string') {
+            return { ok: false, error: '同步数据格式无效：链接项必须包含有效的 id 与 url' };
+        }
+    }
+    for (const item of input.categories) {
+        if (!isPlainObject(item) || typeof item.id !== 'string' || item.id.trim() === '' || typeof item.name !== 'string') {
+            return { ok: false, error: '同步数据格式无效：分类项必须包含有效的 id 与 name' };
+        }
+    }
+    if (input.meta !== undefined && !isPlainObject(input.meta)) {
+        return { ok: false, error: '同步数据格式无效：meta 必须是对象' };
+    }
+    if (input.searchConfig !== undefined && input.searchConfig !== null && !isPlainObject(input.searchConfig)) {
+        return { ok: false, error: '同步数据格式无效：searchConfig 必须是对象' };
+    }
+    if (input.aiConfig !== undefined && input.aiConfig !== null && !isPlainObject(input.aiConfig)) {
+        return { ok: false, error: '同步数据格式无效：aiConfig 必须是对象' };
+    }
+    if (input.siteSettings !== undefined && input.siteSettings !== null && !isPlainObject(input.siteSettings)) {
+        return { ok: false, error: '同步数据格式无效：siteSettings 必须是对象' };
+    }
+    if (input.privateVault !== undefined && input.privateVault !== null && typeof input.privateVault !== 'string') {
+        return { ok: false, error: '同步数据格式无效：privateVault 必须是字符串' };
+    }
+    return { ok: true, data: input as unknown as YNavSyncData };
+}
 
 const isBackupKeyValid = (backupKey: string) => (
     backupKey.startsWith(KV_BACKUP_PREFIX) || backupKey.startsWith(KV_LEGACY_BACKUP_PREFIX)
@@ -62,8 +125,13 @@ async function pruneOldBackups(env: Env, maxCount = MAX_BACKUP_COUNT): Promise<v
     if (allKeys.length <= maxCount) return;
 
     allKeys.sort((a, b) => {
-        const timeA = typeof a.metadata?.updatedAt === 'number' ? a.metadata.updatedAt : 0;
-        const timeB = typeof b.metadata?.updatedAt === 'number' ? b.metadata.updatedAt : 0;
+        const keyTimeA = parseBackupKeyTime(a.name);
+        const keyTimeB = parseBackupKeyTime(b.name);
+        if (keyTimeA !== null && keyTimeB !== null && keyTimeA !== keyTimeB) {
+            return keyTimeB - keyTimeA;
+        }
+        const timeA = keyTimeA ?? (typeof a.metadata?.updatedAt === 'number' ? a.metadata.updatedAt : 0);
+        const timeB = keyTimeB ?? (typeof b.metadata?.updatedAt === 'number' ? b.metadata.updatedAt : 0);
         if (timeA !== timeB) return timeB - timeA;
         return b.name.localeCompare(a.name);
     });
@@ -77,31 +145,37 @@ async function pruneOldBackups(env: Env, maxCount = MAX_BACKUP_COUNT): Promise<v
 async function handleGet(request: Request, env: Env): Promise<Response> {
     const data = await loadCurrentData(env);
     if (!data) {
-        const auth = await getWriteAuthStatus(request, env);
-        if (!auth.canWrite) {
+        const writeAuth = await authenticateWritePassword(request, env);
+        if (!writeAuth.ok) {
+            if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
             return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
         }
         return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data: null, message: '云端暂无数据' });
     }
-    const [auth, view] = await Promise.all([
-        getWriteAuthStatus(request, env),
-        getViewAuthStatus(request, env)
-    ]);
+    const writeAuth = await authenticateWritePassword(request, env);
+    if (!writeAuth.ok && writeAuth.rateLimited) {
+        return rateLimitResponse(writeAuth.retryAfterSeconds);
+    }
     const siteMode = (data as any)?.siteSettings?.siteMode;
     const isWebmaster = siteMode === 'webmaster';
 
     if (!isWebmaster) {
-        if (!auth.canWrite) {
+        if (!writeAuth.ok) {
             return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
         }
         return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data });
     }
 
-    if (auth.canWrite) {
+    if (writeAuth.ok) {
         return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data });
     }
 
-    if (view.canView) {
+    const viewAuth = await authenticateViewPassword(request, env);
+    if (!viewAuth.ok && viewAuth.rateLimited) {
+        return rateLimitResponse(viewAuth.retryAfterSeconds);
+    }
+
+    if (viewAuth.ok) {
         return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data: buildSafeData(data, true) });
     }
 
@@ -109,7 +183,7 @@ async function handleGet(request: Request, env: Env): Promise<Response> {
 }
 
 async function handlePost(request: Request, env: Env): Promise<Response> {
-    const parsedBody = await parseBoundedJsonBody<{ data?: YNavSyncData; expectedVersion?: number; force?: boolean }>(
+    const parsedBody = await parseBoundedJsonBody<{ data?: unknown; expectedVersion?: number; force?: boolean }>(
         request,
         SYNC_MAX_REQUEST_BODY_BYTES
     );
@@ -122,12 +196,18 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: body ? '缺少 data 字段' : '请求体不是有效的 JSON' }, 400);
     }
 
+    const validated = validateSyncDataShape(body.data);
+    if (!validated.ok) {
+        return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: validated.error }, 400);
+    }
+    const incomingData = validated.data;
+
     const existingData = await loadCurrentData(env);
 
-    if (existingData && typeof body.data.meta?.mutationId === 'string'
-        && body.data.meta.mutationId.length > 0 && body.data.meta.mutationId.length <= 128
-        && body.data.meta.mutationId === existingData.meta?.mutationId
-        && body.data.meta.deviceId === existingData.meta?.deviceId) {
+    if (existingData && typeof incomingData.meta?.mutationId === 'string'
+        && incomingData.meta.mutationId.length > 0 && incomingData.meta.mutationId.length <= 128
+        && incomingData.meta.mutationId === existingData.meta?.mutationId
+        && incomingData.meta.deviceId === existingData.meta?.deviceId) {
         return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data: existingData, message: '同步成功' });
     }
 
@@ -147,9 +227,9 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
 
     const newVersion = existingData ? (existingData.meta?.version ?? 0) + 1 : 1;
     const dataToSave: YNavSyncData = {
-        ...body.data,
+        ...incomingData,
         meta: {
-            ...body.data.meta,
+            ...incomingData.meta,
             updatedAt: Date.now(),
             version: newVersion
         }
@@ -160,7 +240,7 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleBackup(request: Request, env: Env): Promise<Response> {
-    const parsedBody = await parseBoundedJsonBody<{ data?: YNavSyncData }>(request, SYNC_MAX_REQUEST_BODY_BYTES);
+    const parsedBody = await parseBoundedJsonBody<{ data?: unknown }>(request, SYNC_MAX_REQUEST_BODY_BYTES);
     if (parsedBody.status === 'too_large') {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '备份数据超过单次写入大小上限（10 MB）' }, 413);
     }
@@ -169,12 +249,18 @@ async function handleBackup(request: Request, env: Env): Promise<Response> {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: body ? '缺少 data 字段' : '请求体不是有效的 JSON' }, 400);
     }
 
+    const validated = validateSyncDataShape(body.data);
+    if (!validated.ok) {
+        return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: validated.error }, 400);
+    }
+    const backupPayload = validated.data;
+
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').split('.')[0];
     const backupKey = `${KV_BACKUP_PREFIX}${timestamp}`;
 
-    await env.YNAV_WORKER_KV.put(backupKey, JSON.stringify(body.data), {
+    await env.YNAV_WORKER_KV.put(backupKey, JSON.stringify(backupPayload), {
         expirationTtl: BACKUP_TTL_SECONDS,
-        metadata: extractBackupMetadata(body.data)
+        metadata: extractBackupMetadata(backupPayload)
     });
     await pruneOldBackups(env);
 
@@ -330,20 +416,31 @@ export async function handleApiSync(request: Request, env: Env): Promise<Respons
     try {
         if (request.method === 'GET') {
             if (action === 'whoami') {
-                const [auth, view] = await Promise.all([
-                    getWriteAuthStatus(request, env),
-                    getViewAuthStatus(request, env)
+                const passwordRequired = isWriteAuthConfigured(env);
+                const viewPasswordRequired = !!(env.VIEW_PASSWORD && env.VIEW_PASSWORD.trim() !== '');
+                const [writeAuth, viewAuth] = await Promise.all([
+                    authenticateWritePassword(request, env),
+                    viewPasswordRequired ? authenticateViewPassword(request, env) : Promise.resolve({ ok: false as const, rateLimited: false as const })
                 ]);
+                if (!writeAuth.ok && writeAuth.rateLimited) {
+                    return rateLimitResponse(writeAuth.retryAfterSeconds);
+                }
+                if (!viewAuth.ok && viewAuth.rateLimited) {
+                    return rateLimitResponse(viewAuth.retryAfterSeconds);
+                }
                 return jsonResponse({
                     success: true,
                     apiVersion: SYNC_API_VERSION,
-                    ...auth,
-                    viewPasswordRequired: view.viewPasswordRequired,
-                    canView: auth.canWrite ? true : view.canView
+                    passwordRequired,
+                    canWrite: writeAuth.ok,
+                    viewPasswordRequired,
+                    canView: writeAuth.ok ? true : viewAuth.ok
                 });
             }
             if (action === 'backups') {
-                if (!(await isPasswordAuthenticated(request, env))) {
+                const writeAuth = await authenticateWritePassword(request, env);
+                if (!writeAuth.ok) {
+                    if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
                     return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
                 }
                 return await handleListBackups(env);
@@ -351,23 +448,28 @@ export async function handleApiSync(request: Request, env: Env): Promise<Respons
             return await handleGet(request, env);
         }
 
-        if (request.method === 'POST') {
-            if (!(await isWriteAuthenticated(request, env))) {
+        if (request.method === 'POST' || request.method === 'DELETE') {
+            const writeAuth = await authenticateWritePassword(request, env);
+            let authorized = writeAuth.ok;
+            if (!writeAuth.ok) {
+                if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
+                const tokenRecord = await authenticateApiToken(request, env);
+                authorized = Boolean(tokenRecord && normalizeApiScopes(tokenRecord.scopes).includes('write'));
+            }
+            if (!authorized) {
                 return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
             }
-            if (action === 'backup') {
-                return await handleBackup(request, env);
-            }
-            if (action === 'restore') {
-                return await handleRestore(request, env);
-            }
-            return await handlePost(request, env);
-        }
 
-        if (request.method === 'DELETE') {
-            if (!(await isWriteAuthenticated(request, env))) {
-                return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
+            if (request.method === 'POST') {
+                if (action === 'backup') {
+                    return await handleBackup(request, env);
+                }
+                if (action === 'restore') {
+                    return await handleRestore(request, env);
+                }
+                return await handlePost(request, env);
             }
+
             if (action === 'backup') {
                 return await handleDeleteBackup(request, env);
             }
@@ -375,7 +477,8 @@ export async function handleApiSync(request: Request, env: Env): Promise<Respons
         }
 
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Method not allowed' }, 405);
-    } catch (error: any) {
-        return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: error.message || '服务器错误' }, 500);
+    } catch (error) {
+        console.error('[api/sync] unhandled error:', error);
+        return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '服务器内部错误，请稍后重试' }, 500);
     }
 }

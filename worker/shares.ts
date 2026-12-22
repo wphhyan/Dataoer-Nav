@@ -1,8 +1,8 @@
 import {
     authenticateApiToken,
+    authenticateWritePassword,
     buildPublicMeta,
     buildSafeData,
-    isPasswordAuthenticated,
     loadApiTokens,
     loadCurrentData,
     normalizeApiScopes,
@@ -10,7 +10,7 @@ import {
     sha256Hex,
     toPublicApiToken
 } from './auth';
-import { jsonResponse, parseJsonBody } from './http';
+import { jsonResponse, parseJsonBody, rateLimitResponse } from './http';
 import {
     API_TOKEN_MAX_COUNT,
     API_TOKEN_PREFIX,
@@ -183,7 +183,9 @@ export async function handleApiTokens(request: Request, env: Env): Promise<Respo
             headers: { Allow: 'GET, POST, DELETE, OPTIONS', 'Cache-Control': 'no-store' }
         });
     }
-    if (!(await isPasswordAuthenticated(request, env))) {
+    const writeAuth = await authenticateWritePassword(request, env);
+    if (!writeAuth.ok) {
+        if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
     }
     if (request.method === 'GET') {
@@ -254,7 +256,9 @@ export async function handleApiShares(request: Request, env: Env): Promise<Respo
             headers: { Allow: 'GET, POST, DELETE, OPTIONS', 'Cache-Control': 'no-store' }
         });
     }
-    if (!(await isPasswordAuthenticated(request, env))) {
+    const writeAuth = await authenticateWritePassword(request, env);
+    if (!writeAuth.ok) {
+        if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
     }
     if (request.method === 'GET') {
@@ -356,7 +360,11 @@ export async function handleApiFeed(request: Request, env: Env): Promise<Respons
     const tokenRecord = await authenticateApiToken(request, env);
     const tokenCanRead = Boolean(tokenRecord && normalizeApiScopes(tokenRecord.scopes).some(scope => scope === 'read' || scope === 'write'));
     const isWebmaster = (data?.siteSettings as any)?.siteMode === 'webmaster';
-    const passwordCanWrite = await isPasswordAuthenticated(request, env);
+    const writeAuth = await authenticateWritePassword(request, env);
+    if (!writeAuth.ok && writeAuth.rateLimited) {
+        return rateLimitResponse(writeAuth.retryAfterSeconds);
+    }
+    const passwordCanWrite = writeAuth.ok;
     if (!data) {
         if (!tokenCanRead && !passwordCanWrite && !isWebmaster) {
             return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);

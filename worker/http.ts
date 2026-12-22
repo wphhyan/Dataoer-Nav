@@ -1,4 +1,4 @@
-import { BoundedJsonResult, utf8Encoder } from './types';
+import { BoundedJsonResult, SYNC_API_VERSION, utf8Encoder } from './types';
 
 const BLOCKED_HOST_SUFFIXES = ['.local', '.localhost', '.internal', '.lan', '.home', '.home.arpa'];
 const BLOCKED_HOSTNAMES = new Set(['localhost', 'metadata.google.internal']);
@@ -9,6 +9,26 @@ export function jsonResponse(data: any, status = 200): Response {
         headers: {
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff'
+        }
+    });
+}
+
+export function rateLimitResponse(retryAfterSeconds: number): Response {
+    const safeRetry = Math.max(1, Math.ceil(retryAfterSeconds));
+    return new Response(JSON.stringify({
+        success: false,
+        ok: false,
+        proxyError: true,
+        apiVersion: SYNC_API_VERSION,
+        code: 'RATE_LIMITED',
+        error: '密码尝试过于频繁，请稍后再试'
+    }), {
+        status: 429,
+        headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Retry-After': String(safeRetry),
             'X-Content-Type-Options': 'nosniff'
         }
     });

@@ -22,10 +22,16 @@ export interface KVNamespaceInterface {
     }>;
 }
 
+export interface RateLimitBinding {
+    limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 export interface Env {
     YNAV_WORKER_KV: KVNamespaceInterface;
     SYNC_PASSWORD?: string;
     VIEW_PASSWORD?: string;
+    /** 可选：Cloudflare Workers 原生 Rate Limiting 绑定（[[ratelimits]]） */
+    AUTH_RATE_LIMITER?: RateLimitBinding;
     /** Static Assets 绑定（对应 wrangler.toml 中 [assets] 的 binding） */
     ASSETS: Fetcher;
 }
@@ -89,6 +95,8 @@ export const KV_LEGACY_MAIN_DATA_KEY = 'ynav:data';
 export const KV_LEGACY_BACKUP_PREFIX = 'ynav:backup:';
 export const BACKUP_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const SYNC_MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024; // 10 MiB 单次同步/备份上限
+export const SYNC_MAX_LINKS = 20_000;
+export const SYNC_MAX_CATEGORIES = 2_000;
 export const MAX_BACKUP_COUNT = 30; // 最多保留最近 30 份云端备份，避免长期堆积
 
 // --- 开放 API Token 与只读分享 ---

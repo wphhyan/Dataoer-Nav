@@ -2,6 +2,17 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.5] - 2026-12-22
+
+### 写入安全与密码防爆破
+- Worker 同步写入与备份接口新增 `validateSyncDataShape` 数据结构校验：强制校验 `data`、`links`、`categories` 类型与数量上限（20,000 条链接 / 2,000 个分类）、链接 `id`+`url`、分类 `id`+`name` 及 `meta`/`searchConfig`/`aiConfig`/`siteSettings`/`privateVault` 字段形状，畸形写入直接返回 HTTP `400`。
+- 脱敏 `worker/sync.ts` 的未捕获异常响应：内部 `console.error` 记录详情，对外统一返回通用提示，避免泄露底层错误细节。
+- 修复备份数量上限清理排序：新增 `parseBackupKeyTime` 正确剥离 `rollback-` 前缀并按备份 key 的 UTC 时间戳排序（仅无时间戳旧 key 回退 `metadata.updatedAt`），防止设备时钟偏移或回滚备份长期占用配额。
+- 全站密码鉴权入口（`sync`、`shares`、`tokens`、`ai-proxy`、`meta`、`icon-library`、`health-check`）新增基于客户端 IP 与鉴权域的失败限流防爆破（60 秒窗口最多 10 次错误密码尝试，超限返回 HTTP `429` + `Retry-After`；匿名请求不计入失败次数；单次请求不重复计数），并预留可选的 Cloudflare 原生 `AUTH_RATE_LIMITER` 绑定（`wrangler.toml` 附注释模板）。
+- 新增 4 项 Worker 安全与边界测试；通过 117 项单元/Worker 测试。
+
+完整提交记录：[v0.6.4...v0.6.5 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.4...v0.6.5)
+
 ## [v0.6.4] - 2026-12-22
 
 ### 部署稳定性与新版本提示

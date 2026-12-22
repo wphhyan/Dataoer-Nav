@@ -1,5 +1,5 @@
-import { isPasswordAuthenticated } from './auth';
-import { proxyJsonResponse, validatePublicTargetUrl } from './http';
+import { authenticateWritePassword } from './auth';
+import { proxyJsonResponse, rateLimitResponse, validatePublicTargetUrl } from './http';
 import { Env, utf8Encoder } from './types';
 
 // --- 链接健康巡检（仅站长密码可用，只返回检查结果，不写 KV） ---
@@ -157,7 +157,9 @@ export async function handleHealthCheck(request: Request, env: Env): Promise<Res
         });
     }
 
-    if (!(await isPasswordAuthenticated(request, env))) {
+    const writeAuth = await authenticateWritePassword(request, env);
+    if (!writeAuth.ok) {
+        if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
         return proxyJsonResponse({
             ok: false,
             code: 'HEALTH_AUTH_REQUIRED',

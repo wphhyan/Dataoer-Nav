@@ -1,6 +1,7 @@
-import { isPasswordAuthenticated } from './auth';
+import { authenticateWritePassword } from './auth';
 import {
     proxyJsonResponse,
+    rateLimitResponse,
     readBoundedResponseText,
     readPrefixResponseBytes,
     validatePublicTargetUrl
@@ -44,7 +45,9 @@ export async function handleAiProxy(request: Request, env: Env): Promise<Respons
         });
     }
 
-    if (!(await isPasswordAuthenticated(request, env))) {
+    const writeAuth = await authenticateWritePassword(request, env);
+    if (!writeAuth.ok) {
+        if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
         return proxyJsonResponse({
             proxyError: true,
             code: 'PROXY_AUTH_REQUIRED',
@@ -302,7 +305,9 @@ export async function handleSiteMeta(request: Request, env: Env): Promise<Respon
         });
     }
 
-    if (!(await isPasswordAuthenticated(request, env))) {
+    const writeAuth = await authenticateWritePassword(request, env);
+    if (!writeAuth.ok) {
+        if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
         return proxyJsonResponse({
             ok: false,
             code: 'META_AUTH_REQUIRED',
@@ -513,7 +518,9 @@ export async function handleIconLibraryFetch(request: Request, env: Env): Promis
         });
     }
 
-    if (!(await isPasswordAuthenticated(request, env))) {
+    const writeAuth = await authenticateWritePassword(request, env);
+    if (!writeAuth.ok) {
+        if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
         return proxyJsonResponse({
             ok: false,
             code: 'ICON_LIBRARY_AUTH_REQUIRED',

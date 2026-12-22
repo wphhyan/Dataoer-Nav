@@ -1328,3 +1328,209 @@ test('sync and backup endpoints enforce 10 MiB payload cap and prune backups bey
     assert.equal(listBody.backups.some(b => b.key.endsWith('03-000Z')), false);
     assert.equal(listBody.backups.some(b => b.version === 33), true);
 });
+
+test('sync and backup reject malformed payload shapes with HTTP 400', async () => {
+    const env = makeEnv();
+    const headers = { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' };
+    const invalidPayloads = [
+        { data: [] },
+        { data: { links: 'not-array', categories: [] } },
+        { data: { links: [], categories: {} } },
+        { data: { links: [{ id: '', url: 'https://example.com' }], categories: [] } },
+        { data: { links: [{ id: 'l1', url: 123 }], categories: [] } },
+        { data: { links: [], categories: [{ id: 'c1', name: 42 }] } },
+        { data: { links: [], categories: [], meta: 'bad' } },
+        { data: { links: [], categories: [], privateVault: 12345 } },
+    ];
+
+    for (const payload of invalidPayloads) {
+        const syncRes = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/sync', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(syncRes.status, 400, `sync should reject ${JSON.stringify(payload)}`);
+
+        const backupRes = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/sync?action=backup', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(backupRes.status, 400, `backup should reject ${JSON.stringify(payload)}`);
+    }
+});
+
+test('sync 500 error returns generic message without leaking internal error details', async () => {
+    const env = makeEnv();
+    env.YNAV_WORKER_KV.get = async () => {
+        throw new Error('SECRET_KV_INTERNAL_FAILURE_XYZ');
+    };
+    const origError = console.error;
+    console.error = () => {};
+    try {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/sync', {
+                headers: { 'X-Sync-Password': 'sync-pass' },
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 500);
+        const body = await res.json();
+        assert.equal(body.success, false);
+        assert.equal(body.error.includes('SECRET_KV_INTERNAL_FAILURE_XYZ'), false);
+    } finally {
+        console.error = origError;
+    }
+});
+
+test('backup pruning sorts by key timestamp (including rollback keys) rather than skewed updatedAt', async () => {
+    const kvEntries = {};
+    // Seed 1 oldest rollback backup with a skewed FAR-FUTURE updatedAt metadata
+    kvEntries['ynav:backup:v1:rollback-2026-11-01T00-00-00-000Z'] = {
+        value: JSON.stringify({ links: [], categories: [], meta: { updatedAt: 9_999_999_999_999, deviceId: 'skewed', version: 1 } }),
+        metadata: { updatedAt: 9_999_999_999_999, deviceId: 'skewed', version: 1 },
+    };
+    // Seed 30 newer normal backups (Dec 2026) with small updatedAt values
+    for (let i = 1; i <= 30; i += 1) {
+        const padded = String(i).padStart(2, '0');
+        kvEntries[`ynav:backup:v1:2026-12-01T00-00-${padded}-000Z`] = {
+            value: JSON.stringify({ links: [], categories: [], meta: { updatedAt: i, deviceId: 'dev', version: i + 1 } }),
+            metadata: { updatedAt: i, deviceId: 'dev', version: i + 1 },
+        };
+    }
+
+    const env = makeEnv({ kvEntries });
+    const headers = { 'Content-Type': 'application/json', 'X-Sync-Password': 'sync-pass' };
+    const created = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync?action=backup', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                data: { links: [], categories: [], meta: { updatedAt: 100, deviceId: 'dev', version: 99 } },
+            }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(created.status, 200);
+
+    const listBody = await (await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync?action=backups', { headers }),
+        env,
+        mockCtx
+    )).json();
+    assert.equal(listBody.backups.length, 30);
+    // The Nov rollback backup MUST be pruned despite skewed far-future updatedAt
+    assert.equal(
+        listBody.backups.some(b => b.key === 'ynav:backup:v1:rollback-2026-11-01T00-00-00-000Z'),
+        false
+    );
+    // And the oldest Dec normal backup (01) should also be pruned
+    assert.equal(
+        listBody.backups.some(b => b.key === 'ynav:backup:v1:2026-12-01T00-00-01-000Z'),
+        false
+    );
+    assert.equal(listBody.backups.some(b => b.version === 99), true);
+});
+
+test('password auth failure rate limiting blocks brute force without throttling anonymous visitors', async () => {
+    const env = makeEnv();
+    const attackerIp = '203.0.113.10';
+    const otherIp = '203.0.113.11';
+    const anonIp = '203.0.113.12';
+
+    // 1. Anonymous requests without password header are never rate-limited
+    for (let i = 0; i < 12; i += 1) {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/sync', {
+                headers: { 'CF-Connecting-IP': anonIp },
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 401);
+    }
+
+    // 2. First 10 wrong password attempts return 401; 11th returns 429 with Retry-After
+    for (let i = 0; i < 10; i += 1) {
+        const res = await worker.fetch(
+            new Request('https://nav.example.com/api/v1/sync', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Sync-Password': 'wrong-password',
+                    'CF-Connecting-IP': attackerIp,
+                },
+                body: JSON.stringify({ data: { links: [], categories: [] } }),
+            }),
+            env,
+            mockCtx
+        );
+        assert.equal(res.status, 401);
+    }
+
+    const blockedRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Sync-Password': 'wrong-password',
+                'CF-Connecting-IP': attackerIp,
+            },
+            body: JSON.stringify({ data: { links: [], categories: [] } }),
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(blockedRes.status, 429);
+    assert.ok(Number(blockedRes.headers.get('Retry-After')) >= 1);
+    assert.equal((await blockedRes.json()).code, 'RATE_LIMITED');
+
+    // 3. Another IP with the right password is completely unaffected
+    const validRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/sync?action=whoami', {
+            headers: {
+                'X-Sync-Password': 'sync-pass',
+                'CF-Connecting-IP': otherIp,
+            },
+        }),
+        env,
+        mockCtx
+    );
+    assert.equal(validRes.status, 200);
+    assert.equal((await validRes.json()).canWrite, true);
+
+    // 4. Optional native AUTH_RATE_LIMITER binding returning success=false triggers 429
+    const limiterCalls = [];
+    const boundEnv = makeEnv();
+    boundEnv.AUTH_RATE_LIMITER = {
+        async limit(options) {
+            limiterCalls.push(options.key);
+            return { success: false };
+        },
+    };
+    const boundRes = await worker.fetch(
+        new Request('https://nav.example.com/api/v1/health-check', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Sync-Password': 'wrong',
+                'CF-Connecting-IP': '203.0.113.13',
+            },
+            body: JSON.stringify({ items: [] }),
+        }),
+        boundEnv,
+        mockCtx
+    );
+    assert.equal(boundRes.status, 429);
+    assert.deepEqual(limiterCalls, ['sync:203.0.113.13']);
+});

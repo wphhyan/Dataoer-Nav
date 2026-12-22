@@ -68,14 +68,127 @@ export function isLocalDevHost(request: Request): boolean {
     }
 }
 
-export async function isPasswordAuthenticated(request: Request, env: Env): Promise<boolean> {
-    if (!isWriteAuthConfigured(env)) {
-        return isLocalDevHost(request);
+export const AUTH_FAILURE_MAX_ATTEMPTS = 10;
+export const AUTH_FAILURE_WINDOW_MS = 60_000;
+const AUTH_RATE_LIMIT_MAX_KEYS = 2_000;
+
+export type AuthAttemptResult =
+    | { ok: true }
+    | { ok: false; rateLimited: false }
+    | { ok: false; rateLimited: true; retryAfterSeconds: number };
+
+const authFailures = new Map<string, { count: number; resetAt: number }>();
+
+export function resetAuthFailureTracker(): void {
+    authFailures.clear();
+}
+
+export function getClientRateLimitKey(request: Request, scope: 'sync' | 'view'): string {
+    const cfIp = (request.headers.get('CF-Connecting-IP') || '').trim();
+    if (cfIp) return `${scope}:${cfIp}`;
+    const forwarded = (request.headers.get('X-Forwarded-For') || '').split(',')[0]?.trim();
+    if (forwarded) return `${scope}:${forwarded}`;
+    return `${scope}:unknown`;
+}
+
+function checkMemoryFailureLimit(key: string, now: number): { limited: false } | { limited: true; retryAfterSeconds: number } {
+    const entry = authFailures.get(key);
+    if (!entry) return { limited: false };
+    if (now >= entry.resetAt) {
+        authFailures.delete(key);
+        return { limited: false };
     }
-    const authHeader = request.headers.get('X-Sync-Password');
-    const configuredPassword = env.SYNC_PASSWORD;
-    if (authHeader === null || configuredPassword === undefined) return false;
-    return timingSafeEqualStrings(authHeader, configuredPassword);
+    if (entry.count >= AUTH_FAILURE_MAX_ATTEMPTS) {
+        return {
+            limited: true,
+            retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000))
+        };
+    }
+    return { limited: false };
+}
+
+function recordMemoryFailure(key: string, now: number): void {
+    const existing = authFailures.get(key);
+    if (existing && now < existing.resetAt) {
+        existing.count += 1;
+        return;
+    }
+    if (authFailures.size >= AUTH_RATE_LIMIT_MAX_KEYS) {
+        for (const [k, entry] of authFailures) {
+            if (now >= entry.resetAt) authFailures.delete(k);
+        }
+        if (authFailures.size >= AUTH_RATE_LIMIT_MAX_KEYS) {
+            const oldestKey = authFailures.keys().next().value;
+            if (oldestKey !== undefined) authFailures.delete(oldestKey);
+        }
+    }
+    authFailures.set(key, { count: 1, resetAt: now + AUTH_FAILURE_WINDOW_MS });
+}
+
+async function checkPasswordAttempt(
+    request: Request,
+    env: Env,
+    scope: 'sync' | 'view'
+): Promise<AuthAttemptResult> {
+    if (scope === 'sync') {
+        if (!isWriteAuthConfigured(env)) {
+            return isLocalDevHost(request) ? { ok: true } : { ok: false, rateLimited: false };
+        }
+    } else if (!env.VIEW_PASSWORD || env.VIEW_PASSWORD.trim() === '') {
+        return { ok: false, rateLimited: false };
+    }
+
+    const headerName = scope === 'sync' ? 'X-Sync-Password' : 'X-View-Password';
+    const configuredPassword = scope === 'sync' ? env.SYNC_PASSWORD : env.VIEW_PASSWORD;
+    const authHeader = request.headers.get(headerName);
+    // 未携带密码头属于匿名访问（如公开站长模式或首次检查 whoami），不计入暴力破解失败次数
+    if (authHeader === null || authHeader === '' || configuredPassword === undefined) {
+        return { ok: false, rateLimited: false };
+    }
+
+    const now = Date.now();
+    const rateKey = getClientRateLimitKey(request, scope);
+    const memoryCheck = checkMemoryFailureLimit(rateKey, now);
+    if (memoryCheck.limited) {
+        return { ok: false, rateLimited: true, retryAfterSeconds: memoryCheck.retryAfterSeconds };
+    }
+
+    const matched = await timingSafeEqualStrings(authHeader, configuredPassword);
+    if (matched) {
+        authFailures.delete(rateKey);
+        return { ok: true };
+    }
+
+    recordMemoryFailure(rateKey, now);
+    if (env.AUTH_RATE_LIMITER && typeof env.AUTH_RATE_LIMITER.limit === 'function') {
+        try {
+            const outcome = await env.AUTH_RATE_LIMITER.limit({ key: rateKey });
+            if (!outcome.success) {
+                return {
+                    ok: false,
+                    rateLimited: true,
+                    retryAfterSeconds: Math.ceil(AUTH_FAILURE_WINDOW_MS / 1000)
+                };
+            }
+        } catch {
+            // 限流绑定异常时不阻断主流程错误响应，已由内存计数器兜底
+        }
+    }
+
+    return { ok: false, rateLimited: false };
+}
+
+export function authenticateWritePassword(request: Request, env: Env): Promise<AuthAttemptResult> {
+    return checkPasswordAttempt(request, env, 'sync');
+}
+
+export function authenticateViewPassword(request: Request, env: Env): Promise<AuthAttemptResult> {
+    return checkPasswordAttempt(request, env, 'view');
+}
+
+export async function isPasswordAuthenticated(request: Request, env: Env): Promise<boolean> {
+    const result = await authenticateWritePassword(request, env);
+    return result.ok;
 }
 
 export function normalizeApiScopes(raw: unknown): ApiTokenScope[] {
@@ -147,12 +260,8 @@ export async function getWriteAuthStatus(request: Request, env: Env) {
 }
 
 export async function isViewAuthenticated(request: Request, env: Env): Promise<boolean> {
-    if (!env.VIEW_PASSWORD || env.VIEW_PASSWORD.trim() === '') {
-        return false;
-    }
-    const authHeader = request.headers.get('X-View-Password');
-    if (authHeader === null) return false;
-    return timingSafeEqualStrings(authHeader, env.VIEW_PASSWORD);
+    const result = await authenticateViewPassword(request, env);
+    return result.ok;
 }
 
 export async function getViewAuthStatus(request: Request, env: Env) {
