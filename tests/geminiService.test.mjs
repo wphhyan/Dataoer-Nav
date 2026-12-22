@@ -7,6 +7,7 @@ const {
     resolveOpenAIChatEndpoint,
     resolveOpenAIModelsEndpoint,
     fetchAvailableModelsDetailed,
+    testAIConnectionDetailed,
     generateLinkDescription,
     suggestCategory,
 } = await loadTsModule('src/services/geminiService.ts');
@@ -311,6 +312,56 @@ test('browser mode handles mixed content, same-origin AI proxy, 404 fallback, au
             assert.match(res.error || '', item.pattern);
         });
     }
+});
+
+test('legacy Gemini keys are blocked locally before any request reaches the OpenAI default endpoint', async () => {
+    let fetchCalls = 0;
+    await withMockGlobals({
+        fetchImpl: async () => {
+            fetchCalls += 1;
+            return new Response('{}', { status: 200 });
+        },
+    }, async () => {
+        const config = {
+            provider: 'openai',
+            apiKey: 'AIzaSyLegacyGeminiKey000001',
+            baseUrl: '',
+            model: 'gemini-2.5-flash',
+        };
+
+        const models = await fetchAvailableModelsDetailed(config);
+        assert.equal(models.models.length, 0);
+        assert.match(models.error || '', /旧版 Gemini API Key/);
+
+        const connection = await testAIConnectionDetailed(config);
+        assert.equal(connection.ok, false);
+        assert.match(connection.message, /旧版 Gemini API Key/);
+
+        const explicitOpenAI = await testAIConnectionDetailed({
+            ...config,
+            baseUrl: 'https://api.openai.com/v1',
+        });
+        assert.equal(explicitOpenAI.ok, false);
+        assert.equal(fetchCalls, 0);
+    });
+
+    // 自定义第三方地址使用非 Gemini 密钥仍正常发送
+    let calledUrl = '';
+    await withMockGlobals({
+        fetchImpl: async (url) => {
+            calledUrl = String(url);
+            return new Response(JSON.stringify({ data: [{ id: 'deepseek-chat' }] }), { status: 200 });
+        },
+    }, async () => {
+        const res = await fetchAvailableModelsDetailed({
+            provider: 'openai',
+            apiKey: 'sk-deepseek-valid-key',
+            baseUrl: 'https://api.deepseek.com/v1',
+            model: 'deepseek-chat',
+        });
+        assert.deepEqual(res.models, ['deepseek-chat']);
+        assert.equal(calledUrl, 'https://api.deepseek.com/v1/models');
+    });
 });
 
 test('generateLinkDescription and suggestCategory inject optional pageContext while staying backward-compatible', async () => {

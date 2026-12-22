@@ -1,9 +1,11 @@
 import React from 'react';
 import { CardStyle, LinkItem } from '../../types';
 import { useI18n } from '../../i18n';
+import { getProgressiveBlockSize } from '../../utils/progressiveGrid';
 
-const ROWS_PER_BLOCK = 6;
-const PRELOAD_MARGIN = '600px 0px';
+// 不提前扩展视口：进入视口再按块挂载，避免高密度网格首屏一次多挂一整批。
+const PRELOAD_MARGIN = '0px 0px';
+const EMPTY_MOUNTED_BLOCKS = new Set<number>();
 
 interface ProgressiveLinkGridProps {
   links: LinkItem[];
@@ -31,9 +33,13 @@ const ProgressiveLinkGrid: React.FC<ProgressiveLinkGridProps> = ({ links, cardSt
   const { t } = useI18n();
   const gridRef = React.useRef<HTMLDivElement>(null);
   const [layout, setLayout] = React.useState({ columns: 1, gap: 16 });
-  const [mountedBlocks, setMountedBlocks] = React.useState<Set<number>>(() => new Set());
+  const [mountedState, setMountedState] = React.useState<{ blockSize: number; indices: Set<number> }>(() => ({
+    blockSize: 0,
+    indices: new Set(),
+  }));
   const focusBlockRef = React.useRef<number | null>(null);
-  const blockSize = layout.columns * ROWS_PER_BLOCK;
+  const blockSize = getProgressiveBlockSize(layout.columns);
+  const mountedBlocks = mountedState.blockSize === blockSize ? mountedState.indices : EMPTY_MOUNTED_BLOCKS;
   const blocks = React.useMemo(() => {
     const result: LinkItem[][] = [];
     for (let start = 0; start < links.length; start += blockSize) {
@@ -58,16 +64,32 @@ const ProgressiveLinkGrid: React.FC<ProgressiveLinkGridProps> = ({ links, cardSt
     return () => observer.disconnect();
   }, [gridStyle, gapClassName]);
 
-  const mountBlock = React.useCallback((index: number) => {
-    setMountedBlocks(previous => previous.has(index) ? previous : new Set(previous).add(index));
-  }, []);
+  const mountBlocks = React.useCallback((indices: number[]) => {
+    if (indices.length === 0) return;
+    setMountedState(previous => {
+      const base = previous.blockSize === blockSize ? previous.indices : new Set<number>();
+      const next = new Set(base);
+      let changed = previous.blockSize !== blockSize;
+      indices.forEach(index => {
+        if (!next.has(index)) {
+          next.add(index);
+          changed = true;
+        }
+      });
+      return changed ? { blockSize, indices: next } : previous;
+    });
+  }, [blockSize]);
+
+  React.useEffect(() => {
+    setMountedState(previous => previous.blockSize === blockSize ? previous : { blockSize, indices: new Set() });
+  }, [blockSize]);
 
   React.useEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
     const placeholders = grid.querySelectorAll<HTMLElement>('[data-progressive-placeholder]');
     if (typeof IntersectionObserver === 'undefined') {
-      setMountedBlocks(new Set(blocks.map((_, index) => index)));
+      mountBlocks(blocks.map((_, index) => index));
       return;
     }
     const observer = new IntersectionObserver(entries => {
@@ -77,15 +99,11 @@ const ProgressiveLinkGrid: React.FC<ProgressiveLinkGridProps> = ({ links, cardSt
         observer.unobserve(entry.target);
         return Number((entry.target as HTMLElement).dataset.progressivePlaceholder);
       });
-      setMountedBlocks(previous => {
-        const next = new Set(previous);
-        indices.forEach(index => next.add(index));
-        return next.size === previous.size ? previous : next;
-      });
+      mountBlocks(indices);
     }, { root: scrollRoot.current, rootMargin: PRELOAD_MARGIN });
     placeholders.forEach(placeholder => observer.observe(placeholder));
     return () => observer.disconnect();
-  }, [blocks, scrollRoot]);
+  }, [blocks, scrollRoot, mountBlocks]);
 
   React.useLayoutEffect(() => {
     const index = focusBlockRef.current;
@@ -108,8 +126,8 @@ const ProgressiveLinkGrid: React.FC<ProgressiveLinkGridProps> = ({ links, cardSt
           data-progressive-placeholder={index}
           className="col-span-full rounded-xl text-xs text-slate-400 focus-visible:ring-2 focus-visible:ring-accent/50"
           style={{ minHeight: estimateBlockHeight(block, layout.columns, layout.gap, cardStyle) }}
-          onFocus={() => { focusBlockRef.current = index; mountBlock(index); }}
-          onClick={() => mountBlock(index)}
+          onFocus={() => { focusBlockRef.current = index; mountBlocks([index]); }}
+          onClick={() => mountBlocks([index])}
         >
           {t('common.loading')}
         </button>

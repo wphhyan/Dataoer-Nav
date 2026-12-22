@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ArrowUp, ArrowDown, Trash2, Edit2, Plus, Check, Palette, Square, CheckSquare, Eye, EyeOff, CornerDownRight } from 'lucide-react';
 import { Category, CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { useDialog } from '../ui/DialogProvider';
@@ -66,6 +67,11 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
   const { notify, confirm } = useDialog();
   const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
+  const closeIconSelector = React.useCallback(() => {
+    setIsIconSelectorOpen(false);
+    setIconSelectorTarget(null);
+  }, []);
+  const iconSelectorDialogRef = useFocusTrap<HTMLDivElement>(isOpen && isIconSelectorOpen, closeIconSelector);
 
   // 带层级的展示顺序（顶级在前，子分类紧随其父）
   const categoryNodes = React.useMemo(() => flattenCategoryTree(categories), [categories]);
@@ -250,11 +256,6 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
     } else if (iconSelectorTarget === 'new') {
       setNewCatIcon(iconName);
     }
-  };
-
-  const cancelIconSelector = () => {
-    setIsIconSelectorOpen(false);
-    setIconSelectorTarget(null);
   };
 
   const cancelAdd = () => {
@@ -545,21 +546,30 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
             </div>
           </div>
 
-          {/* 图标选择器弹窗 */}
-          {isIconSelectorOpen && (
+          {/* 图标选择器弹窗：独立 portal 与焦点陷阱，Esc/遮罩只关闭最上层 */}
+          {isIconSelectorOpen && createPortal(
             <div
-              className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-              onClick={closeOnBackdrop ? cancelIconSelector : undefined}
+              className="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (closeOnBackdrop) closeIconSelector();
+              }}
             >
               <div
-                className="bg-white dark:bg-slate-800 rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col"
+                ref={iconSelectorDialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="ynav-icon-selector-title"
+                tabIndex={-1}
+                className="bg-white dark:bg-slate-800 rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col outline-none"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-700">
-                  <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200">选择图标</h3>
+                  <h3 id="ynav-icon-selector-title" className="text-lg font-semibold text-slate-800 dark:text-slate-200">选择图标</h3>
                   <button
                     type="button"
-                    onClick={cancelIconSelector}
+                    onClick={closeIconSelector}
+                    aria-label="关闭选择图标"
                     className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
                   >
                     <X size={20} />
@@ -577,14 +587,14 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                       readOnly={readOnly}
                       onSelectIcon={(iconName) => {
                         handleIconSelect(iconName);
-                        setIsIconSelectorOpen(false);
-                        setIconSelectorTarget(null);
+                        closeIconSelector();
                       }}
                     />
                   </React.Suspense>
                 </div>
               </div>
-            </div>
+            </div>,
+            document.body
           )}
 
         </div>

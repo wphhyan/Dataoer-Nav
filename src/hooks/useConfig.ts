@@ -56,16 +56,81 @@ const clampNumber = (value: unknown, min: number, max: number, fallback: number)
     return Math.min(max, Math.max(min, Math.round(value)));
 };
 
+const GEMINI_KEY_PATTERN = /^AIza[0-9A-Za-z_-]{8,}$/;
+const GEMINI_MODEL_PATTERN = /^(?:models\/)?gemini(?:$|[._-])/i;
+
+const isGeminiLikeKey = (value: string): boolean => GEMINI_KEY_PATTERN.test(value.trim());
+
+const isGeminiLikeModel = (value: string): boolean => GEMINI_MODEL_PATTERN.test(value.trim());
+
+const isGeminiEndpoint = (value: string): boolean => {
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    try {
+        const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+        return parsed.hostname.toLowerCase() === 'generativelanguage.googleapis.com'
+            || /\/v1beta(?:\/|$)/i.test(parsed.pathname);
+    } catch {
+        return /generativelanguage\.googleapis\.com|\/v1beta(?:\/|$)/i.test(trimmed);
+    }
+};
+
+const isDefaultOpenAIEndpoint = (value: string): boolean => {
+    const trimmed = value.trim();
+    if (!trimmed) return true;
+    try {
+        const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+        return parsed.hostname.toLowerCase() === 'api.openai.com';
+    } catch {
+        return /api\.openai\.com/i.test(trimmed);
+    }
+};
+
+/**
+ * 仅保留通用第三方（OpenAI 兼容）接口。
+ * 旧版 Gemini 配置不再回迁：清除旧 Gemini 密钥、地址与 Gemini 模型名，
+ * 避免把 Gemini Key 当作 Bearer Token 发往第三方或 OpenAI 默认接口。
+ */
 export const normalizeAIConfig = (raw?: Partial<AIConfig> | null): AIConfig => {
-    const rawModel = typeof raw?.model === 'string' ? raw.model.trim() : '';
-    return {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const rawKey = typeof source.apiKey === 'string' ? source.apiKey : '';
+    const rawBaseUrl = typeof source.baseUrl === 'string' ? source.baseUrl : '';
+    const rawModel = typeof source.model === 'string' ? source.model.trim() : '';
+
+    const legacyProvider = source.provider === 'gemini';
+    const missingProviderWithKey = source.provider === undefined && rawKey.trim() !== '';
+    const geminiKey = isGeminiLikeKey(rawKey);
+    const geminiModel = isGeminiLikeModel(rawModel);
+    const geminiEndpoint = isGeminiEndpoint(rawBaseUrl);
+    const defaultOpenAIEndpoint = isDefaultOpenAIEndpoint(rawBaseUrl);
+
+    const clearKey = legacyProvider
+        || missingProviderWithKey
+        || geminiKey
+        || (geminiModel && defaultOpenAIEndpoint && rawKey.trim() !== '');
+    const clearBaseUrl = legacyProvider || geminiEndpoint;
+    const clearModel = geminiModel && (legacyProvider || geminiEndpoint || defaultOpenAIEndpoint || clearKey);
+
+    const apiKey = clearKey ? DEFAULT_AI_CONFIG.apiKey : rawKey;
+    const baseUrl = clearBaseUrl ? DEFAULT_AI_CONFIG.baseUrl : rawBaseUrl;
+    const model = clearModel ? DEFAULT_AI_CONFIG.model : rawModel;
+
+    const normalized: AIConfig = {
         ...DEFAULT_AI_CONFIG,
-        ...(raw && typeof raw === 'object' ? raw : {}),
+        ...source,
         provider: 'openai',
-        apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : DEFAULT_AI_CONFIG.apiKey,
-        baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl : DEFAULT_AI_CONFIG.baseUrl,
-        model: rawModel
+        apiKey,
+        baseUrl,
+        model
     };
+
+    const hasConfiguredEndpoint = Boolean(apiKey.trim()) || Boolean(baseUrl.trim() && model.trim());
+    if (clearKey || clearBaseUrl || clearModel || (source.migrationNotice === 'legacy-gemini-cleared' && !hasConfiguredEndpoint)) {
+        normalized.migrationNotice = 'legacy-gemini-cleared';
+    } else {
+        delete normalized.migrationNotice;
+    }
+    return normalized;
 };
 
 export const normalizeWorkspaces = (raw: unknown): Workspace[] => {
@@ -168,6 +233,13 @@ export function useConfig() {
     const [aiConfig, setAiConfig] = useState<AIConfig>(() => (
         normalizeAIConfig(safeGetJsonStorage<Partial<AIConfig> | null>(AI_CONFIG_KEY, null))
     ));
+
+    // 旧版 Gemini 配置一经识别就立刻把清理后的结果写回本地，避免旧密钥继续留在 localStorage。
+    useEffect(() => {
+        if (aiConfig.migrationNotice === 'legacy-gemini-cleared') {
+            safeSetJsonStorage(AI_CONFIG_KEY, aiConfig);
+        }
+    }, [aiConfig]);
 
     // Site Settings
     const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => (

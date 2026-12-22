@@ -226,6 +226,12 @@ const AITab: React.FC<AITabProps> = ({ config, onChange, links, onUpdateLinks, o
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {config.migrationNotice === 'legacy-gemini-cleared' && (
+                <div role="alert" className="flex items-start gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200 text-sm leading-relaxed">
+                    <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                    <p>{t('settings.ai.legacyGeminiNotice')}</p>
+                </div>
+            )}
             <div className="bg-blue-50 dark:bg-blue-900/10 p-4 rounded-xl border border-blue-100 dark:border-blue-800/20 flex flex-col gap-3">
                 <div className="flex gap-3">
                     <div className="shrink-0 text-blue-600 dark:text-blue-400 mt-0.5">

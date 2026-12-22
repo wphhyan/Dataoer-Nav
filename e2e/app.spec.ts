@@ -1,6 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 import {
   ACTIVE_WORKSPACE_KEY,
+  AI_CONFIG_KEY,
   LOCAL_STORAGE_KEY,
   ONBOARDING_DONE_KEY,
   SITE_SETTINGS_KEY,
@@ -411,10 +412,19 @@ for (const undo of [false, true]) {
 
 test('category icon selector resolves uncommon names and aliases and blocks invalid input', async ({ page }) => {
   await mockApi(page);
-  await seedLocalState(page);
+  await seedLocalState(page, { ...seedSettings, closeOnBackdrop: true });
   await page.goto('/');
 
   await page.getByTitle('管理分类').click();
+  await page.getByTitle('选择图标').first().click();
+  await expect(page.getByRole('dialog')).toHaveCount(2);
+
+  // Esc only closes the top icon picker and restores focus to its trigger.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: '分类管理' })).toBeVisible();
+  await expect(page.getByTitle('选择图标').first()).toBeFocused();
+
   await page.getByTitle('选择图标').first().click();
   const custom = page.getByPlaceholder('例如: star, heart, cloud...');
   const confirm = page.getByRole('button', { name: '确定选择' });
@@ -430,6 +440,11 @@ test('category icon selector resolves uncommon names and aliases and blocks inva
   await custom.fill('not-a-real-lucide-icon');
   await expect(page.getByText('无效图标')).toBeVisible();
   await expect(confirm).toBeDisabled();
+
+  // Clicking the nested backdrop also closes only the icon picker.
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: '分类管理' })).toBeVisible();
 });
 
 test('large card collections mount progressively and preserve category navigation and search', async ({ page }) => {
@@ -452,7 +467,7 @@ test('large card collections mount progressively and preserve category navigatio
 
   const cards = page.locator('#ynav-main-scroll a[href^="https://large.example/"]');
   await expect(page.locator('#ynav-main-scroll a[href="https://large.example/0"]')).toBeVisible();
-  expect(await cards.count()).toBeLessThan(200);
+  expect(await cards.count()).toBeLessThan(80);
 
   await page.locator('aside').getByRole('button', { name: /^Large category 6/ }).click();
   const target = page.locator('#ynav-main-scroll a[href="https://large.example/300"]');
@@ -466,4 +481,78 @@ test('large card collections mount progressively and preserve category navigatio
   await page.getByLabel('搜索站内链接或全网内容').fill('Large link 399');
   await expect(page.locator('#ynav-main-scroll a[href="https://large.example/399"]')).toBeVisible();
   await expect(cards).toHaveCount(1);
+});
+
+test('legacy Gemini AI settings are scrubbed locally without sending requests', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.addInitScript(({ aiKey }) => {
+    localStorage.setItem(aiKey, JSON.stringify({
+      provider: 'gemini',
+      apiKey: 'AIzaSyLegacyMigrationTest000001',
+      baseUrl: 'https://generativelanguage.googleapis.com',
+      model: 'gemini-2.5-flash',
+    }));
+  }, { aiKey: AI_CONFIG_KEY });
+
+  const aiRequests: string[] = [];
+  page.on('request', request => {
+    const url = request.url();
+    if (url.includes('/api/v1/ai-proxy') || url.includes('api.openai.com') || url.includes('generativelanguage.googleapis.com')) {
+      aiRequests.push(url);
+    }
+  });
+
+  await page.goto('/');
+  await expect.poll(async () => page.evaluate((key) => {
+    try {
+      return JSON.parse(localStorage.getItem(key) || '{}').apiKey;
+    } catch {
+      return null;
+    }
+  }, AI_CONFIG_KEY)).toBe('');
+
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '设置' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'AI 助手', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('旧版 Gemini 配置已停用');
+  await expect(dialog.locator('input[type="password"]')).toHaveValue('');
+  await dialog.getByRole('button', { name: '测试连接' }).click();
+  await expect(dialog.getByText('请先填写 Base URL 和 API Key')).toBeVisible();
+  expect(aiRequests).toEqual([]);
+});
+
+test('sorting pinned links keeps large main grids progressively mounted', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await mockApi(page);
+  const categories = [{ id: 'pinned-cat', name: 'Pinned category', icon: 'Folder' }];
+  const links = Array.from({ length: 600 }, (_, index) => ({
+    id: `pinned-sort-${index}`,
+    title: `Pinned sort link ${index}`,
+    url: `https://pinned-sort.example/${index}`,
+    categoryId: 'pinned-cat',
+    description: index % 2 === 0 ? 'Performance check description' : undefined,
+    createdAt: index + 1,
+    order: index,
+    pinned: index < 16,
+    pinnedOrder: index < 16 ? index : undefined,
+  }));
+  await seedLocalState(page, {
+    ...seedSettings,
+    navigationLayout: 'single',
+    cardStyle: 'detailed',
+    contentMaxWidth: 1600,
+  }, { categories, links });
+  await page.goto('/');
+
+  const mainCards = page.locator('#ynav-main-scroll a[href^="https://pinned-sort.example/"]');
+  await expect(mainCards.first()).toBeVisible();
+  const initialCount = await mainCards.count();
+  expect(initialCount).toBeLessThan(80);
+
+  await page.getByRole('button', { name: '排序置顶' }).click();
+  await expect(page.locator('.quick-sort-actions').first()).toBeVisible();
+  expect(await mainCards.count()).toBeLessThan(80);
+  await expect(page.locator('.nav-header').getByRole('button', { name: '取消' })).toBeVisible();
 });

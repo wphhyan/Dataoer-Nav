@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.5.3] - 2026-12-22
+
+### 安全清理与加载性能优化
+- 自动清理旧版 Gemini 配置：移除旧 Gemini 密钥、接口地址与模型名，并在设置页提示清理结果；继续只支持第三方 OpenAI 兼容接口，旧 Gemini 密钥不会发往 OpenAI 兼容接口。
+- 优化卡片渐进挂载批次，2000 条链接首屏初始挂载从约 72 张降至 24–48 张；置顶排序时主列表继续保持渐进挂载。
+- 分类管理的图标选择器改为独立弹层，按 Esc 或点击遮罩只关闭最上层，关闭后焦点回到触发按钮。
+- 通过 90 项单元/Worker 测试与 34 项 Playwright 端到端测试。
+
+完整提交记录：[v0.5.2...v0.5.3 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.5.2...v0.5.3)
+
 ## [v0.5.2] - 2026-12-22
 
 ### 全站界面与交互优化

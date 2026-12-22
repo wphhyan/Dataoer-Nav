@@ -215,7 +215,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const isStreamView = navigationLayout === 'stream' && !isPrivateCategory && !searchQuery.trim();
   const showMainSection = !isStreamView;
   const isCompactView = siteCardStyle === 'compact';
-  const progressiveCards = !isBatchEditMode && !isSortingPinned && isSortingMode === null
+  // 置顶排序只发生在顶部 QuickLinks 面板，不应让主内容区退回一次性挂载全部卡片。
+  const progressiveCards = !isBatchEditMode && isSortingMode === null
     && (isStreamView ? linksCount >= PROGRESSIVE_GRID_THRESHOLD : displayedLinks.length >= PROGRESSIVE_GRID_THRESHOLD);
   const gridClassName = '';
   const gridStyle = React.useMemo<React.CSSProperties>(

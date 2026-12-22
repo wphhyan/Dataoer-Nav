@@ -125,6 +125,7 @@ export interface AIConfig {
   apiKey: string;
   baseUrl: string;
   model: string;
+  migrationNotice?: 'legacy-gemini-cleared'; // 旧版 Gemini 配置已清理，需重新填写兼容接口
   websiteTitle?: string; // 网站标题 (浏览器标签)
   faviconUrl?: string; // 网站图标URL
   navigationName?: string;

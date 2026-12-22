@@ -373,6 +373,23 @@ export const resolveOpenAIModelsEndpoint = (rawBaseUrl?: string): string => {
     }
 };
 
+const GEMINI_KEY_PATTERN = /^AIza[0-9A-Za-z_-]{8,}$/;
+
+const isOpenAIDefaultHost = (endpoint: string): boolean => {
+    try {
+        return new URL(endpoint).hostname.toLowerCase() === 'api.openai.com';
+    } catch {
+        return false;
+    }
+};
+
+/** 最后一道发送护栏：禁止旧 Gemini Key 被当作 Bearer Token 发往 OpenAI 默认域名。 */
+const assertNoLegacyGeminiKey = (endpoint: string, apiKey: string): void => {
+    if (GEMINI_KEY_PATTERN.test(apiKey.trim()) && isOpenAIDefaultHost(endpoint)) {
+        throw new Error(translate('aiService.legacyGeminiKeyBlocked'));
+    }
+};
+
 const requestOpenAIChat = async (config: AIConfig, systemPrompt: string, userPrompt: string): Promise<string> => {
     const model = config.model.trim();
     if (!model) {
@@ -380,6 +397,7 @@ const requestOpenAIChat = async (config: AIConfig, systemPrompt: string, userPro
     }
 
     const endpoint = resolveOpenAIChatEndpoint(config.baseUrl);
+    assertNoLegacyGeminiKey(endpoint, config.apiKey);
     const response = await performAIRequest(
         endpoint,
         {
@@ -702,6 +720,15 @@ export const fetchAvailableModelsDetailed = async (config: AIConfig): Promise<Fe
     }
 
     const endpoint = resolveOpenAIModelsEndpoint(config.baseUrl);
+    try {
+        assertNoLegacyGeminiKey(endpoint, config.apiKey);
+    } catch (error) {
+        return {
+            models: [],
+            endpoint,
+            error: error instanceof Error && error.message ? error.message : formatNetworkError(error, true)
+        };
+    }
     let response: AIHttpResponse;
     try {
         response = await performAIRequest(

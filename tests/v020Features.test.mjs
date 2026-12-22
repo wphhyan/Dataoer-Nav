@@ -170,10 +170,85 @@ test('subgroupCollapse manages composite keys and collapse-all helpers', () => {
     assert.equal(collapsed.size, 0);
 });
 
-test('AI settings migrate legacy Gemini to the compatible provider while retaining saved fields', () => {
+test('AI settings keep only third-party compatible config and scrub legacy Gemini secrets and fields', () => {
     assert.equal(normalizeAIConfig(null).provider, 'openai');
-    const legacy = normalizeAIConfig({ provider: 'gemini', baseUrl: 'https://api.example/v1', apiKey: 'test-key', model: 'gemini-model' });
-    assert.deepEqual(legacy, { provider: 'openai', baseUrl: 'https://api.example/v1', apiKey: 'test-key', model: 'gemini-model' });
+    assert.equal(normalizeAIConfig(null).migrationNotice, undefined);
+
+    const legacy = normalizeAIConfig({
+        provider: 'gemini',
+        baseUrl: 'https://api.example/v1',
+        apiKey: 'AIzaSyLegacyGeminiKey000001',
+        model: 'gemini-model',
+    });
+    assert.deepEqual(legacy, {
+        provider: 'openai',
+        apiKey: '',
+        baseUrl: '',
+        model: '',
+        migrationNotice: 'legacy-gemini-cleared',
+    });
+
+    // 0.5.2 曾把旧 Gemini 配置自动写成 openai，这里识别并清除残留的 Gemini 特征
+    const alreadyRewritten = normalizeAIConfig({
+        provider: 'openai',
+        baseUrl: '',
+        apiKey: 'AIzaSyRewrittenLegacyKey00001',
+        model: 'gemini-2.5-flash',
+    });
+    assert.equal(alreadyRewritten.apiKey, '');
+    assert.equal(alreadyRewritten.model, '');
+    assert.equal(alreadyRewritten.migrationNotice, 'legacy-gemini-cleared');
+
+    const geminiEndpoint = normalizeAIConfig({
+        provider: 'openai',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        apiKey: 'AIzaSyGeminiEndpointKey000001',
+        model: 'gemini-2.5-pro',
+    });
+    assert.equal(geminiEndpoint.baseUrl, '');
+    assert.equal(geminiEndpoint.apiKey, '');
+    assert.equal(geminiEndpoint.model, '');
+    assert.equal(geminiEndpoint.migrationNotice, 'legacy-gemini-cleared');
+
+    const valid = normalizeAIConfig({
+        provider: 'openai',
+        baseUrl: 'https://api.deepseek.com/v1',
+        apiKey: 'sk-valid-third-party-key',
+        model: 'deepseek-chat',
+    });
+    assert.deepEqual(valid, {
+        provider: 'openai',
+        apiKey: 'sk-valid-third-party-key',
+        baseUrl: 'https://api.deepseek.com/v1',
+        model: 'deepseek-chat',
+    });
+
+    const validAggregatorModel = normalizeAIConfig({
+        provider: 'openai',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        apiKey: 'sk-or-valid-key',
+        model: 'google/gemini-2.5-flash',
+    });
+    assert.equal(validAggregatorModel.model, 'google/gemini-2.5-flash');
+    assert.equal(validAggregatorModel.migrationNotice, undefined);
+
+    const resolvedNotice = normalizeAIConfig({
+        provider: 'openai',
+        baseUrl: 'https://api.deepseek.com/v1',
+        apiKey: 'sk-new-valid-key',
+        model: 'deepseek-chat',
+        migrationNotice: 'legacy-gemini-cleared',
+    });
+    assert.equal(resolvedNotice.migrationNotice, undefined);
+
+    const keylessLocal = normalizeAIConfig({
+        provider: 'openai',
+        baseUrl: 'http://localhost:11434/v1',
+        apiKey: '',
+        model: 'qwen2.5:7b',
+        migrationNotice: 'legacy-gemini-cleared',
+    });
+    assert.equal(keylessLocal.migrationNotice, undefined);
 });
 
 test('normalizeSiteSettings preserves default detailed view, supports compact view, homepage toggles, and routeRules', () => {
