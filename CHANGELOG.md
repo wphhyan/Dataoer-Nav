@@ -2,6 +2,19 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.8] - 2026-12-22
+
+### 排序功能全面修复与交互升级
+- 新增排序纯函数工具模块 `src/utils/sorting.ts`，统一收口链接重排、置顶归一化、移到最前/最后、一键自动排序及分类同级拖拽逻辑，并修复标签筛选状态下排序会打乱隐藏链接相对顺序的问题（改为仅交换可见项各自占用的排序槽位）。
+- 修复触屏拖拽失效与视觉反馈问题：`SortableLinkCard` 补全 `touch-none select-none`、移除冲突的 transform 过渡样式并改为虚线占位框；`SortableLinkGrid` 新增 `TouchSensor`（长按 180ms 触发，避免与滚动冲突）及 `DragOverlay` 悬浮预览，卡片右上角新增快捷「移到最前 / 移到最后」按钮。
+- 修复「常用推荐」分类下移后刷新强制回弹的问题：移除 `useDataStore.ts` 启动加载时强行置顶 `id === 'common'` 的逻辑，分类顺序完全按用户保存结果持久化。
+- 升级为**即拖即存 + 可撤销**排序体验：调整顺序立即生效并自动防抖同步云端，切换分类不再静默回滚；排序工具条统一为「自动排序 ▾ / 撤销 / 完成」，支持按标题 A-Z、按网址 A-Z、最新添加、最早添加、最近访问一键重排并附带 Toast 撤销。`useSorting` 撤销状态改用 ref 兜底避免闭包陈旧。
+- 补齐单分类视图（含子分类父分类）与移动端排序入口：移除 `canSortCategory` 对有子分类父分类的屏蔽限制，单分类视图标题栏与各子分组均提供清晰「排序」按钮。
+- 「常用链接」（置顶区）与「分类管理」弹窗全面支持 `@dnd-kit` 拖拽排序 + `DragOverlay` + 快捷「移到最前 / 移到最后」按钮；其中置顶区拖拽列表 `SortableQuickList` 采用按需懒加载并在悬停/聚焦入口时预热，零首屏 JS 体积增量。
+- 同步补充中英文国际化词条，新增 `tests/sorting.test.mjs`（6 项单元测试）与 2 项 Playwright 端到端测试（覆盖拖拽、即拖即存、撤销回滚、自动排序、`touch-action: none`、单分类父分类排序入口及「常用推荐」移动持久化）；通过 127 项单元/Worker 测试与 53 项 Playwright 端到端测试。
+
+完整提交记录：[v0.6.7...v0.6.8 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.7...v0.6.8)
+
 ## [v0.6.7] - 2026-12-22
 
 ### 依赖小版本升级、Worker 类型收口与 Hook 测试

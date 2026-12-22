@@ -158,8 +158,10 @@
 .quick-row { display:flex; align-items:center; }
 .quick-row + .quick-row { border-top:1px solid var(--line); }
 .quick-row > a { flex:1; min-width:0; }
-.quick-sort-actions { display:flex; align-items:center; gap:4px; padding-right:10px; }
-.quick-sort-actions button { padding:5px; border:1px solid var(--line); border-radius:6px; }
+.quick-row-sorting { min-height:52px; }
+.quick-row-sorting > div > b { width:clamp(68px, 24%, 130px); flex:none; font-weight:600; font-size:13px; }
+.quick-sort-actions { display:flex; align-items:center; gap:3px; padding-right:8px; flex-shrink:0; }
+.quick-sort-actions button { padding:4px; border:1px solid var(--line); border-radius:6px; }
 .quick-sort-actions button:disabled { opacity:.3; }
 .quick-links button:disabled { opacity:.4; cursor:not-allowed; }
 .quick-rows b { width:clamp(76px, 22%, 150px); flex:none; font-weight:600; }

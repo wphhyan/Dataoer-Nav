@@ -71,6 +71,8 @@ interface MainHeaderProps {
   canSortCategory: boolean;
   isSortingPinned: boolean;
   isSortingCategory: boolean;
+  hasPinnedChanges?: boolean;
+  hasCategoryChanges?: boolean;
   readOnly?: boolean;
   onOpenSidebar: () => void;
   onSetTheme: (mode: 'light' | 'dark' | 'system') => void;
@@ -85,6 +87,7 @@ interface MainHeaderProps {
   onToggleMobileSearch: () => void;
   onStartPinnedSorting: () => void;
   onPinnedReorder: (activeId: string, overId: string) => void;
+  onMovePinnedToEdge?: (linkId: string, edge: 'top' | 'bottom') => void;
   onSelectAll: () => void;
   onStartCategorySorting: () => void;
   onSavePinnedSorting: () => void;
@@ -116,6 +119,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   canSortCategory,
   isSortingPinned,
   isSortingCategory,
+  hasPinnedChanges = false,
+  hasCategoryChanges = false,
   readOnly = false,
   onOpenSidebar,
   onSetTheme,
@@ -130,6 +135,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onToggleMobileSearch,
   onStartPinnedSorting,
   onPinnedReorder,
+  onMovePinnedToEdge,
   onSelectAll,
   onStartCategorySorting,
   onSavePinnedSorting,
@@ -754,30 +760,37 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           {/* Sort Controls */}
           {showSortControls && (
             isSorting ? (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm animate-in fade-in zoom-in-95 duration-200">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm animate-in fade-in zoom-in-95 duration-200">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap" title={t('dashboard.sortingAutoSaved')}>
                   {t('header.sorting')}
                 </span>
-                <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+                <div className="w-px h-3 bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
+                {(isSortingPinned ? hasPinnedChanges : hasCategoryChanges) && (
+                  <button
+                    type="button"
+                    onClick={isSortingPinned ? onCancelPinnedSorting : onCancelCategorySorting}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
+                    title={t('dashboard.undoSort')}
+                    aria-label={t('dashboard.undoSort')}
+                  >
+                    <RotateCcw size={12} />
+                    <span>{t('dashboard.undoSort')}</span>
+                  </button>
+                )}
                 <button
+                  type="button"
                   onClick={isSortingPinned ? onSavePinnedSorting : onSaveCategorySorting}
-                  className="p-1 rounded-full text-green-600 hover:bg-green-50 dark:hover:bg-green-900/30 hover:scale-105 transition-all"
-                  title={t('dashboard.saveSort')}
-                  aria-label={t('dashboard.saveSort')}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
+                  title={t('dashboard.doneSort')}
+                  aria-label={t('dashboard.doneSort')}
                 >
-                  <CheckCircle size={16} />
-                </button>
-                <button
-                  onClick={isSortingPinned ? onCancelPinnedSorting : onCancelCategorySorting}
-                  className="p-1 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 hover:scale-105 transition-all"
-                  title={t('common.cancel')}
-                  aria-label={t('common.cancel')}
-                >
-                  <X size={16} />
+                  <CheckCircle size={13} />
+                  <span>{t('dashboard.doneSort')}</span>
                 </button>
               </div>
             ) : (
               <button
+                type="button"
                 onClick={canSortPinned ? () => { setQuickTab('pinned'); onStartPinnedSorting(); } : onStartCategorySorting}
                 className="mobile-toolbar-secondary p-2 rounded-xl text-slate-500 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-800 transition-all border border-transparent hover:border-slate-200/50 dark:hover:border-white/5"
                 title={sortLabel}
@@ -1018,7 +1031,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             </div>
             {searchBar}
           </div>
-          {quickLinks.length > 0 && <QuickLinks links={quickLinks} trackableIds={trackableRecentIds} pinned={pinned} route={effectiveRouteName} showRecent={!isSortingPinned && quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} isSorting={isSortingPinned} onReorder={onPinnedReorder} disabled={privateView} />}
+          {quickLinks.length > 0 && <QuickLinks links={quickLinks} trackableIds={trackableRecentIds} pinned={pinned} route={effectiveRouteName} showRecent={!isSortingPinned && quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} isSorting={isSortingPinned} onStartSorting={canSortPinned ? () => { setQuickTab('pinned'); onStartPinnedSorting(); } : undefined} onReorder={onPinnedReorder} onMoveToEdge={onMovePinnedToEdge} readOnly={readOnly} disabled={privateView} />}
         </div>
       )}
       {!expanded && isMobileSearchOpen && (

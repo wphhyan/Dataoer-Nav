@@ -1,138 +1,215 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { LinkItem, Category } from '../types';
 import { PRIVATE_CATEGORY_ID } from '../utils/constants';
+import { SortPreset } from '../utils/sorting';
 
 interface UseSortingProps {
     links: LinkItem[];
     categories: Category[];
     selectedCategory: string;
+    activeCategoryScopeIds?: string[];
     isStreamMode?: boolean;
     updateData: (links: LinkItem[], categories: Category[]) => void;
-    reorderLinks: (activeId: string, overId: string, categoryId: string) => void;
+    reorderLinks: (activeId: string, overId: string, categoryId: string, visibleOrderedIds?: string[]) => void;
+    moveLinkToEdge: (linkId: string, edge: 'top' | 'bottom', categoryId: string, visibleOrderedIds?: string[]) => void;
+    sortCategoryLinks: (categoryId: string, preset: SortPreset, recentOrderIds?: string[]) => void;
     reorderPinnedLinks: (activeId: string, overId: string) => void;
+    movePinnedLinkToEdge: (linkId: string, edge: 'top' | 'bottom') => void;
 }
 
 export function useSorting({
     links,
     categories,
     selectedCategory,
+    activeCategoryScopeIds,
     isStreamMode = false,
     updateData,
     reorderLinks,
-    reorderPinnedLinks
+    moveLinkToEdge,
+    sortCategoryLinks,
+    reorderPinnedLinks,
+    movePinnedLinkToEdge
 }: UseSortingProps) {
     const [isSortingMode, setIsSortingMode] = useState<string | null>(null);
     const [isSortingPinned, setIsSortingPinned] = useState(false);
+    const [hasCategoryChanges, setHasCategoryChanges] = useState(false);
+    const [hasPinnedChanges, setHasPinnedChanges] = useState(false);
     const linksSnapshotRef = useRef<LinkItem[] | null>(null);
+    const pinnedSnapshotRef = useRef<LinkItem[] | null>(null);
+    const hasCategoryChangesRef = useRef(false);
+    const hasPinnedChangesRef = useRef(false);
 
-    // Start sorting for a category
+    const linksRef = useRef(links);
+    linksRef.current = links;
+    const categoriesRef = useRef(categories);
+    categoriesRef.current = categories;
+
+    // Start sorting for a category (changes save immediately; snapshot enables undo)
     const startSorting = useCallback((categoryId: string) => {
-        linksSnapshotRef.current = links.map(link => ({ ...link }));
+        linksSnapshotRef.current = linksRef.current.map(link => ({ ...link }));
+        hasCategoryChangesRef.current = false;
+        setHasCategoryChanges(false);
         setIsSortingPinned(false);
+        pinnedSnapshotRef.current = null;
+        hasPinnedChangesRef.current = false;
+        setHasPinnedChanges(false);
         setIsSortingMode(categoryId);
-    }, [links]);
+    }, []);
 
-    // Save sorting
+    // Finish sorting: keep all already-saved changes and clear undo snapshot
     const saveSorting = useCallback(() => {
         linksSnapshotRef.current = null;
-        updateData(links, categories);
+        hasCategoryChangesRef.current = false;
+        setHasCategoryChanges(false);
         setIsSortingMode(null);
-    }, [links, categories, updateData]);
+    }, []);
 
-    // Cancel sorting
+    // Undo / Cancel sorting: restore snapshot if available, then exit
     const cancelSorting = useCallback(() => {
-        if (linksSnapshotRef.current) {
-            updateData(linksSnapshotRef.current, categories);
-            linksSnapshotRef.current = null;
+        if (linksSnapshotRef.current && hasCategoryChangesRef.current) {
+            updateData(linksSnapshotRef.current, categoriesRef.current);
         }
+        linksSnapshotRef.current = null;
+        hasCategoryChangesRef.current = false;
+        setHasCategoryChanges(false);
         setIsSortingMode(null);
-    }, [categories, updateData]);
+    }, [updateData]);
 
     // Start pinned sorting
     const startPinnedSorting = useCallback(() => {
-        linksSnapshotRef.current = links.map(link => ({ ...link }));
+        pinnedSnapshotRef.current = linksRef.current.map(link => ({ ...link }));
+        hasPinnedChangesRef.current = false;
+        setHasPinnedChanges(false);
         setIsSortingMode(null);
-        setIsSortingPinned(true);
-    }, [links]);
-
-    // Save pinned sorting
-    const savePinnedSorting = useCallback(() => {
         linksSnapshotRef.current = null;
-        updateData(links, categories);
-        setIsSortingPinned(false);
-    }, [links, categories, updateData]);
+        hasCategoryChangesRef.current = false;
+        setHasCategoryChanges(false);
+        setIsSortingPinned(true);
+    }, []);
 
-    // Cancel pinned sorting
+    // Finish pinned sorting (changes are already persisted immediately)
+    const savePinnedSorting = useCallback(() => {
+        pinnedSnapshotRef.current = null;
+        hasPinnedChangesRef.current = false;
+        setHasPinnedChanges(false);
+        setIsSortingPinned(false);
+    }, []);
+
+    // Undo / Cancel pinned sorting
     const cancelPinnedSorting = useCallback(() => {
-        if (linksSnapshotRef.current) {
-            updateData(linksSnapshotRef.current, categories);
-            linksSnapshotRef.current = null;
+        if (pinnedSnapshotRef.current && hasPinnedChangesRef.current) {
+            updateData(pinnedSnapshotRef.current, categoriesRef.current);
         }
+        pinnedSnapshotRef.current = null;
+        hasPinnedChangesRef.current = false;
+        setHasPinnedChanges(false);
         setIsSortingPinned(false);
-    }, [categories, updateData]);
+    }, [updateData]);
 
-    // 排序中切换分类时自动回滚并退出排序模式
+    // 切换分类时仅退出排序模式，保留用户已经完成的即时排序调整（不再静默回滚）
     useEffect(() => {
         if (isStreamMode) {
             if (selectedCategory === PRIVATE_CATEGORY_ID) {
                 if (isSortingMode !== null) {
-                    if (linksSnapshotRef.current) {
-                        updateData(linksSnapshotRef.current, categories);
-                        linksSnapshotRef.current = null;
-                    }
+                    linksSnapshotRef.current = null;
+                    hasCategoryChangesRef.current = false;
+                    setHasCategoryChanges(false);
                     setIsSortingMode(null);
                 }
                 if (isSortingPinned) {
-                    if (linksSnapshotRef.current) {
-                        updateData(linksSnapshotRef.current, categories);
-                        linksSnapshotRef.current = null;
-                    }
+                    pinnedSnapshotRef.current = null;
+                    hasPinnedChangesRef.current = false;
+                    setHasPinnedChanges(false);
                     setIsSortingPinned(false);
                 }
             }
             return;
         }
 
-        if (isSortingMode !== null && selectedCategory !== isSortingMode) {
-            if (linksSnapshotRef.current) {
-                updateData(linksSnapshotRef.current, categories);
+        if (isSortingMode !== null) {
+            const stillInScope = selectedCategory === isSortingMode
+                || Boolean(activeCategoryScopeIds?.includes(isSortingMode));
+            if (!stillInScope) {
                 linksSnapshotRef.current = null;
+                hasCategoryChangesRef.current = false;
+                setHasCategoryChanges(false);
+                setIsSortingMode(null);
             }
-            setIsSortingMode(null);
         }
         if (isSortingPinned && selectedCategory !== 'all') {
-            if (linksSnapshotRef.current) {
-                updateData(linksSnapshotRef.current, categories);
-                linksSnapshotRef.current = null;
-            }
+            pinnedSnapshotRef.current = null;
+            hasPinnedChangesRef.current = false;
+            setHasPinnedChanges(false);
             setIsSortingPinned(false);
         }
-    }, [isStreamMode, selectedCategory, isSortingMode, isSortingPinned, categories, updateData]);
+    }, [isStreamMode, selectedCategory, activeCategoryScopeIds, isSortingMode, isSortingPinned]);
 
-    // Handle drag reorder for category links
-    const handleCategoryReorder = useCallback((activeId: string, overId: string) => {
+    const handleCategoryReorder = useCallback((activeId: string, overId: string, visibleOrderedIds?: string[]) => {
         const targetCategory = isSortingMode || selectedCategory;
         if (activeId !== overId && targetCategory) {
-            reorderLinks(activeId, overId, targetCategory);
+            reorderLinks(activeId, overId, targetCategory, visibleOrderedIds);
+            if (isSortingMode) {
+                hasCategoryChangesRef.current = true;
+                setHasCategoryChanges(true);
+            }
         }
     }, [reorderLinks, isSortingMode, selectedCategory]);
 
-    // Handle drag reorder for pinned links
+    const handleMoveCategoryLinkToEdge = useCallback((linkId: string, edge: 'top' | 'bottom', visibleOrderedIds?: string[]) => {
+        const targetCategory = isSortingMode || selectedCategory;
+        if (targetCategory) {
+            moveLinkToEdge(linkId, edge, targetCategory, visibleOrderedIds);
+            if (isSortingMode) {
+                hasCategoryChangesRef.current = true;
+                setHasCategoryChanges(true);
+            }
+        }
+    }, [moveLinkToEdge, isSortingMode, selectedCategory]);
+
+    const handleSortCategoryByPreset = useCallback((categoryId: string, preset: SortPreset, recentOrderIds: string[] = []) => {
+        const snapshot = linksRef.current.map(link => ({ ...link }));
+        sortCategoryLinks(categoryId, preset, recentOrderIds);
+        if (isSortingMode === categoryId) {
+            hasCategoryChangesRef.current = true;
+            setHasCategoryChanges(true);
+        }
+        return () => {
+            updateData(snapshot, categoriesRef.current);
+        };
+    }, [sortCategoryLinks, isSortingMode, updateData]);
+
     const handlePinnedReorder = useCallback((activeId: string, overId: string) => {
         if (activeId !== overId) {
             reorderPinnedLinks(activeId, overId);
+            if (isSortingPinned) {
+                hasPinnedChangesRef.current = true;
+                setHasPinnedChanges(true);
+            }
         }
-    }, [reorderPinnedLinks]);
+    }, [reorderPinnedLinks, isSortingPinned]);
 
-    // Check if sorting is possible
+    const handleMovePinnedLinkToEdge = useCallback((linkId: string, edge: 'top' | 'bottom') => {
+        movePinnedLinkToEdge(linkId, edge);
+        if (isSortingPinned) {
+            hasPinnedChangesRef.current = true;
+            setHasPinnedChanges(true);
+        }
+    }, [movePinnedLinkToEdge, isSortingPinned]);
+
     const isSortingCategory = isStreamMode
         ? isSortingMode !== null
-        : (selectedCategory !== 'all' && isSortingMode === selectedCategory);
+        : (
+            selectedCategory !== 'all'
+            && isSortingMode !== null
+            && (isSortingMode === selectedCategory || Boolean(activeCategoryScopeIds?.includes(isSortingMode)))
+        );
 
     return {
         isSortingMode,
         isSortingPinned,
         isSortingCategory,
+        hasCategoryChanges,
+        hasPinnedChanges,
         startSorting,
         saveSorting,
         cancelSorting,
@@ -140,6 +217,9 @@ export function useSorting({
         savePinnedSorting,
         cancelPinnedSorting,
         handleCategoryReorder,
-        handlePinnedReorder
+        handleMoveCategoryLinkToEdge,
+        handleSortCategoryByPreset,
+        handlePinnedReorder,
+        handleMovePinnedLinkToEdge
     };
 }

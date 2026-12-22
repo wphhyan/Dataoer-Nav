@@ -50,14 +50,16 @@ import {
   ACTIVE_WORKSPACE_KEY,
   GITHUB_REPO_URL,
   ONBOARDING_DONE_KEY,
-  PRIVATE_CATEGORY_ID
+  PRIVATE_CATEGORY_ID,
+  RECENT_LINKS_KEY
 } from './utils/constants';
+import { SortPreset } from './utils/sorting';
 import { getCategoryScopeIds, getChildCategories, groupLinksBySubcategory, isTopLevelCategory } from './utils/categoryTree';
 import { collectAvailableRouteNames, resolveEffectiveRouteName } from './utils/linkRoutes';
 import { buildStreamSections, collectStreamVisualLinkIds } from './utils/streamLayout';
 import { createStreamAnchorStore } from './utils/streamAnchorStore';
 import { applyContentMaxWidthCssVar } from './utils/pageWidth';
-import { safeGetStorage, safeSetStorage } from './utils/storage';
+import { safeGetJsonStorage, safeGetStorage, safeSetStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 import { collectAllTags, filterLinksByTags } from './utils/tags';
 import { ensurePinyinLoaded, searchLinks, parseSearchQuery, queryNeedsPinyin } from './utils/search';
@@ -85,7 +87,10 @@ function App() {
     deleteRecycleEntry,
     emptyRecycleBin,
     reorderLinks,
+    moveLinkToEdge,
+    sortCategoryLinks,
     reorderPinnedLinks,
+    movePinnedLinkToEdge,
     deleteCategory: deleteCategoryStore,
     deleteCategories: deleteCategoriesStore,
     importData,
@@ -442,15 +447,30 @@ function App() {
     updateData(nextLinks, nextCategories);
   }, [ensureEditable, updateData]);
 
-  const reorderLinksGuarded = useCallback((activeId: string, overId: string, targetCategory: string) => {
+  const reorderLinksGuarded = useCallback((activeId: string, overId: string, targetCategory: string, visibleOrderedIds?: string[]) => {
     if (!ensureEditable(translate('actions.sort'))) return;
-    reorderLinks(activeId, overId, targetCategory);
+    reorderLinks(activeId, overId, targetCategory, visibleOrderedIds);
   }, [ensureEditable, reorderLinks]);
+
+  const moveLinkToEdgeGuarded = useCallback((linkId: string, edge: 'top' | 'bottom', targetCategory: string, visibleOrderedIds?: string[]) => {
+    if (!ensureEditable(translate('actions.sort'))) return;
+    moveLinkToEdge(linkId, edge, targetCategory, visibleOrderedIds);
+  }, [ensureEditable, moveLinkToEdge]);
+
+  const sortCategoryLinksGuarded = useCallback((categoryId: string, preset: SortPreset, recentOrderIds: string[] = []) => {
+    if (!ensureEditable(translate('actions.sort'))) return;
+    sortCategoryLinks(categoryId, preset, recentOrderIds);
+  }, [ensureEditable, sortCategoryLinks]);
 
   const reorderPinnedLinksGuarded = useCallback((activeId: string, overId: string) => {
     if (!ensureEditable(translate('actions.sort'))) return;
     reorderPinnedLinks(activeId, overId);
   }, [ensureEditable, reorderPinnedLinks]);
+
+  const movePinnedLinkToEdgeGuarded = useCallback((linkId: string, edge: 'top' | 'bottom') => {
+    if (!ensureEditable(translate('actions.sort'))) return;
+    movePinnedLinkToEdge(linkId, edge);
+  }, [ensureEditable, movePinnedLinkToEdge]);
 
   const handleTrashLinks = useCallback((ids: string[]) => {
     if (!ensureEditable(translate('actions.delete'))) return [];
@@ -572,10 +592,21 @@ function App() {
     activeRouteName: resolvedRoute.routeName
   });
 
+  const selectedCategoryScopeIds = useMemo(
+    () => (
+      selectedCategory !== 'all' && selectedCategory !== PRIVATE_CATEGORY_ID
+        ? getCategoryScopeIds(visibleCategories, selectedCategory)
+        : undefined
+    ),
+    [visibleCategories, selectedCategory]
+  );
+
   const {
     isSortingMode,
     isSortingPinned,
     isSortingCategory,
+    hasCategoryChanges,
+    hasPinnedChanges,
     startSorting,
     saveSorting,
     cancelSorting,
@@ -583,33 +614,56 @@ function App() {
     savePinnedSorting,
     cancelPinnedSorting,
     handleCategoryReorder,
-    handlePinnedReorder
+    handleMoveCategoryLinkToEdge,
+    handleSortCategoryByPreset,
+    handlePinnedReorder,
+    handleMovePinnedLinkToEdge
   } = useSorting({
     links,
     categories,
     selectedCategory,
+    activeCategoryScopeIds: selectedCategoryScopeIds,
     isStreamMode,
     updateData: updateDataForMutations,
     reorderLinks: reorderLinksGuarded,
-    reorderPinnedLinks: reorderPinnedLinksGuarded
+    moveLinkToEdge: moveLinkToEdgeGuarded,
+    sortCategoryLinks: sortCategoryLinksGuarded,
+    reorderPinnedLinks: reorderPinnedLinksGuarded,
+    movePinnedLinkToEdge: movePinnedLinkToEdgeGuarded
   });
 
-  // 父分类是聚合视图（含子分类链接），跨分类拖拽排序语义不明确，因此父分类下不提供排序
-  const selectedCategoryHasChildren = useMemo(
-    () => getChildCategories(visibleCategories, selectedCategory).length > 0,
-    [visibleCategories, selectedCategory]
-  );
+  const handleAutoSortCategory = useCallback((categoryId: string, preset: SortPreset) => {
+    if (!ensureEditable(translate('actions.sort'))) return;
+    const recentRaw = safeGetJsonStorage<unknown>(RECENT_LINKS_KEY, []);
+    const recentIds = Array.isArray(recentRaw) ? recentRaw.filter((id): id is string => typeof id === 'string') : [];
+    const undo = handleSortCategoryByPreset(categoryId, preset, recentIds);
+    const labelKeyMap: Record<SortPreset, string> = {
+      title: 'dashboard.sortByTitle',
+      url: 'dashboard.sortByUrl',
+      createdDesc: 'dashboard.sortByCreatedDesc',
+      createdAsc: 'dashboard.sortByCreatedAsc',
+      recent: 'dashboard.sortByRecent'
+    };
+    notify(translate('dashboard.sortUpdated', undefined, { label: translate(labelKeyMap[preset]) }), 'info', {
+      actionLabel: translate('dataStore.undo'),
+      onAction: undo
+    });
+  }, [ensureEditable, handleSortCategoryByPreset, notify]);
+
   const canSortPinned = !isReadOnly
     && !isPrivateView
     && !searchQuery.trim()
     && pinnedLinks.length > 1
     && (isStreamMode || selectedCategory === 'all');
+  const selectedCategoryOwnLinkCount = useMemo(() => {
+    if (selectedCategory === 'all' || selectedCategory === PRIVATE_CATEGORY_ID) return 0;
+    return displayedLinks.filter(link => link.categoryId === selectedCategory).length;
+  }, [displayedLinks, selectedCategory]);
   const canSortCategory = !isStreamMode
     && selectedCategory !== 'all'
     && !isReadOnly
     && selectedCategory !== PRIVATE_CATEGORY_ID
-    && !selectedCategoryHasChildren
-    && displayedLinks.length > 1;
+    && selectedCategoryOwnLinkCount > 1;
 
   // === Computed: Link Counts ===
   const linkCounts = useMemo(() => {
@@ -1363,6 +1417,8 @@ function App() {
             canSortCategory={canSortCategory}
             isSortingPinned={isSortingPinned}
             isSortingCategory={isSortingCategory}
+            hasPinnedChanges={hasPinnedChanges}
+            hasCategoryChanges={hasCategoryChanges}
             readOnly={isReadOnly}
             onOpenSidebar={openSidebar}
             onSetTheme={setThemeAndApply}
@@ -1377,6 +1433,7 @@ function App() {
             onToggleMobileSearch={toggleMobileSearch}
             onStartPinnedSorting={handleStartPinnedSorting}
             onPinnedReorder={handlePinnedReorder}
+            onMovePinnedToEdge={handleMovePinnedLinkToEdge}
             onSelectAll={handleSidebarSelectAll}
             onStartCategorySorting={handleStartSelectedCategorySorting}
             onSavePinnedSorting={savePinnedSorting}
@@ -1439,9 +1496,12 @@ function App() {
               showTags={showTags}
               isSortingPinned={isSortingPinned}
               isSortingMode={isSortingMode}
+              hasCategoryChanges={hasCategoryChanges}
               isBatchEditMode={effectiveIsBatchEditMode}
               selectedLinksCount={effectiveSelectedLinksCount}
               onCategoryReorder={handleCategoryReorder}
+              onMoveCategoryLinkToEdge={handleMoveCategoryLinkToEdge}
+              onAutoSortCategory={handleAutoSortCategory}
               onToggleBatchEditMode={effectiveToggleBatchEditMode}
               onBatchDelete={effectiveBatchDelete}
               onBatchPin={effectiveBatchPin}

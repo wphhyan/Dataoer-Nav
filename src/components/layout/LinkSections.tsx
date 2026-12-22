@@ -14,7 +14,8 @@ import {
   ArrowUpDown,
   CheckCircle,
   ArrowLeft,
-  Activity
+  Activity,
+  RotateCcw
 } from 'lucide-react';
 import { CardStyle, Category, LinkItem, NavigationLayout } from '../../types';
 import { PRIVATE_CATEGORY_ID, SUBCATEGORY_COLLAPSED_GROUPS_KEY } from '../../utils/constants';
@@ -51,6 +52,8 @@ import ProgressiveLinkGrid from '../ui/ProgressiveLinkGrid';
 import { useDialog } from '../ui/DialogProvider';
 import { HealthResult } from '../../utils/healthCheck';
 import StreamBackToTopButton from './StreamBackToTopButton';
+import AutoSortMenu from '../ui/AutoSortMenu';
+import { SortPreset } from '../../utils/sorting';
 import { useI18n } from '../../i18n';
 
 const SortableLinkGrid = React.lazy(() => import('../ui/SortableLinkGrid'));
@@ -92,10 +95,13 @@ interface LinkSectionsProps {
   showTags?: boolean;
   isSortingPinned: boolean;
   isSortingMode: string | null;
+  hasCategoryChanges?: boolean;
   isBatchEditMode: boolean;
   selectedLinksCount: number;
   selectedLinks: Set<string>;
-  onCategoryReorder: (activeId: string, overId: string) => void;
+  onCategoryReorder: (activeId: string, overId: string, visibleOrderedIds?: string[]) => void;
+  onMoveCategoryLinkToEdge?: (linkId: string, edge: 'top' | 'bottom', visibleOrderedIds?: string[]) => void;
+  onAutoSortCategory?: (categoryId: string, preset: SortPreset) => void;
   onToggleBatchEditMode: () => void;
   onBatchDelete: () => void;
   onBatchPin: () => void;
@@ -160,10 +166,13 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   showTags = true,
   isSortingPinned,
   isSortingMode,
+  hasCategoryChanges = false,
   isBatchEditMode,
   selectedLinksCount,
   selectedLinks,
   onCategoryReorder,
+  onMoveCategoryLinkToEdge,
+  onAutoSortCategory,
   onToggleBatchEditMode,
   onBatchDelete,
   onBatchPin,
@@ -778,6 +787,58 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
 
   const isAnySorting = isSortingPinned || isSortingMode !== null;
 
+  const renderCategorySortingControls = (categoryId: string, compact = false) => (
+    <div className="flex items-center gap-1">
+      {onAutoSortCategory && (
+        <AutoSortMenu
+          compact={compact}
+          onSelect={(preset) => onAutoSortCategory(categoryId, preset)}
+        />
+      )}
+      {hasCategoryChanges && (
+        <button
+          type="button"
+          onClick={onCancelCategorySorting}
+          className={`flex items-center gap-1 rounded-full font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-amber-600 transition-colors ${compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'}`}
+          title={t('dashboard.undoSort')}
+        >
+          <RotateCcw size={compact ? 11 : 12} />
+          <span>{t('dashboard.undoSort')}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onSaveCategorySorting}
+        className={`flex items-center gap-1 rounded-full font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors ${compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'}`}
+        title={t('dashboard.doneSort')}
+      >
+        <CheckCircle size={compact ? 12 : 13} />
+        <span>{t('dashboard.doneSort')}</span>
+      </button>
+    </div>
+  );
+
+  const renderSortableGrid = (items: LinkItem[]) => {
+    const visibleIds = items.map((item) => item.id);
+    return (
+      <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{items.map(renderLinkCard)}</div>}>
+        <SortableLinkGrid
+          links={items}
+          gridClassName={gridClassName}
+          gridStyle={gridStyle}
+          gridGapClassName={gridGapClassName}
+          siteCardStyle={siteCardStyle}
+          isSortingMode={true}
+          isSortingPinned={false}
+          onReorder={(activeId, overId) => onCategoryReorder(activeId, overId, visibleIds)}
+          onMoveToEdge={onMoveCategoryLinkToEdge
+            ? (linkId, edge) => onMoveCategoryLinkToEdge(linkId, edge, visibleIds)
+            : undefined}
+        />
+      </React.Suspense>
+    );
+  };
+
   const renderBatchToolbar = (compact = false) => (
     <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg">
       <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -1006,24 +1067,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                           )}
 
                           {isSortingThisParent ? (
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={onSaveCategorySorting}
-                                className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
-                              >
-                                <CheckCircle size={13} />
-                                <span>{t('dashboard.saveSort')}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={onCancelCategorySorting}
-                                className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 transition-colors"
-                              >
-                                <X size={13} />
-                                <span>{t('common.cancel')}</span>
-                              </button>
-                            </div>
+                            renderCategorySortingControls(section.category.id)
                           ) : !isAnySorting && (
                             <>
                               {section.ownLinks.length > 1 && (
@@ -1092,18 +1136,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                           )}
                         </div>
                       ) : isSortingThisParent ? (
-                        <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{section.ownLinks.map(renderLinkCard)}</div>}>
-                          <SortableLinkGrid
-                            links={section.ownLinks}
-                            gridClassName={gridClassName}
-                            gridStyle={gridStyle}
-                            gridGapClassName={gridGapClassName}
-                            siteCardStyle={siteCardStyle}
-                            isSortingMode={true}
-                            isSortingPinned={false}
-                            onReorder={onCategoryReorder}
-                          />
-                        </React.Suspense>
+                        renderSortableGrid(section.ownLinks)
                       ) : (
                         renderCardGrid(section.ownLinks)
                       )
@@ -1111,18 +1144,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                       <div className="space-y-5">
                         {section.ownLinks.length > 0 && (
                           isSortingThisParent ? (
-                            <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{section.ownLinks.map(renderLinkCard)}</div>}>
-                              <SortableLinkGrid
-                                links={section.ownLinks}
-                                gridClassName={gridClassName}
-                                gridStyle={gridStyle}
-                                gridGapClassName={gridGapClassName}
-                                siteCardStyle={siteCardStyle}
-                                isSortingMode={true}
-                                isSortingPinned={false}
-                                onReorder={onCategoryReorder}
-                              />
-                            </React.Suspense>
+                            renderSortableGrid(section.ownLinks)
                           ) : (
                             renderCardGrid(section.ownLinks)
                           )
@@ -1166,24 +1188,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   {!readOnly && !isBatchEditMode && (
                                     isSortingThisChild ? (
-                                      <div className="flex items-center gap-1">
-                                        <button
-                                          type="button"
-                                          onClick={onSaveCategorySorting}
-                                          className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
-                                        >
-                                          <CheckCircle size={12} />
-                                          <span>{t('dashboard.saveSort')}</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={onCancelCategorySorting}
-                                          className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-red-500 transition-colors"
-                                        >
-                                          <X size={12} />
-                                          <span>{t('common.cancel')}</span>
-                                        </button>
-                                      </div>
+                                      renderCategorySortingControls(child.category.id, true)
                                     ) : !isAnySorting && (
                                       <>
                                         {child.links.length > 1 && (
@@ -1239,18 +1244,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                     )}
                                   </div>
                                 ) : isSortingThisChild ? (
-                                  <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{child.links.map(renderLinkCard)}</div>}>
-                                    <SortableLinkGrid
-                                      links={child.links}
-                                      gridClassName={gridClassName}
-                                      gridStyle={gridStyle}
-                                      gridGapClassName={gridGapClassName}
-                                      siteCardStyle={siteCardStyle}
-                                      isSortingMode={true}
-                                      isSortingPinned={false}
-                                      onReorder={onCategoryReorder}
-                                    />
-                                  </React.Suspense>
+                                  renderSortableGrid(child.links)
                                 ) : (
                                   renderCardGrid(child.links)
                                 )
@@ -1335,6 +1329,22 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   </button>
                 )}
 
+                {selectedCategory !== 'all' && !categoryGroups && !isPrivateCategory && !readOnly && !isBatchEditMode && (
+                  isSortingMode === selectedCategory ? (
+                    renderCategorySortingControls(selectedCategory)
+                  ) : !isAnySorting && displayedLinks.filter(link => link.categoryId === selectedCategory).length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => onStartCategorySorting?.(selectedCategory)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full transition-colors border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white dark:bg-slate-800"
+                      title={t('sections.sortCategoryTitle', { name: activeCategory?.name || t('sections.unnamedCategory') })}
+                    >
+                      <ArrowUpDown size={13} />
+                      <span>{t('dashboard.sort')}</span>
+                    </button>
+                  )
+                )}
+
                 {selectedCategory !== 'all' && !isSortingMode && !isPrivateCategory && !readOnly && (
                   <div className="flex items-center gap-2">
                     {!isBatchEditMode ? (
@@ -1400,34 +1410,24 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                   )}
                 </div>
               ) : (
-                isSortingMode === selectedCategory ? (
-                  <React.Suspense fallback={<div className={`grid ${gridGapClassName}`} style={gridStyle}>{displayedLinks.map(renderLinkCard)}</div>}>
-                    <SortableLinkGrid
-                      links={displayedLinks}
-                      gridClassName={gridClassName}
-                      gridStyle={gridStyle}
-                      gridGapClassName={gridGapClassName}
-                      siteCardStyle={siteCardStyle}
-                      isSortingMode={true}
-                      isSortingPinned={false}
-                      onReorder={onCategoryReorder}
-                    />
-                  </React.Suspense>
+                isSortingMode === selectedCategory && !categoryGroups ? (
+                  renderSortableGrid(displayedLinks)
                 ) : categoryGroups ? (
                   <div className="space-y-6">
                     {categoryGroups.map((group) => {
                       const subgroupKey = buildSubgroupCollapseKey(selectedCategory, group.id);
                       const isGroupCollapsed = collapsedSubgroups.has(subgroupKey);
+                      const isSortingThisGroup = isSortingMode === group.id;
                       return (
                         <div key={group.id}>
-                          {/* 分块标题（支持点击折叠并持久化） */}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleSubgroup(group.id)}
-                            aria-expanded={!isGroupCollapsed}
-                            className={`w-full flex items-center justify-between gap-2 pb-2 border-b border-slate-200/50 dark:border-white/5 text-left group/subgroup transition-colors ${isGroupCollapsed ? 'mb-1' : 'mb-3'}`}
-                          >
-                            <span className="flex items-center gap-2 min-w-0">
+                          {/* 分块标题（支持点击折叠并持久化，且支持单组排序） */}
+                          <div className={`w-full flex items-center justify-between gap-2 pb-2 border-b border-slate-200/50 dark:border-white/5 ${isGroupCollapsed ? 'mb-1' : 'mb-3'}`}>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSubgroup(group.id)}
+                              aria-expanded={!isGroupCollapsed}
+                              className="flex items-center gap-2 min-w-0 flex-1 text-left group/subgroup transition-colors"
+                            >
                               <span className="p-1.5 rounded-md bg-accent/10 shrink-0">
                                 <Icon name={group.icon} size={14} className="text-accent" />
                               </span>
@@ -1442,13 +1442,36 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                                   {t('dashboard.collapsed')}
                                 </span>
                               )}
-                            </span>
-                            <span className="text-slate-400 group-hover/subgroup:text-accent transition-colors shrink-0">
-                              {isGroupCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-                            </span>
-                          </button>
+                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {!readOnly && !isBatchEditMode && (
+                                isSortingThisGroup ? (
+                                  renderCategorySortingControls(group.id, true)
+                                ) : !isAnySorting && group.links.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onStartCategorySorting?.(group.id)}
+                                    className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border border-slate-200/60 dark:border-slate-700/60 text-slate-500 dark:text-slate-400 hover:text-accent hover:border-accent/50 bg-white/60 dark:bg-slate-800/60 transition-colors"
+                                    title={t('sections.sortCategoryTitle', { name: group.name })}
+                                  >
+                                    <ArrowUpDown size={11} />
+                                    <span className="hidden sm:inline">{t('dashboard.sort')}</span>
+                                  </button>
+                                )
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSubgroup(group.id)}
+                                aria-label={isGroupCollapsed ? t('sections.expandSubcategory') : t('sections.collapseSubcategory')}
+                                aria-expanded={!isGroupCollapsed}
+                                className="p-1 rounded-full text-slate-400 hover:text-accent transition-colors shrink-0"
+                              >
+                                {isGroupCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                              </button>
+                            </div>
+                          </div>
                           {!isGroupCollapsed && (
-                            renderCardGrid(group.links)
+                            isSortingThisGroup ? renderSortableGrid(group.links) : renderCardGrid(group.links)
                           )}
                         </div>
                       );

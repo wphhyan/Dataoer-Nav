@@ -1,6 +1,26 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ArrowUp, ArrowDown, Trash2, Edit2, Plus, Check, Palette, Square, CheckSquare, Eye, EyeOff, CornerDownRight } from 'lucide-react';
+import { X, ArrowUp, ArrowDown, ArrowUpToLine, ArrowDownToLine, GripVertical, Trash2, Edit2, Plus, Check, Palette, Square, CheckSquare, Eye, EyeOff, CornerDownRight } from 'lucide-react';
+import {
+  DndContext,
+  DragEndEvent,
+  DragOverlay,
+  DragStartEvent,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { moveCategoryToEdgeWithinSiblings, reorderCategoriesWithinSiblings } from '../../utils/sorting';
 import { Category, CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { useDialog } from '../ui/DialogProvider';
 import Icon from '../ui/Icon';
@@ -66,6 +86,7 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   // 多选模式状态
   const [isBatchMode, setIsBatchMode] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const { notify, confirm } = useDialog();
   const { t } = useI18n();
   const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
@@ -75,10 +96,42 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
   }, []);
   const iconSelectorDialogRef = useFocusTrap<HTMLDivElement>(isOpen && isIconSelectorOpen, closeIconSelector);
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
   // 带层级的展示顺序（顶级在前，子分类紧随其父）
   const categoryNodes = React.useMemo(() => flattenCategoryTree(categories), [categories]);
+  const sortableIds = React.useMemo(() => categoryNodes.map(n => n.cat.id), [categoryNodes]);
+  const activeDragCategory = React.useMemo(
+    () => (activeDragId ? categories.find(c => c.id === activeDragId) ?? null : null),
+    [activeDragId, categories]
+  );
 
   if (!isOpen) return null;
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(String(event.active.id));
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    setActiveDragId(null);
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const next = reorderCategoriesWithinSiblings(categories, String(active.id), String(over.id));
+    if (next !== categories) {
+      onUpdateCategories(next);
+    }
+  };
+
+  const handleMoveToEdge = (cat: Category, edge: 'top' | 'bottom') => {
+    const next = moveCategoryToEdgeWithinSiblings(categories, cat.id, edge);
+    if (next !== categories) {
+      onUpdateCategories(next);
+    }
+  };
 
   // 切换多选模式
   const toggleBatchMode = () => {
@@ -328,21 +381,39 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
         )}
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragCancel={() => setActiveDragId(null)}
+          >
+            <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
           {categoryNodes.map(({ cat, depth, hasChildren }) => {
             // 上下移动只在同级内生效，因此要按同级列表判断边界
             const siblings = getSiblingCategories(categories, cat);
             const siblingIndex = siblings.findIndex(c => c.id === cat.id);
             const canMoveUp = siblingIndex > 0;
             const canMoveDown = siblingIndex !== -1 && siblingIndex < siblings.length - 1;
+            const canDrag = !isBatchMode && !readOnly && editingId !== cat.id && siblings.length > 1;
 
             return (
-            <div key={cat.id} style={{ marginLeft: depth * 24 }} className={`flex flex-col p-3 rounded-lg group gap-2 ${isBatchMode && selectedCategories.has(cat.id)
-              ? 'bg-accent/10 dark:bg-accent/20 border-2 border-accent'
-              : depth > 0
-                ? 'bg-slate-50/70 dark:bg-slate-700/30 border border-slate-200/60 dark:border-slate-700/50'
-                : 'bg-slate-50 dark:bg-slate-700/50'
-              }`}>
-              <div className="flex items-center gap-2">
+            <SortableCategoryRow
+              key={cat.id}
+              id={cat.id}
+              disabled={!canDrag}
+              depth={depth}
+              className={`flex flex-col p-3 rounded-lg group gap-2 ${isBatchMode && selectedCategories.has(cat.id)
+                ? 'bg-accent/10 dark:bg-accent/20 border-2 border-accent'
+                : depth > 0
+                  ? 'bg-slate-50/70 dark:bg-slate-700/30 border border-slate-200/60 dark:border-slate-700/50'
+                  : 'bg-slate-50 dark:bg-slate-700/50'
+                }`}
+              dragHandleTitle={t('categoryManager.dragHandle')}
+              showHandle={!isBatchMode && !readOnly && editingId !== cat.id}
+              handleDisabled={!canDrag}
+            >
+              <div className="flex items-center gap-2 flex-1 min-w-0">
                 {/* 多选模式复选框 */}
                 {isBatchMode && (
                   <button
@@ -361,23 +432,51 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
 
                 {/* Order Controls - 非多选模式显示 */}
                 {!isBatchMode && (
-                  <div className="flex flex-col gap-1 mr-2">
-                    <button
-                      onClick={() => handleMove(cat, 'up')}
-                      disabled={!canMoveUp}
-                      className="p-0.5 text-slate-400 hover:text-blue-500 disabled:opacity-30"
-                      title={t('categoryManager.moveUp')}
-                    >
-                      <ArrowUp size={14} />
-                    </button>
-                    <button
-                      onClick={() => handleMove(cat, 'down')}
-                      disabled={!canMoveDown}
-                      className="p-0.5 text-slate-400 hover:text-blue-500 disabled:opacity-30"
-                      title={t('categoryManager.moveDown')}
-                    >
-                      <ArrowDown size={14} />
-                    </button>
+                  <div className="flex items-center gap-0.5 mr-1 shrink-0">
+                    {siblings.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => handleMoveToEdge(cat, 'top')}
+                        disabled={!canMoveUp}
+                        className="p-0.5 text-slate-400 hover:text-blue-500 disabled:opacity-25"
+                        title={t('categoryManager.moveTop')}
+                        aria-label={`${t('categoryManager.moveTop')} ${cat.name}`}
+                      >
+                        <ArrowUpToLine size={13} />
+                      </button>
+                    )}
+                    <div className="flex flex-col gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => handleMove(cat, 'up')}
+                        disabled={!canMoveUp}
+                        className="p-0.5 text-slate-400 hover:text-blue-500 disabled:opacity-30"
+                        title={t('categoryManager.moveUp')}
+                      >
+                        <ArrowUp size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMove(cat, 'down')}
+                        disabled={!canMoveDown}
+                        className="p-0.5 text-slate-400 hover:text-blue-500 disabled:opacity-30"
+                        title={t('categoryManager.moveDown')}
+                      >
+                        <ArrowDown size={13} />
+                      </button>
+                    </div>
+                    {siblings.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => handleMoveToEdge(cat, 'bottom')}
+                        disabled={!canMoveDown}
+                        className="p-0.5 text-slate-400 hover:text-blue-500 disabled:opacity-25"
+                        title={t('categoryManager.moveBottom')}
+                        aria-label={`${t('categoryManager.moveBottom')} ${cat.name}`}
+                      >
+                        <ArrowDownToLine size={13} />
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -486,9 +585,20 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
                   </div>
                 )}
               </div>
-            </div>
+            </SortableCategoryRow>
             );
           })}
+            </SortableContext>
+            <DragOverlay dropAnimation={null}>
+              {activeDragCategory ? (
+                <div className="flex items-center gap-2.5 p-3 rounded-lg bg-white dark:bg-slate-800 border-2 border-accent shadow-2xl pointer-events-none">
+                  <GripVertical size={15} className="text-accent shrink-0" />
+                  <Icon name={activeDragCategory.icon} size={16} />
+                  <span className="font-medium dark:text-slate-100 truncate">{activeDragCategory.name}</span>
+                </div>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
         </div>
 
         <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
@@ -598,6 +708,66 @@ const CategoryManagerModal: React.FC<CategoryManagerModalProps> = ({
           )}
 
         </div>
+      </div>
+    </div>
+  );
+};
+
+interface SortableCategoryRowProps {
+  id: string;
+  disabled: boolean;
+  depth: number;
+  className: string;
+  dragHandleTitle: string;
+  showHandle: boolean;
+  handleDisabled: boolean;
+  children: React.ReactNode;
+}
+
+const SortableCategoryRow: React.FC<SortableCategoryRowProps> = ({
+  id,
+  disabled,
+  depth,
+  className,
+  dragHandleTitle,
+  showHandle,
+  handleDisabled,
+  children
+}) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging
+  } = useSortable({ id, disabled });
+
+  const style: React.CSSProperties = {
+    marginLeft: depth * 24,
+    transform: CSS.Transform.toString(transform),
+    transition: isDragging ? 'none' : transition,
+    opacity: isDragging ? 0.4 : 1,
+    zIndex: isDragging ? 20 : 'auto',
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className={className}>
+      <div className="flex items-center gap-1.5">
+        {showHandle && (
+          <button
+            type="button"
+            disabled={handleDisabled}
+            className={`touch-none p-1 text-slate-400 shrink-0 transition-colors ${handleDisabled ? 'opacity-25 cursor-default' : 'cursor-grab active:cursor-grabbing hover:text-accent'}`}
+            title={dragHandleTitle}
+            aria-label={dragHandleTitle}
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical size={15} />
+          </button>
+        )}
+        {children}
       </div>
     </div>
   );

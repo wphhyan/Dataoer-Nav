@@ -19,12 +19,14 @@ import {
     removeRecycleEntry
 } from '../utils/recycleBin';
 
-function moveArrayItem<T>(list: T[], fromIndex: number, toIndex: number): T[] {
-    const next = list.slice();
-    const [moved] = next.splice(fromIndex, 1);
-    next.splice(toIndex, 0, moved);
-    return next;
-}
+import {
+    SortPreset,
+    moveCategoryLinkToEdge,
+    movePinnedLinkItemToEdge,
+    reorderLinksPreservingHidden,
+    reorderPinnedLinksList,
+    sortCategoryLinksByPreset
+} from '../utils/sorting';
 
 export const useDataStore = () => {
     const [links, setLinks] = useState<LinkItem[]>([]);
@@ -123,17 +125,6 @@ export const useDataStore = () => {
 
                 // 层级兜底：清掉失效 / 自指 / 会导致三级的 parentId
                 loadedCategories = normalizeCategoryParents(loadedCategories);
-
-                // 如果"常用推荐"分类存在，确保它是第一个分类
-                const commonIndex = loadedCategories.findIndex((c: Category) => c.id === 'common');
-                if (commonIndex > 0) {
-                    const commonCategory = loadedCategories[commonIndex];
-                    loadedCategories = [
-                        commonCategory,
-                        ...loadedCategories.slice(0, commonIndex),
-                        ...loadedCategories.slice(commonIndex + 1)
-                    ];
-                }
 
                 // 检查是否有链接的categoryId不存在于当前分类中，将这些链接移动到默认分类
                 const validCategoryIds = new Set(loadedCategories.map((c: Category) => c.id));
@@ -380,79 +371,47 @@ export const useDataStore = () => {
         updateData(updated, categories);
     }, [links, categories, updateData]);
 
-    const reorderLinks = useCallback((activeId: string, overId: string, selectedCategory: string) => {
+    const reorderLinks = useCallback((activeId: string, overId: string, selectedCategory: string, visibleOrderedIds?: string[]) => {
         if (activeId === overId) return;
-
-        const getOrderValue = (link: LinkItem) => (
-            link.order !== undefined ? link.order : link.createdAt
-        );
-
-        const categoryLinks = links
-            .filter(link => selectedCategory === 'all' || link.categoryId === selectedCategory)
-            .slice()
-            .sort((a, b) => getOrderValue(a) - getOrderValue(b));
-
-        const activeIndex = categoryLinks.findIndex(link => link.id === activeId);
-        const overIndex = categoryLinks.findIndex(link => link.id === overId);
-
-        if (activeIndex !== -1 && overIndex !== -1) {
-            const reorderedCategoryLinks = moveArrayItem<LinkItem>(categoryLinks, activeIndex, overIndex);
-            const updatedLinks = links.map(link => {
-                const reorderedIndex = reorderedCategoryLinks.findIndex(l => l.id === link.id);
-                if (reorderedIndex !== -1) {
-                    return { ...link, order: reorderedIndex };
-                }
-                return link;
-            });
-            updatedLinks.sort((a, b) => getOrderValue(a) - getOrderValue(b));
-            updateData(updatedLinks, categories);
+        const current = linksRef.current;
+        const updatedLinks = reorderLinksPreservingHidden(current, selectedCategory, activeId, overId, visibleOrderedIds);
+        if (updatedLinks !== current) {
+            updateData(updatedLinks, categoriesRef.current);
         }
-    }, [links, categories, updateData]);
+    }, [updateData]);
+
+    const moveLinkToEdge = useCallback((linkId: string, edge: 'top' | 'bottom', selectedCategory: string, visibleOrderedIds?: string[]) => {
+        const current = linksRef.current;
+        const updatedLinks = moveCategoryLinkToEdge(current, selectedCategory, linkId, edge, visibleOrderedIds);
+        if (updatedLinks !== current) {
+            updateData(updatedLinks, categoriesRef.current);
+        }
+    }, [updateData]);
+
+    const sortCategoryLinks = useCallback((categoryId: string, preset: SortPreset, recentOrderIds: string[] = []) => {
+        const current = linksRef.current;
+        const updatedLinks = sortCategoryLinksByPreset(current, categoryId, preset, recentOrderIds);
+        if (updatedLinks !== current) {
+            updateData(updatedLinks, categoriesRef.current);
+        }
+    }, [updateData]);
 
     const reorderPinnedLinks = useCallback((activeId: string, overId: string) => {
         if (activeId === overId) return;
-
-        const pinnedLinksList = links
-            .filter(link => link.pinned)
-            .slice()
-            .sort((a, b) => {
-                if (a.pinnedOrder !== undefined && b.pinnedOrder !== undefined) {
-                    return a.pinnedOrder - b.pinnedOrder;
-                }
-                if (a.pinnedOrder !== undefined) return -1;
-                if (b.pinnedOrder !== undefined) return 1;
-                return a.createdAt - b.createdAt;
-            });
-        const activeIndex = pinnedLinksList.findIndex(link => link.id === activeId);
-        const overIndex = pinnedLinksList.findIndex(link => link.id === overId);
-
-        if (activeIndex !== -1 && overIndex !== -1) {
-            const reorderedPinnedLinks = moveArrayItem<LinkItem>(pinnedLinksList, activeIndex, overIndex);
-            const pinnedOrderMap = new Map<string, number>();
-            reorderedPinnedLinks.forEach((link, index) => {
-                pinnedOrderMap.set(link.id, index);
-            });
-
-            const updatedLinks = links.map(link => {
-                if (link.pinned) {
-                    return { ...link, pinnedOrder: pinnedOrderMap.get(link.id) };
-                }
-                return link;
-            });
-
-            updatedLinks.sort((a, b) => {
-                if (a.pinned && b.pinned) {
-                    return (a.pinnedOrder ?? 0) - (b.pinnedOrder ?? 0);
-                }
-                if (a.pinned) return -1;
-                if (b.pinned) return 1;
-                const aOrder = a.order !== undefined ? a.order : a.createdAt;
-                const bOrder = b.order !== undefined ? b.order : b.createdAt;
-                return aOrder - bOrder;
-            });
-            updateData(updatedLinks, categories);
+        const current = linksRef.current;
+        const updatedLinks = reorderPinnedLinksList(current, activeId, overId);
+        if (updatedLinks !== current) {
+            updateData(updatedLinks, categoriesRef.current);
         }
-    }, [links, categories, updateData]);
+    }, [updateData]);
+
+    const movePinnedLinkToEdge = useCallback((linkId: string, edge: 'top' | 'bottom') => {
+        const current = linksRef.current;
+        const updatedLinks = movePinnedLinkItemToEdge(current, linkId, edge);
+        if (updatedLinks !== current) {
+            updateData(updatedLinks, categoriesRef.current);
+        }
+    }, [updateData]);
 
     const deleteCategories = useCallback((catIds: string[]) => {
         const original = categoriesRef.current;
@@ -558,7 +517,10 @@ export const useDataStore = () => {
         emptyRecycleBin,
         togglePin,
         reorderLinks,
+        moveLinkToEdge,
+        sortCategoryLinks,
         reorderPinnedLinks,
+        movePinnedLinkToEdge,
         deleteCategory,
         deleteCategories,
         importData

@@ -189,10 +189,11 @@ test('legacy saved settings restore the large dashboard header with a bounded pi
   expect(bounds.total).toBeGreaterThan(bounds.visible);
   await expect(page.locator('#stream-section-all')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /置顶网站/ })).toHaveCount(0);
-  await page.getByRole('button', { name: '排序置顶' }).click();
+  await page.locator('.quick-links').getByRole('button', { name: '排序置顶' }).click();
   await page.getByRole('button', { name: '下移 Legacy link 0', exact: true }).click();
+  await expect(page.locator('.quick-rows b').first()).toContainText('Legacy link 1');
+  await page.getByRole('button', { name: '完成', exact: true }).click();
   await expect(page.locator('.quick-rows a').first()).toContainText('Legacy link 1');
-  await page.getByRole('button', { name: '保存排序', exact: true }).click();
 });
 
 test('wide card slider, outer gutter scrolling and search clear work together', async ({ page }) => {
@@ -808,10 +809,10 @@ test('sorting pinned links keeps large main grids progressively mounted', async 
   const initialCount = await mainCards.count();
   expect(initialCount).toBeLessThan(80);
 
-  await page.getByRole('button', { name: '排序置顶' }).click();
+  await page.getByRole('button', { name: '排序置顶' }).first().click();
   await expect(page.locator('.quick-sort-actions').first()).toBeVisible();
   expect(await mainCards.count()).toBeLessThan(80);
-  await expect(page.locator('.nav-header').getByRole('button', { name: '取消' })).toBeVisible();
+  await expect(page.locator('.nav-header').getByRole('button', { name: '完成' })).toBeVisible();
 });
 
 test('system font stack makes zero webfont requests and icon library loads lazily on demand', async ({ page }) => {
@@ -1094,4 +1095,108 @@ test('session-only credentials toggle migrates sync and view passwords to sessio
     sessionSync: 'persisted-sync',
     sessionView: 'persisted-view',
   });
+});
+
+test('category drag sorting auto-saves, supports undo, auto-sort, and touch-action none', async ({ page }) => {
+  await mockApi(page);
+  const categories = [{ id: 'sort-cat', name: 'Sort Cat', icon: 'Folder' }];
+  const links = [
+    { id: 's1', title: 'Zeta', url: 'https://z.example', categoryId: 'sort-cat', createdAt: 1, order: 0 },
+    { id: 's2', title: 'Beta', url: 'https://b.example', categoryId: 'sort-cat', createdAt: 2, order: 1 },
+    { id: 's3', title: 'Alpha', url: 'https://a.example', categoryId: 'sort-cat', createdAt: 3, order: 2 },
+  ];
+  await page.addInitScript(({ settingsKey, dataKey, onboardingKey, settings, data }) => {
+    if (sessionStorage.getItem('__sort_e2e_seeded')) return;
+    sessionStorage.setItem('__sort_e2e_seeded', '1');
+    localStorage.setItem(onboardingKey, '1');
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+    localStorage.setItem(dataKey, JSON.stringify(data));
+  }, {
+    settingsKey: SITE_SETTINGS_KEY,
+    dataKey: LOCAL_STORAGE_KEY,
+    onboardingKey: ONBOARDING_DONE_KEY,
+    settings: { ...seedSettings, navigationLayout: 'stream' },
+    data: { categories, links },
+  });
+
+  await page.goto('/');
+  const sec = page.locator('#stream-section-sort-cat');
+  await expect(sec.locator('h3')).toHaveText(['Zeta', 'Beta', 'Alpha']);
+
+  await sec.getByRole('button', { name: '排序', exact: true }).click();
+  const cards = sec.locator('[role="button"]');
+  await expect(cards).toHaveCount(3);
+  const touchAction = await cards.first().evaluate((el) => getComputedStyle(el).touchAction);
+  expect(touchAction).toBe('none');
+
+  // Drag first card onto third card
+  const from = await cards.nth(0).boundingBox();
+  const to = await cards.nth(2).boundingBox();
+  expect(from && to).toBeTruthy();
+  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from!.x + from!.width / 2 + 12, from!.y + from!.height / 2, { steps: 3 });
+  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 10 });
+  await page.mouse.up();
+  // @dnd-kit PointerSensor keeps a 50ms document click-capture guard after drag end
+  await page.waitForTimeout(80);
+
+  await expect(sec.locator('h3')).toHaveText(['Beta', 'Alpha', 'Zeta']);
+  // Undo rolls back to snapshot before entering sort mode
+  await sec.getByRole('button', { name: '撤销' }).click();
+  await expect(sec.locator('h3')).toHaveText(['Zeta', 'Beta', 'Alpha']);
+
+  // Enter sort again, run auto-sort by title, then reload immediately without clicking save
+  await sec.getByRole('button', { name: '排序', exact: true }).click();
+  await sec.getByRole('button', { name: '自动排序' }).click();
+  await page.getByRole('menuitem', { name: '按标题 A-Z' }).click();
+  await expect(sec.locator('h3')).toHaveText(['Alpha', 'Beta', 'Zeta']);
+
+  await page.reload();
+  await expect(page.locator('#stream-section-sort-cat h3')).toHaveText(['Alpha', 'Beta', 'Zeta']);
+});
+
+test('single-category parent with children exposes inline sort controls and common category move persists', async ({ page }) => {
+  await mockApi(page);
+  const categories = [
+    { id: 'common', name: '常用推荐', icon: 'Star' },
+    { id: 'parent', name: '开发工具', icon: 'Code' },
+    { id: 'child', name: '前端框架', icon: 'Layout', parentId: 'parent' },
+  ];
+  const links = [
+    { id: 'p1', title: 'ParentOne', url: 'https://p1.example', categoryId: 'parent', createdAt: 1, order: 0 },
+    { id: 'p2', title: 'ParentTwo', url: 'https://p2.example', categoryId: 'parent', createdAt: 2, order: 1 },
+    { id: 'c1', title: 'React', url: 'https://react.example', categoryId: 'child', createdAt: 3, order: 0 },
+    { id: 'c2', title: 'Vue', url: 'https://vue.example', categoryId: 'child', createdAt: 4, order: 1 },
+  ];
+  await page.addInitScript(({ settingsKey, dataKey, onboardingKey, settings, data }) => {
+    if (sessionStorage.getItem('__cat_sort_e2e_seeded')) return;
+    sessionStorage.setItem('__cat_sort_e2e_seeded', '1');
+    localStorage.setItem(onboardingKey, '1');
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+    localStorage.setItem(dataKey, JSON.stringify(data));
+  }, {
+    settingsKey: SITE_SETTINGS_KEY,
+    dataKey: LOCAL_STORAGE_KEY,
+    onboardingKey: ONBOARDING_DONE_KEY,
+    settings: { ...seedSettings, navigationLayout: 'single' },
+    data: { categories, links },
+  });
+
+  await page.goto('/');
+  await page.locator('aside').getByText('开发工具').click();
+  // Both own links group and child subgroup should expose sort buttons
+  const sortButtons = page.locator('#ynav-main-scroll').getByRole('button', { name: '排序', exact: true });
+  await expect(sortButtons).toHaveCount(2);
+
+  // Move 'common' down in CategoryManagerModal and confirm it stays moved after reload
+  await page.locator('aside').getByRole('button', { name: /管理分类|分类管理/ }).first().click();
+  const modal = page.getByRole('dialog');
+  await expect(modal.locator('button[title="拖动同级排序"]').first()).toBeVisible();
+  await modal.locator('button[title="下移（同级内）"]').first().click();
+  await page.waitForTimeout(250);
+  await page.reload();
+  await page.locator('aside').getByRole('button', { name: /管理分类|分类管理/ }).first().click();
+  const firstCatText = await page.getByRole('dialog').locator('span.font-medium.truncate').first().innerText();
+  expect(firstCatText).toContain('开发工具');
 });
