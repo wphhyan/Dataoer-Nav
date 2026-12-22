@@ -5,8 +5,10 @@ import {
   LOCAL_STORAGE_KEY,
   ONBOARDING_DONE_KEY,
   PRIVATE_VAULT_KEY,
+  SESSION_ONLY_CREDENTIALS_KEY,
   SITE_SETTINGS_KEY,
   SYNC_PASSWORD_KEY,
+  VIEW_PASSWORD_KEY,
 } from '../src/utils/constants';
 import { encryptPrivateVault } from '../src/utils/privateVault';
 
@@ -1033,4 +1035,63 @@ test('app update banner displays in zh/en, dismisses, and reloads on click', asy
   const enBanner = page.getByRole('status').filter({ hasText: 'New version available' });
   await expect(enBanner).toBeVisible();
   await expect(enBanner.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
+});
+
+test('unlocking legacy v1 private vault transparently upgrades cipher to v2', async ({ page }) => {
+  await mockApi(page);
+  const v1Cipher = await encryptPrivateVault('upgrade-pass', {
+    links: [{ id: 'v1-link', title: 'Legacy Vault Link', url: 'https://vault.example/v1', categoryId: '__private__', createdAt: 1 }],
+  }, 'v1');
+  expect(v1Cipher.startsWith('v1.')).toBe(true);
+
+  await seedLocalState(page, { ...seedSettings, language: 'zh' });
+  await page.addInitScript(({ vaultKey, syncKey, cipher }) => {
+    localStorage.setItem('ynav_privacy_group_enabled', '1');
+    localStorage.setItem(vaultKey, cipher);
+    localStorage.setItem(syncKey, 'upgrade-pass');
+  }, { vaultKey: PRIVATE_VAULT_KEY, syncKey: SYNC_PASSWORD_KEY, cipher: v1Cipher });
+
+  await page.goto('/');
+  await page.locator('aside').getByRole('button', { name: /隐私分组/ }).click();
+  await page.getByPlaceholder('请输入密码').fill('upgrade-pass');
+  await page.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(page.locator('#ynav-main-scroll').getByText('Legacy Vault Link', { exact: true })).toBeVisible();
+
+  await expect.poll(async () => {
+    const stored = await page.evaluate((key) => localStorage.getItem(key) || '', PRIVATE_VAULT_KEY);
+    return stored.startsWith('v2.');
+  }).toBe(true);
+});
+
+test('session-only credentials toggle migrates sync and view passwords to sessionStorage', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'zh' });
+  await page.addInitScript(({ syncKey, viewKey }) => {
+    localStorage.setItem(syncKey, 'persisted-sync');
+    localStorage.setItem(viewKey, 'persisted-view');
+  }, { syncKey: SYNC_PASSWORD_KEY, viewKey: VIEW_PASSWORD_KEY });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '设置' });
+  await dialog.getByRole('button', { name: /数据管理|数据/ }).click();
+  const checkbox = dialog.getByRole('checkbox', { name: /仅本次会话记住同步密码与访问密码/ });
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+
+  const afterToggle = await page.evaluate(({ syncKey, viewKey, flagKey }) => ({
+    flag: localStorage.getItem(flagKey),
+    localSync: localStorage.getItem(syncKey),
+    localView: localStorage.getItem(viewKey),
+    sessionSync: sessionStorage.getItem(syncKey),
+    sessionView: sessionStorage.getItem(viewKey),
+  }), { syncKey: SYNC_PASSWORD_KEY, viewKey: VIEW_PASSWORD_KEY, flagKey: SESSION_ONLY_CREDENTIALS_KEY });
+
+  expect(afterToggle).toEqual({
+    flag: '1',
+    localSync: null,
+    localView: null,
+    sessionSync: 'persisted-sync',
+    sessionView: 'persisted-view',
+  });
 });

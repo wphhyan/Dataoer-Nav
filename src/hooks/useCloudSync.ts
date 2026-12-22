@@ -20,7 +20,8 @@ import {
   VIEW_PASSWORD_KEY,
   getDeviceId
 } from '../utils/constants';
-import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage, safeSetStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
+import { getStoredCredential, removeStoredCredential, setStoredCredential } from '../utils/credentialStorage';
 import { translate } from '../i18n';
 import { getSyncRetryDelay, isRetryableSyncStatus } from '../utils/syncTransport';
 
@@ -88,10 +89,10 @@ export function useCloudSync({
   const prevSyncedInputsRef = useRef<readonly unknown[] | null>(null);
   const syncPasswordRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncPasswordRefreshIdRef = useRef(0);
-  const lastSyncPasswordRef = useRef((safeGetStorage(SYNC_PASSWORD_KEY) || '').trim());
+  const lastSyncPasswordRef = useRef(getStoredCredential(SYNC_PASSWORD_KEY).trim());
   const viewPasswordRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewPasswordRefreshIdRef = useRef(0);
-  const lastViewPasswordRef = useRef((safeGetStorage(VIEW_PASSWORD_KEY) || '').trim());
+  const lastViewPasswordRef = useRef(getStoredCredential(VIEW_PASSWORD_KEY).trim());
   const isSyncPasswordRefreshingRef = useRef(false);
 
   const getLocalSyncMeta = useCallback((): SyncMetadata | null => {
@@ -289,7 +290,7 @@ export function useCloudSync({
     const trimmed = password.trim();
     if (!trimmed) return { ok: false, error: translate('cloudSync.authRequired') };
 
-    safeSetStorage(SYNC_PASSWORD_KEY, trimmed);
+    setStoredCredential(SYNC_PASSWORD_KEY, trimmed);
     lastSyncPasswordRef.current = trimmed;
 
     const cloudData = await pullFromCloud();
@@ -311,7 +312,7 @@ export function useCloudSync({
       return { ok: true };
     }
 
-    safeRemoveStorage(SYNC_PASSWORD_KEY);
+    removeStoredCredential(SYNC_PASSWORD_KEY);
     lastSyncPasswordRef.current = '';
     if (status === 401) return { ok: false, error: translate('cloudSync.wrongPassword') };
     if (status === 0) return { ok: false, error: translate('cloudSync.unreachable') };

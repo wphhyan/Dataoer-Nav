@@ -454,6 +454,8 @@ export const enMessages: Record<string, string> = {
   'settings.data.viewPasswordPlaceholder': 'No password set',
   'settings.data.viewPasswordHelpPrefix': 'Used in webmaster mode to unlock hidden content read-only. Set the ',
   'settings.data.viewPasswordHelpSuffix': ' environment variable in Cloudflare to enable it.',
+  'settings.data.sessionOnlyCredentials': 'Keep sync and view passwords for this session only',
+  'settings.data.sessionOnlyCredentialsHint': 'Stores passwords in sessionStorage for this tab only and clears them when the tab closes, reducing exposure on shared devices.',
   'settings.data.status.synced': 'Synced',
   'settings.data.status.syncing': 'Syncing',
   'settings.data.status.pending': 'Pending',

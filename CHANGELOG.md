@@ -2,6 +2,15 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.6] - 2026-12-22
+
+### 本地凭据增强
+- 隐私分组加密升级至 `v2` 格式：采用 OWASP 推荐的 PBKDF2-HMAC-SHA256 **600,000 次**迭代（原 `v1` 为 100,000 次），完全兼容读取旧版 `v1` 密文；用户成功解锁旧金库时在本地透明重加密升级为 `v2` 并更新状态（升级异常不阻断解锁）。
+- 新增 `src/utils/credentialStorage.ts`，统一收口 `SYNC_PASSWORD` 与 `VIEW_PASSWORD` 读写路径；在「设置 → 数据」新增「仅本次会话记住同步密码与访问密码」开关（支持中英文，默认关闭兼容旧习惯），开启后密码立即迁移至 `sessionStorage` 并清除 `localStorage` 残留，关闭标签页即自动失效；关闭开关时自动迁回。
+- 新增 `tests/credentialsAndVault.test.mjs`（2 项单元测试）及 2 项 Playwright 端到端测试；通过 119 项单元/Worker 测试与 51 项 Playwright 端到端测试。
+
+完整提交记录：[v0.6.5...v0.6.6 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.5...v0.6.6)
+
 ## [v0.6.5] - 2026-12-22
 
 ### 写入安全与密码防爆破

@@ -6,7 +6,8 @@ import {
   VIEW_PASSWORD_KEY,
   WEBMASTER_UNLOCKED_KEY
 } from '../utils/constants';
-import { safeGetSession, safeGetStorage, safeRemoveSession, safeSetSession } from '../utils/storage';
+import { safeGetSession, safeRemoveSession, safeSetSession } from '../utils/storage';
+import { getStoredCredential } from '../utils/credentialStorage';
 import { buildAuthHeaders } from '../utils/authHeaders';
 import { translate } from '../i18n';
 import { fetchSyncJson } from '../utils/syncTransport';
@@ -74,8 +75,8 @@ export function useWebmasterAuth({ isLoaded, notify }: UseWebmasterAuthOptions) 
   const isReadOnly = remoteSiteMode === 'webmaster' && !webmasterUnlocked;
   const isWebmasterSite = remoteSiteMode === 'webmaster';
   const hasRevealCredential = !!(
-    (safeGetStorage(VIEW_PASSWORD_KEY) || '').trim()
-    || (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim()
+    getStoredCredential(VIEW_PASSWORD_KEY).trim()
+    || getStoredCredential(SYNC_PASSWORD_KEY).trim()
     || webmasterUnlocked
   );
   const canRevealHidden = isWebmasterSite

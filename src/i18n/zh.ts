@@ -454,6 +454,8 @@ export const zhMessages: Record<string, string> = {
   'settings.data.viewPasswordPlaceholder': '未设置密码',
   'settings.data.viewPasswordHelpPrefix': '站长模式下可用于“只读解锁隐藏内容”。在 Cloudflare 后台设置 ',
   'settings.data.viewPasswordHelpSuffix': ' 环境变量后生效。',
+  'settings.data.sessionOnlyCredentials': '仅本次会话记住同步密码与访问密码',
+  'settings.data.sessionOnlyCredentialsHint': '开启后密码仅存于当前标签页的会话存储（sessionStorage），关闭标签页即自动清除，降低共享设备残留风险。',
   'settings.data.status.synced': '已同步',
   'settings.data.status.syncing': '同步中',
   'settings.data.status.pending': '待同步',

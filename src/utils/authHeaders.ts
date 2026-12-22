@@ -1,5 +1,5 @@
 import { SYNC_PASSWORD_KEY, VIEW_PASSWORD_KEY } from './constants';
-import { safeGetStorage } from './storage';
+import { getStoredCredential } from './credentialStorage';
 
 export interface AuthHeaderOptions {
   includeJson?: boolean;
@@ -17,12 +17,12 @@ export function buildAuthHeaders({
   if (includeJson) {
     headers['Content-Type'] = 'application/json';
   }
-  const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
+  const syncPassword = getStoredCredential(SYNC_PASSWORD_KEY).trim();
   if (syncPassword) {
     headers['X-Sync-Password'] = syncPassword;
   }
   if (includeViewPassword) {
-    const viewPassword = (safeGetStorage(VIEW_PASSWORD_KEY) || '').trim();
+    const viewPassword = getStoredCredential(VIEW_PASSWORD_KEY).trim();
     if (viewPassword) {
       headers['X-View-Password'] = viewPassword;
     }

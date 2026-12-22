@@ -31,7 +31,8 @@ import {
     getDeviceInfo
 } from '../utils/constants';
 import { buildAuthHeaders } from '../utils/authHeaders';
-import { safeGetJsonStorage, safeGetStorage, safeRemoveStorage, safeSetJsonStorage, safeSetStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeRemoveStorage, safeSetJsonStorage, safeSetStorage } from '../utils/storage';
+import { getStoredCredential } from '../utils/credentialStorage';
 import { serializeOutboxEntry } from '../utils/localPersistence';
 import { mergeSyncData } from '../utils/syncDiff';
 import { translate } from '../i18n';
@@ -134,7 +135,7 @@ const getNetworkErrorMessage = (error: unknown): string => {
 
 const hasAutoSyncCredentials = (): boolean => {
     const host = typeof window === 'undefined' ? '' : window.location.hostname.toLowerCase();
-    return Boolean((safeGetStorage(SYNC_PASSWORD_KEY) || '').trim()) || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
+    return Boolean(getStoredCredential(SYNC_PASSWORD_KEY).trim()) || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
 };
 
 export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngineReturn {

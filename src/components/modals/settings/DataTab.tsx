@@ -3,7 +3,13 @@ import { Database, Upload, Download, HardDrive } from 'lucide-react';
 import { SiteSettings, SyncStatus } from '../../../types';
 import { SYNC_API_ENDPOINT, SYNC_META_KEY, SYNC_PASSWORD_KEY, VIEW_PASSWORD_KEY } from '../../../utils/constants';
 import { buildAuthHeaders } from '../../../utils/authHeaders';
-import { estimateLocalStorageUsage, formatStorageBytes, safeGetJsonStorage, safeGetStorage, safeSetStorage } from '../../../utils/storage';
+import { estimateLocalStorageUsage, formatStorageBytes, safeGetJsonStorage } from '../../../utils/storage';
+import {
+    getStoredCredential,
+    isSessionOnlyCredentialsEnabled,
+    setSessionOnlyCredentialsEnabled,
+    setStoredCredential
+} from '../../../utils/credentialStorage';
 import { fetchSyncJson, SyncTimeoutError } from '../../../utils/syncTransport';
 import { BackupItem, LocalSyncMeta, RemoteAuthInfo, RemoteSyncInfo } from './data/types';
 import SyncCredentialsCard from './data/SyncCredentialsCard';
@@ -84,8 +90,9 @@ const DataTab: React.FC<DataTabProps> = ({
     onWebmasterUnlockedChange
 }) => {
     const { t } = useI18n();
-    const [password, setPassword] = useState(() => safeGetStorage(SYNC_PASSWORD_KEY) || '');
-    const [viewPassword, setViewPassword] = useState(() => safeGetStorage(VIEW_PASSWORD_KEY) || '');
+    const [password, setPassword] = useState(() => getStoredCredential(SYNC_PASSWORD_KEY));
+    const [viewPassword, setViewPassword] = useState(() => getStoredCredential(VIEW_PASSWORD_KEY));
+    const [sessionOnlyCredentials, setSessionOnlyCredentials] = useState(() => isSessionOnlyCredentialsEnabled());
     const [backups, setBackups] = useState<BackupItem[]>([]);
     const [isLoadingBackups, setIsLoadingBackups] = useState(false);
     const [backupError, setBackupError] = useState<string | null>(null);
@@ -107,14 +114,19 @@ const DataTab: React.FC<DataTabProps> = ({
 
     const handlePasswordChange = (newVal: string) => {
         setPassword(newVal);
-        safeSetStorage(SYNC_PASSWORD_KEY, newVal);
+        setStoredCredential(SYNC_PASSWORD_KEY, newVal);
         onSyncPasswordChange(newVal);
     };
 
     const handleViewPasswordChange = (newVal: string) => {
         setViewPassword(newVal);
-        safeSetStorage(VIEW_PASSWORD_KEY, newVal);
+        setStoredCredential(VIEW_PASSWORD_KEY, newVal);
         onViewPasswordChange(newVal);
+    };
+
+    const handleSessionOnlyChange = (enabled: boolean) => {
+        setSessionOnlyCredentials(enabled);
+        setSessionOnlyCredentialsEnabled(enabled);
     };
 
     const getAuthHeaders = useCallback(() => buildAuthHeaders({ includeJson: true, includeViewPassword: true }), []);
@@ -239,8 +251,10 @@ const DataTab: React.FC<DataTabProps> = ({
                 <SyncCredentialsCard
                     password={password}
                     viewPassword={viewPassword}
+                    sessionOnly={sessionOnlyCredentials}
                     onPasswordChange={handlePasswordChange}
                     onViewPasswordChange={handleViewPasswordChange}
+                    onSessionOnlyChange={handleSessionOnlyChange}
                 />
 
                 <SyncStatusCard

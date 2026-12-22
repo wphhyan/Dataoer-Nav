@@ -4,10 +4,20 @@ export interface PrivateVaultPayload {
   links: LinkItem[];
 }
 
-const VAULT_VERSION = 'v1';
+export type PrivateVaultVersion = 'v1' | 'v2';
+
+export interface DecryptedPrivateVaultResult {
+  payload: PrivateVaultPayload;
+  version: PrivateVaultVersion;
+  needsUpgrade: boolean;
+}
+
+export const VAULT_VERSION_V1: PrivateVaultVersion = 'v1';
+export const VAULT_VERSION_V2: PrivateVaultVersion = 'v2';
+export const PBKDF2_ITERATIONS_V1 = 100_000;
+export const PBKDF2_ITERATIONS_V2 = 600_000;
 const SALT_LENGTH = 16;
 const IV_LENGTH = 12;
-const PBKDF2_ITERATIONS = 100000;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -30,7 +40,11 @@ const fromBase64 = (value: string) => {
   return bytes;
 };
 
-const deriveKey = async (password: string, salt: Uint8Array) => {
+const getIterationsForVersion = (version: PrivateVaultVersion): number => (
+  version === VAULT_VERSION_V2 ? PBKDF2_ITERATIONS_V2 : PBKDF2_ITERATIONS_V1
+);
+
+const deriveKey = async (password: string, salt: Uint8Array, iterations: number) => {
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
     encoder.encode(password),
@@ -42,7 +56,7 @@ const deriveKey = async (password: string, salt: Uint8Array) => {
     {
       name: 'PBKDF2',
       salt,
-      iterations: PBKDF2_ITERATIONS,
+      iterations,
       hash: 'SHA-256'
     },
     keyMaterial,
@@ -52,28 +66,50 @@ const deriveKey = async (password: string, salt: Uint8Array) => {
   );
 };
 
-export const encryptPrivateVault = async (password: string, payload: PrivateVaultPayload) => {
+export const encryptPrivateVault = async (
+  password: string,
+  payload: PrivateVaultPayload,
+  version: PrivateVaultVersion = VAULT_VERSION_V2
+) => {
   const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
   const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH));
-  const key = await deriveKey(password, salt);
+  const key = await deriveKey(password, salt, getIterationsForVersion(version));
   const encoded = encoder.encode(JSON.stringify(payload));
   const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
-  return `${VAULT_VERSION}.${toBase64(salt)}.${toBase64(iv)}.${toBase64(encrypted)}`;
+  return `${version}.${toBase64(salt)}.${toBase64(iv)}.${toBase64(encrypted)}`;
 };
 
-export const decryptPrivateVault = async (password: string, cipherText: string): Promise<PrivateVaultPayload> => {
-  const [version, saltB64, ivB64, dataB64] = cipherText.split('.');
-  if (version !== VAULT_VERSION || !saltB64 || !ivB64 || !dataB64) {
+export const decryptPrivateVaultWithMeta = async (
+  password: string,
+  cipherText: string
+): Promise<DecryptedPrivateVaultResult> => {
+  const [rawVersion, saltB64, ivB64, dataB64] = cipherText.split('.');
+  if (
+    (rawVersion !== VAULT_VERSION_V1 && rawVersion !== VAULT_VERSION_V2)
+    || !saltB64
+    || !ivB64
+    || !dataB64
+  ) {
     throw new Error('Invalid vault payload');
   }
+  const version: PrivateVaultVersion = rawVersion;
   const salt = fromBase64(saltB64);
   const iv = fromBase64(ivB64);
   const data = fromBase64(dataB64);
-  const key = await deriveKey(password, salt);
+  const key = await deriveKey(password, salt, getIterationsForVersion(version));
   const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
   const parsed = JSON.parse(decoder.decode(decrypted)) as PrivateVaultPayload;
-  if (!parsed || !Array.isArray(parsed.links)) {
-    return { links: [] };
-  }
-  return parsed;
+  const payload: PrivateVaultPayload = !parsed || !Array.isArray(parsed.links)
+    ? { links: [] }
+    : parsed;
+  return {
+    payload,
+    version,
+    needsUpgrade: version === VAULT_VERSION_V1
+  };
+};
+
+export const decryptPrivateVault = async (password: string, cipherText: string): Promise<PrivateVaultPayload> => {
+  const result = await decryptPrivateVaultWithMeta(password, cipherText);
+  return result.payload;
 };

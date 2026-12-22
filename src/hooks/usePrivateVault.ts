@@ -11,7 +11,8 @@ import {
   PRIVACY_SESSION_UNLOCKED_KEY,
   SYNC_PASSWORD_KEY
 } from '../utils/constants';
-import { decryptPrivateVault, encryptPrivateVault } from '../utils/privateVault';
+import { decryptPrivateVault, decryptPrivateVaultWithMeta, encryptPrivateVault } from '../utils/privateVault';
+import { getStoredCredential } from '../utils/credentialStorage';
 import { sanitizeLinkRoutes } from '../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
@@ -98,7 +99,7 @@ export function usePrivateVault({
     if (useSeparatePrivacyPassword) {
       return (safeGetStorage(PRIVACY_PASSWORD_KEY) || '').trim();
     }
-    return (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
+    return getStoredCredential(SYNC_PASSWORD_KEY).trim();
   }, [useSeparatePrivacyPassword]);
 
   const handleUnlockPrivateVault = useCallback(async (input?: string) => {
@@ -109,7 +110,7 @@ export function usePrivateVault({
     }
 
     if (!useSeparatePrivacyPassword) {
-      const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
+      const syncPassword = getStoredCredential(SYNC_PASSWORD_KEY).trim();
       if (!syncPassword) {
         notify(translate('privateVault.needSyncPassword'), 'warning');
         return false;
@@ -131,12 +132,22 @@ export function usePrivateVault({
     }
 
     try {
-      const payload = await decryptPrivateVault(password, privateVaultCipher);
-      setPrivateLinks(payload.links || []);
+      const { payload, needsUpgrade } = await decryptPrivateVaultWithMeta(password, privateVaultCipher);
+      const nextLinks = payload.links || [];
+      setPrivateLinks(nextLinks);
       setIsPrivateUnlocked(true);
       setPrivateVaultPassword(password);
       if (privacyAutoUnlockEnabled) {
         safeSetSession(PRIVACY_SESSION_UNLOCKED_KEY, '1');
+      }
+      if (needsUpgrade) {
+        try {
+          const upgradedCipher = await encryptPrivateVault(password, { links: nextLinks });
+          safeSetStorage(PRIVATE_VAULT_KEY, upgradedCipher);
+          setPrivateVaultCipher(upgradedCipher);
+        } catch {
+          // 透明升级失败不阻断本次解锁，下次解锁仍可重试
+        }
       }
       return true;
     } catch {
@@ -189,7 +200,7 @@ export function usePrivateVault({
     const { useSeparatePassword, oldPassword, newPassword } = payload;
     const trimmedOld = oldPassword.trim();
     const trimmedNew = newPassword.trim();
-    const syncPassword = (safeGetStorage(SYNC_PASSWORD_KEY) || '').trim();
+    const syncPassword = getStoredCredential(SYNC_PASSWORD_KEY).trim();
 
     if (!trimmedOld || !trimmedNew) {
       notify(translate('privateVault.fillOldAndNew'), 'warning');

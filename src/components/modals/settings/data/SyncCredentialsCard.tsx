@@ -5,15 +5,19 @@ import { useI18n } from '../../../../i18n';
 interface SyncCredentialsCardProps {
     password: string;
     viewPassword: string;
+    sessionOnly: boolean;
     onPasswordChange: (value: string) => void;
     onViewPasswordChange: (value: string) => void;
+    onSessionOnlyChange: (enabled: boolean) => void;
 }
 
 const SyncCredentialsCard: React.FC<SyncCredentialsCardProps> = ({
     password,
     viewPassword,
+    sessionOnly,
     onPasswordChange,
-    onViewPasswordChange
+    onViewPasswordChange,
+    onSessionOnlyChange
 }) => {
     const { t } = useI18n();
     const [showPassword, setShowPassword] = useState(false);
@@ -83,6 +87,25 @@ const SyncCredentialsCard: React.FC<SyncCredentialsCardProps> = ({
                 <p className="text-[10px] text-green-600/80 dark:text-green-400/80 mt-1.5 leading-relaxed">
                     {t('settings.data.viewPasswordHelpPrefix')}<code>VIEW_PASSWORD</code>{t('settings.data.viewPasswordHelpSuffix')}
                 </p>
+            </div>
+
+            <div className="mt-3 pt-3 border-t border-green-200/70 dark:border-green-800/40">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                        type="checkbox"
+                        checked={sessionOnly}
+                        onChange={(e) => onSessionOnlyChange(e.target.checked)}
+                        className="mt-0.5 h-3.5 w-3.5 rounded border-green-300 dark:border-green-700 text-accent focus:ring-accent/30"
+                    />
+                    <span className="flex-1 min-w-0">
+                        <span className="block text-xs font-medium text-green-800 dark:text-green-200">
+                            {t('settings.data.sessionOnlyCredentials')}
+                        </span>
+                        <span className="block text-[10px] text-green-600/80 dark:text-green-400/80 mt-0.5 leading-relaxed">
+                            {t('settings.data.sessionOnlyCredentialsHint')}
+                        </span>
+                    </span>
+                </label>
             </div>
         </div>
     );
