@@ -2,6 +2,21 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.6.0] - 2026-12-22
+
+### 部署运维自动化与双语文档
+- 新增 4 条开箱即用的运维与部署命令：
+  - `npm run doctor`：检查 Node 版本、依赖、锁文件版本同步、`.gitignore` 保护、Wrangler 配置与构建状态（支持 `--json` / `--auth`）。
+  - `npm run setup`：交互或非交互生成未跟踪的 `wrangler.local.toml`，默认拒绝覆盖已有配置（须显式 `--force`），自动校验 Worker 名称与 32 位 KV ID。
+  - `npm run deploy:check`：部署前自动校验版本同步、真实 KV ID、`dist/` 产物并执行 `wrangler deploy --dry-run`（支持 `--template` / `--build` / `--json`）。
+  - `npm run verify`：部署后自动验收线上首页、入口 JS 哈希与版本号、`sw.js` 缓存策略、`whoami` 与 `/api/v1/feed` 鉴权（支持 `--json`）。
+- 新增项目级 [AGENTS.md](AGENTS.md)，为接手项目的 AI 助手明确架构边界、标准命令、敏感信息护栏、人工确认节点及已移除功能防回归清单。
+- 仓库 README 升级为双语可切换：默认中文 [README.md](README.md) 与完整英文 [README_EN.md](README_EN.md) 顶部互切，并同步更新功能说明（标明标签默认关闭、零 Web 字体、最近访问与本地存储用量）及自动化部署清单。
+- GitHub Actions CI 新增 `npm run doctor && npm run deploy:check -- --template` 预检步骤。
+- 通过 104 项单元/Worker 测试与 44 项 Playwright 端到端测试。
+
+完整提交记录：[v0.5.7...v0.6.0 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.5.7...v0.6.0)
+
 ## [v0.5.7] - 2026-12-22
 
 ### 数据可靠性与存储写入优化

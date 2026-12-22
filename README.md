@@ -1,5 +1,9 @@
 # Dataoer Nav
 
+<p align="left">
+  <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
+</p>
+
 [![CI](https://img.shields.io/github/actions/workflow/status/wphhyan/Dataoer-Nav/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/wphhyan/Dataoer-Nav/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wphhyan/Dataoer-Nav?label=Release&logo=github&logoColor=white)](https://github.com/wphhyan/Dataoer-Nav/releases)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
@@ -22,7 +26,9 @@
 
 Dataoer Nav 是一个运行在 Cloudflare Workers Static Assets 与 Cloudflare KV 之上的个人导航工作台，采用本地优先（Local-First）数据流与无外置数据库架构，兼顾毫秒级本地响应、多端增量同步与公开只读展示。
 
-版本变更记录见 [CHANGELOG.md](CHANGELOG.md) 与 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases)。
+版本变更记录见 [CHANGELOG.md](CHANGELOG.md) 与 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases)；面向 AI 编程/运维助手的项目规范见 [AGENTS.md](AGENTS.md)。
+
+**目录**：[界面预览](#界面预览) · [架构与数据流](#架构与数据流) · [核心设计](#核心设计) · [🚀 快速上手与部署](#-快速上手与部署) · [目录结构](#目录结构) · [开源协议与来源](#开源协议与来源)
 
 ## 界面预览
 
@@ -79,21 +85,23 @@ flowchart LR
 ## 核心设计
 
 * **本地优先与防冲突同步**
-  * 链接、分类、搜索配置与主题状态默认落盘浏览器本地，界面操作零等待；变更后以 3 秒防抖串行推送至云端，页面关闭或切到后台时自动兜底刷出待同步队列。
-  * 每次同步携带设备指纹与单调递增版本号，遇到版本冲突时保留现场并弹出本地/云端仲裁弹窗；备份快照利用 KV 原生 `metadata` 存储元信息，列表读取不再产生 N+1 次额外查询。
+  * 链接、分类、搜索配置与主题状态默认落盘浏览器本地，界面操作零等待；高频编辑自动合并并在空闲时段写入本地，页面刷新、关闭或切到后台时同步强制刷盘防丢数据，同时在「设置 → 数据」展示浏览器本地存储空间占用与分级预警。
+  * 变更后以 3 秒防抖串行推送至云端并复用单次序列化签名；每次同步携带设备指纹与单调递增版本号，遇到多设备并发冲突时保留现场、自动备份被覆盖一侧并弹出本地/云端/合并仲裁弹窗；备份快照利用 KV 原生 `metadata` 存储元信息，列表读取不再产生 N+1 次额外查询。
 * **分层鉴权与隐私隔离**
   * 支持个人模式与公开只读的站长模式；写接口密码 `SYNC_PASSWORD` 与只读解锁隐藏内容密码 `VIEW_PASSWORD` 均在服务端通过 SHA-256 摘要常量时间比对校验（分别通过请求头 `X-Sync-Password`、`X-View-Password` 传递）。
   * 写鉴权采用 fail-closed：未配置 `SYNC_PASSWORD` 时线上写入与同步一律拒绝，仅 localhost 本地开发保留免密码写入；个人模式未解锁时显示同步密码引导页，而不是示例数据。
   * 站长只读模式下服务端自动剥离 `aiConfig`、`privateVault`、`meta.deviceId` / `browser` / `os` 及隐藏分类的整条子孙链路；隐私分组采用浏览器端 PBKDF2-SHA256（100,000 次迭代）派生密钥与 AES-256-GCM 加密后同步。
 * **按需拆包与全链路安全边界**
-  * 首屏预加载业务入口与 React 运行时，默认分类图标随入口加载，其他 Lucide 图标按名称分组加载；拖拽排序（`@dnd-kit`）与管理弹窗在使用时加载，字体资源仅保留 `.woff2` 格式。
-  * 导航链接达到 200 条时，浏览界面按视口分批挂载卡片，滚动到新的区块时提前加载；排序和批量编辑保留完整卡片列表。
+  * 全站统一采用系统字体栈、零 Web 字体请求；默认分类图标随入口加载，其余 Lucide 图标按名称分组按需加载；设置中心 6 个标签页、第三方图标库浏览器、拖拽排序（`@dnd-kit`）与管理弹窗均按需懒加载。
+  * 导航链接达到 200 条时，浏览界面按视口分批挂载卡片，滚动到新的区块时提前加载；排序置顶时主列表仍保持渐进挂载。
   * 瀑布流分类导航瞬间对齐实际标题，点击折叠分类自动展开对应层级，分批渲染期间短时校正布局位移，并为末尾分类保留必要的滚动空间。
   * 上传自定义图标时前端自动按最长边 128px 等比缩放并择优压缩为 WebP 或 PNG；站内外链接、书签导入与重定向在全链路拦截危险协议并保留内网裸端口地址；同源 `/favicon/<host>` 代理强制 `X-Content-Type-Options: nosniff` 与 `Content-Security-Policy: sandbox`。
 * **自适应导航与交互**
-  * 支持可调主页面与卡片宽度、深色模式、顶部置顶链接及最近访问列表，搜索框支持一键清空，页面两侧空白区均可滚动主内容区。
+  * 支持可调主页面与卡片宽度、深色模式、顶部置顶链接及本机持久化的最近访问列表（最多 20 条、可滚动、支持一键清空，不记录隐藏与隐私分组链接），搜索框支持一键清空，页面两侧空白区均可滚动主内容区。
+  * 移动端顶部工具栏精简为菜单、站点名、搜索、添加与「更多（⋯）」，保留长站点名显示空间，且切换移动端搜索框时保持当前「站内 / 站外」模式不变。
 * **检索与原生 AI 简介补全**
-  * 链接支持标签（最多 20 个/条）与 AND/OR 筛选；站内和已解锁隐私分组搜索复用内存索引，按标题、标签、描述、备注、URL、线路分级计算相关度，支持全拼 / 首字母匹配。空格、逗号或顿号表示同时匹配所有词，`|` 表示匹配任一组合，双引号表示精确短语；结果高亮匹配内容，并显示隐藏字段的命中片段。
+  * 🏷️ **标签功能默认关闭**，可在「设置 → 外观 → 显示链接标签」按需开启（最多 20 个/条，支持 AND/OR 筛选）；关闭时保留已有标签数据，界面与搜索不显示也不匹配隐藏标签。
+  * 站内和已解锁隐私分组搜索复用内存索引，按标题、描述、备注、URL、线路（及开启后的标签）分级计算相关度，支持全拼 / 首字母匹配。空格、逗号或顿号表示同时匹配所有词，`|` 表示匹配任一组合，双引号表示精确短语；结果高亮匹配内容，并显示隐藏字段的命中片段。
   * `⌘K` / `Ctrl+K` 打开命令面板，可跳转分类、切换主题与视图、导入导出、执行巡检或直接站内/站外搜索；同时支持 `/`、`N`、`1–9`、`?`、`Esc` 快捷键。
   * AI 模块通过原生 `fetch` 连接第三方 OpenAI 兼容接口；AI 批量整理先生成描述、标签、分类建议，预览确认后才写入，并提供 Ollama / LM Studio 本机模型预设。
 * **工作区、可选组件与国际化**
@@ -118,7 +126,16 @@ flowchart LR
 
 ## 🚀 快速上手与部署
 
-> **🤖 可以直接把这个仓库丢给你的 Agent 来部署，不必自己逐条研究参数；不过 Cloudflare 登录授权、确认 Worker 名称、设置同步密码和首次浏览器解锁等步骤，需要你本人确认或操作。**
+> **🤖 可以直接把这个仓库丢给你的 Agent 来部署，不必自己逐条研究参数；不过 Cloudflare 登录授权、确认 Worker 名称、设置同步密码和首次浏览器解锁等步骤，需要你本人确认或操作。**（Agent 规则详见 [AGENTS.md](AGENTS.md)）
+
+### 🧰 内置自动化运维命令
+
+| 命令 | 用途 |
+| :--- | :--- |
+| `npm run doctor` | 检查 Node 版本、依赖、锁文件版本同步、`.gitignore`、Wrangler 配置与构建产物（支持 `--json`、`--auth`） |
+| `npm run setup` | 交互或非交互安全生成 `wrangler.local.toml`，已存在时不覆盖（支持 `--name`、`--kv-id`、`--custom-domain`、`--non-interactive`、`--force`） |
+| `npm run deploy:check` | 部署前自动预检：校验版本一致、真实 KV ID、`dist/` 产物并执行 `wrangler deploy --dry-run`（支持 `--build`、`--json`） |
+| `npm run verify -- --url https://你的域名` | 部署后自动验收：校验首页 200、入口 JS 资源哈希与版本号、`sw.js`、`whoami` 与 `/api/v1/feed` 鉴权（支持 `--json`） |
 
 ### 💻 本地运行
 
@@ -204,23 +221,25 @@ id = "<复制这里输出的真实 KV ID>"
 
 如果提示同名命名空间已存在，不要重复创建：运行 `npx wrangler kv namespace list`，找到标题为 `YNAV_WORKER_KV` 的条目并复用它的 `id`。
 
-复制本地配置并填入真实 ID，同时确认 `name`：
+生成未跟踪的 `wrangler.local.toml`（推荐使用内置向导，已存在时不会误覆盖）：
 
 ```bash
-cp wrangler.toml wrangler.local.toml
-# 编辑 wrangler.local.toml：
-# 1) 将 name = "nav" 改成未被占用的唯一名称（若账号中尚无 nav，可保留 nav）
-# 2) 将 id = "your-kv-namespace-id" 替换为刚才创建或复用的真实 KV ID
+# 交互模式
+npm run setup
+
+# 或非交互模式（适合 Agent / 脚本）
+npm run setup -- --non-interactive --name nav --kv-id <复制这里输出的32位KV_ID>
+# 如需同时写入自定义域名，追加：--custom-domain nav.example.com
 ```
 
-> `wrangler.local.toml` 已被 `.gitignore` 忽略，不要提交。也可以直接修改 `wrangler.toml`，但不要提交自己的真实 KV ID 或域名；下文命令按使用 `wrangler.local.toml` 给出，若直接修改的是 `wrangler.toml`，请去掉命令中的 `-c wrangler.local.toml`，并把 `deploy:workers:local` 换成 `deploy:workers`。
+> `wrangler.local.toml` 已被 `.gitignore` 忽略，不要提交。也可以手工 `cp wrangler.toml wrangler.local.toml` 后编辑 `name` 和 `id`；若直接修改的是 `wrangler.toml`，请去掉下文命令中的 `-c wrangler.local.toml`，并把 `deploy:workers:local` 换成 `deploy:workers`（切勿提交真实 KV ID 或域名）。
 
 #### 3. 🚀 部署 Worker 与静态资源
 
-可先离线预演（不会上传，但**不会校验 KV ID 是否真实存在**，请先确认占位符已替换）：
+先执行部署预检（会检查版本一致、真实 KV ID、`dist/` 产物并执行 `wrangler deploy --dry-run`）：
 
 ```bash
-npx wrangler deploy --dry-run -c wrangler.local.toml
+npm run deploy:check -- --build
 ```
 
 确认无误后正式部署：
@@ -279,14 +298,12 @@ npx wrangler secret list -c wrangler.local.toml
 
 默认访问 `https://<Worker 名称>.<你的 workers.dev 子域>.workers.dev` 或已绑定的自定义域名；下文用 `$SITE_URL` 代表站点地址。
 
-1. **服务端验收（可自动执行）**：
+1. **服务端验收（一键自动执行）**：
 
    ```bash
-   curl -I "$SITE_URL/"
-   # 期望：HTTP 200，并带有 content-security-policy 等安全响应头
-
-   curl -i "$SITE_URL/api/v1/feed"
-   # 期望：默认个人模式下，未带 Token 时返回 401，且 Cache-Control: no-store
+   npm run verify -- --url "$SITE_URL"
+   # 自动校验：首页 HTTP 200 与安全响应头、线上入口 JS 哈希与本地 dist 一致、
+   # 版本号匹配、sw.js 缓存策略、/api/v1/sync?action=whoami 与 /api/v1/feed 鉴权及 no-store
    ```
 
 2. **用户首次解锁**：用浏览器打开站点，首次进入会显示「输入同步密码解锁」，输入第 4 步设置的 `SYNC_PASSWORD`。若提示「站长尚未配置同步密码」，请回到第 4 步检查 Secret 名称拼写与登录账号。Agent 不应输出或记录密码，做到这里即可把站点地址交给用户完成解锁。
@@ -307,13 +324,13 @@ npx wrangler secret list -c wrangler.local.toml
 
 #### 🤖 Agent 执行清单
 
-1. 运行 `node -v`（需 v22+）、`npm ci`、`npm run check`。
+1. 先阅读项目根 [AGENTS.md](AGENTS.md)，运行 `npm ci`、`npm run doctor -- --json` 与 `npm run check`。
 2. 用 `npx wrangler whoami` 确认 Cloudflare 登录状态；需要人工登录或 API Token 时先请用户处理授权，不要让用户把 Token 发进聊天。
-3. 向用户确认 Worker 名称是否可用、同步密码如何提供，以及是否需要自定义域名。
-4. 创建或复用 `YNAV_WORKER_KV`，把唯一 `name` 与真实 KV `id` 写入未跟踪的 `wrangler.local.toml`。
-5. 先执行 `npx wrangler deploy --dry-run -c wrangler.local.toml` 预演，再执行 `npm run deploy:workers:local`。
-6. 通过 stdin 写入 `SYNC_PASSWORD`（及可选的 `VIEW_PASSWORD`），并用 `npx wrangler secret list -c wrangler.local.toml` 核对名称。
-7. 获取站点 URL，执行首页 200 与 `/api/v1/feed` 401 的 `curl` 验收，把站点地址和“请首次打开并输入同步密码”交给用户完成最后一步。
+3. 向用户确认 Worker 名称是否可用、同步密码如何提供，以及是否需要自定义域名；已有同名 KV 时先确认是否复用，切勿静默共用其他站点的数据。
+4. 创建或复用 `YNAV_WORKER_KV`，通过 `npm run setup -- --non-interactive --name <name> --kv-id <id>` 写入未跟踪的 `wrangler.local.toml`（已有配置时不覆盖）。
+5. 先执行 `npm run deploy:check -- --build --json` 预检，再执行 `npm run deploy:workers:local`。
+6. 先确认 `SYNC_PASSWORD` 非空，再通过 stdin 写入 `SYNC_PASSWORD`（及可选的 `VIEW_PASSWORD`），并用 `npx wrangler secret list -c wrangler.local.toml` 核对名称。
+7. 获取站点 URL，执行 `npm run verify -- --url "$SITE_URL" --json` 自动验收，然后把站点地址和“请首次打开并输入同步密码”交给用户完成最后一步。
 8. 全程不要把 Token、密码、真实 KV ID 或域名配置写进受版本控制的文件、聊天、命令参数或日志。
 
 ### 📋 绑定与密钥说明
@@ -330,17 +347,21 @@ npx wrangler secret list -c wrangler.local.toml
 Dataoer-Nav/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml              # GitHub Actions CI（类型检查、单测、构建与 E2E）
+│       └── ci.yml              # GitHub Actions CI（类型检查、单测、构建、预检与 E2E）
+├── AGENTS.md                   # 项目级 AI Agent 开发与部署操作规范
+├── README.md                   # 简体中文说明文档（默认首页）
+├── README_EN.md                # 英文说明文档
 ├── CHANGELOG.md                # 各版本中文更新日志
 ├── index.html                  # 页面入口
+├── scripts/                    # doctor / setup / deploy:check / verify 运维脚本
 ├── public/
 │   ├── theme-init.js           # 首屏防闪烁主题初始化（满足 CSP script-src 'self'）
 │   ├── manifest.webmanifest    # PWA 配置与 Web Share Target
 │   ├── sw.js                   # 应用壳 / 静态资源离线缓存
 │   └── _headers                # 静态资源缓存策略与全站安全响应头（CSP / HSTS 等）
 ├── extension/                  # MV3 浏览器扩展（安装说明见 extension/README.md）
-├── tests/                      # 单元与 Worker 测试（17 个 .test.mjs 文件及辅助模块）
-├── e2e/                        # Playwright 端到端测试
+├── tests/                      # 单元与 Worker 测试（19 个 .test.mjs 文件及辅助模块）
+├── e2e/                        # Playwright 端到端测试（4 个测试套件）
 ├── docs/
 │   ├── ROADMAP.md              # 代码与体验优化评估及分阶段实施清单
 │   └── screenshots/            # 首页、功能、设置与移动端示例截图

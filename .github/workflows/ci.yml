@@ -36,5 +36,8 @@ jobs:
       - name: Run check
         run: npm run check
 
+      - name: Run environment & deploy preflight
+        run: npm run doctor && npm run deploy:check -- --template
+
       - name: Run Playwright E2E
         run: npm run test:e2e
