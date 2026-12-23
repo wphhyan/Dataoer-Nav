@@ -240,6 +240,29 @@ Then open `$SITE_URL` in your browser and enter `SYNC_PASSWORD` on the unlock sc
 
 Bind via **Cloudflare Dashboard → Workers & Pages → your Worker → Settings → Domains & Routes → Add → Custom Domain**, or pass `--custom-domain nav.example.com` to `npm run setup` / uncomment `routes` in `wrangler.local.toml` and re-run `npm run deploy:workers:local`.
 
+### 🔄 Upgrading to New Versions
+
+You **do not need to re-initialize** when upgrading an existing deployment. Your untracked `wrangler.local.toml`, live `YNAV_WORKER_KV` bookmarks/backups, `SYNC_PASSWORD` / `VIEW_PASSWORD` secrets, and custom domain bindings are all **preserved untouched**.
+
+> Check [CHANGELOG.md](CHANGELOG.md) or [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) before upgrading to review what changed.
+
+- **Option 1: Local CLI upgrade (default)**
+  - If you **forked** this repository: click **Sync fork → Update branch** on GitHub first, then run locally:
+  - If you **cloned** this repository directly: run in your project folder:
+
+  ```bash
+  git pull
+  npm ci
+  npm run deploy:workers:local
+  ```
+
+  Optionally run `npm run verify -- --url https://your-domain.example` to confirm the live bundle and version.
+
+- **Option 2: Automatic deploys via Cloudflare Workers Builds**
+  - Clicking **Sync fork** on GitHub alone does **not** redeploy your live Worker. However, if you connect your fork under **Cloudflare Dashboard → Workers & Pages → your Worker → Settings → Build**, future clicks on **Sync fork → Update branch** will automatically trigger a build and deploy with no local commands needed.
+
+- **Browser update**: Once deployed, the built-in update detector prompts for a one-click reload to switch to the new version without losing local or cloud data.
+
 #### 🤖 Agent Deployment Checklist
 
 1. Read [AGENTS.md](AGENTS.md), then run `npm ci`, `npm run doctor -- --json`, and `npm run check`.

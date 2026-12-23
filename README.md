@@ -322,6 +322,29 @@ npx wrangler secret list -c wrangler.local.toml
 
   保存后重新执行 `npm run deploy:workers:local`。
 
+### 🔄 版本升级与同步
+
+已部署用户升级到上游最新版本时，**不需要重新走初始化流程**。未受 Git 跟踪的 `wrangler.local.toml`、线上 `YNAV_WORKER_KV` 书签与备份数据、`SYNC_PASSWORD` / `VIEW_PASSWORD` 密钥以及自定义域名都会**原样保留**。
+
+> 升级前可先查看 [CHANGELOG.md](CHANGELOG.md) 或 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 了解新版本变更。
+
+- **方式一：本机 CLI 升级（默认方式，最通用）**
+  - 如果你是 **Fork** 了本仓库：先在 GitHub 自己的仓库页面点击 **Sync fork → Update branch**，再在本机执行：
+  - 如果你是直接 **Clone** 了本仓库：直接在本机项目目录执行：
+
+  ```bash
+  git pull
+  npm ci
+  npm run deploy:workers:local
+  ```
+
+  部署完成后可选运行 `npm run verify -- --url https://你的域名` 自动核验线上资源与版本号。
+
+- **方式二：Cloudflare Workers Git 自动部署（点一下 Sync fork 自动上线）**
+  - 仅点击 GitHub 的 `Sync fork` **不会**自动更新线上站点；但如果你在 **Cloudflare Dashboard → Workers & Pages → 对应 Worker → Settings → Build** 中将 Worker 关联到了你的 Fork 仓库（Workers Builds），之后每次只需在 GitHub 点击 **Sync fork → Update branch**，Cloudflare 便会自动拉取、构建并发布新版本，无需本机执行命令。
+
+- **浏览器端切换**：线上发布完成后，页面内置的更新检测会自动发现新版本并在左下角弹出刷新提示，点击刷新即可无缝切换至新版，不影响本地与云端数据。
+
 #### 🤖 Agent 执行清单
 
 1. 先阅读项目根 [AGENTS.md](AGENTS.md)，运行 `npm ci`、`npm run doctor -- --json` 与 `npm run check`。
