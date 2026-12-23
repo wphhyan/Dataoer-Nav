@@ -57,6 +57,7 @@ interface BookmarkOrganizerModalProps {
 }
 
 const MAX_HISTORY_STEPS = 30;
+const ORGANIZER_PAGE_SIZE = 100;
 
 const getHostname = (url: string): string => {
   try {
@@ -306,6 +307,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<LinkItem[][]>([]);
   const [redoStack, setRedoStack] = useState<LinkItem[][]>([]);
+  const [renderLimit, setRenderLimit] = useState<number>(ORGANIZER_PAGE_SIZE);
 
   useEffect(() => {
     if (isOpen) {
@@ -314,6 +316,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
       setSelectedIds(new Set());
       setUndoStack([]);
       setRedoStack([]);
+      setRenderLimit(ORGANIZER_PAGE_SIZE);
       setBatchTargetCategory(publicCategories[0]?.id || '');
     }
   }, [isOpen, defaultCategoryId, publicCategories]);
@@ -342,6 +345,12 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   }, [links, selectedCategoryId, searchQuery]);
 
   const visibleIds = useMemo(() => visibleLinks.map((l) => l.id), [visibleLinks]);
+  const renderedLinks = useMemo(
+    () => (visibleLinks.length > renderLimit ? visibleLinks.slice(0, renderLimit) : visibleLinks),
+    [visibleLinks, renderLimit]
+  );
+  const renderedIds = useMemo(() => renderedLinks.map((l) => l.id), [renderedLinks]);
+  const hasMoreToRender = visibleLinks.length > renderedLinks.length;
   const canReorder = visibleLinks.length > 1;
 
   const commitChange = useCallback(
@@ -645,8 +654,8 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
               onDragEnd={handleDragEnd}
               onDragCancel={() => setActiveDragId(null)}
             >
-              <SortableContext items={visibleIds} strategy={verticalListSortingStrategy}>
-                {visibleLinks.map((link, idx) => (
+              <SortableContext items={renderedIds} strategy={verticalListSortingStrategy}>
+                {renderedLinks.map((link, idx) => (
                   <SortableOrganizerRow
                     key={link.id}
                     link={link}
@@ -664,6 +673,27 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
                   />
                 ))}
               </SortableContext>
+              {hasMoreToRender && (
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-3 pb-1 text-xs text-slate-500 dark:text-slate-400">
+                  <span>
+                    {t('organizer.showingPartial', { shown: renderedLinks.length, total: visibleLinks.length })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRenderLimit((prev) => prev + ORGANIZER_PAGE_SIZE)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:text-accent transition-colors"
+                  >
+                    {t('organizer.showMore', { count: Math.min(ORGANIZER_PAGE_SIZE, visibleLinks.length - renderedLinks.length) })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRenderLimit(visibleLinks.length)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:text-accent transition-colors"
+                  >
+                    {t('organizer.showAll')}
+                  </button>
+                </div>
+              )}
               <DragOverlay>
                 {activeDragLink ? (
                   <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-accent bg-white dark:bg-slate-800 shadow-xl">

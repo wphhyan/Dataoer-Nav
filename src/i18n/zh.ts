@@ -1289,4 +1289,7 @@ export const zhMessages: Record<string, string> = {
   'organizer.clearSelection': '清空选择',
   'organizer.batchTargetCategory': '批量移动目标分类',
   'organizer.moveSelected': '移动到分类',
+  'organizer.showingPartial': '已显示 {shown} / {total} 条',
+  'organizer.showMore': '再加载 {count} 条',
+  'organizer.showAll': '显示全部',
 };

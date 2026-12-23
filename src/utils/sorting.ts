@@ -128,15 +128,13 @@ export function moveCategoryLinkToEdge(
   edge: 'top' | 'bottom',
   visibleOrderedIds?: string[]
 ): LinkItem[] {
-  const scope = visibleOrderedIds && visibleOrderedIds.length > 0
-    ? allLinks
-        .filter((link) => (categoryId === 'all' || link.categoryId === categoryId) && visibleOrderedIds.includes(link.id))
-        .slice()
-        .sort((a, b) => getLinkOrderValue(a) - getLinkOrderValue(b))
-    : allLinks
-        .filter((link) => categoryId === 'all' || link.categoryId === categoryId)
-        .slice()
-        .sort((a, b) => getLinkOrderValue(a) - getLinkOrderValue(b));
+  const visibleSet = visibleOrderedIds && visibleOrderedIds.length > 0
+    ? new Set(visibleOrderedIds)
+    : null;
+  const scope = allLinks
+    .filter((link) => (categoryId === 'all' || link.categoryId === categoryId) && (!visibleSet || visibleSet.has(link.id)))
+    .slice()
+    .sort((a, b) => getLinkOrderValue(a) - getLinkOrderValue(b));
 
   if (scope.length < 2) return allLinks;
   const target = edge === 'top' ? scope[0] : scope[scope.length - 1];

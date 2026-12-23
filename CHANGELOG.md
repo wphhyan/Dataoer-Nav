@@ -2,6 +2,15 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.7.1] - 2026-12-23
+
+### 大数据性能优化与基准
+- 排序算法复杂度优化：将 `src/utils/sorting.ts` 中 `moveCategoryLinkToEdge` 的可见子集查询由数组 `includes`（O(n²)）优化为 `Set` 查找（O(1)），消除大分类筛选排序时的二次复杂度瓶颈。
+- 书签整理中心渐进分页渲染：`BookmarkOrganizerModal` 在大列表下默认首批挂载 100 条并提供「再加载 100 条 / 显示全部」按需展开，避免数千条书签一次性挂载全部 DOM 节点造成主线程卡顿，同时完整保留全选、指定位置、一键排序与批量操作能力。
+- 新增 `tests/perfBenchmark.test.mjs` 大数据量性能回归基准测试，覆盖 5,000 条与 20,000 条（当前同步校验上限）链接的重排、置顶/指定位置、自动排序及精准快照恢复；通过 134 项单元/Worker 测试。
+
+完整提交记录：[v0.7.0...v0.7.1 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.7.0...v0.7.1)
+
 ## [v0.7.0] - 2026-12-23
 
 ### 书签整理中心

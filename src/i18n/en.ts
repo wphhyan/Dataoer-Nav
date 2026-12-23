@@ -1289,4 +1289,7 @@ export const enMessages: Record<string, string> = {
   'organizer.clearSelection': 'Clear',
   'organizer.batchTargetCategory': 'Target category for batch move',
   'organizer.moveSelected': 'Move to Category',
+  'organizer.showingPartial': 'Showing {shown} of {total}',
+  'organizer.showMore': 'Load {count} more',
+  'organizer.showAll': 'Show all',
 };
