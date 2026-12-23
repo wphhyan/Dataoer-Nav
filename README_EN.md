@@ -246,9 +246,13 @@ You **do not need to re-initialize** when upgrading an existing deployment. Your
 
 > Check [CHANGELOG.md](CHANGELOG.md) or [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) before upgrading to review what changed.
 
-- **Option 1: Local CLI upgrade (default)**
-  - If you **forked** this repository: click **Sync fork → Update branch** on GitHub first, then run locally:
-  - If you **cloned** this repository directly: run in your project folder:
+- **Option 1 (Recommended): Automatic deploys via Cloudflare Workers Builds**
+  - This is the primary workflow for everyday self-hosters: **fork** this repository and connect your fork under **Cloudflare Dashboard → Workers & Pages → your Worker → Settings → Build**.
+  - Whenever a new version is released upstream, simply click **Sync fork → Update branch** on GitHub and Cloudflare will automatically build and deploy the update with no local commands needed.
+  - Note: Clicking **Sync fork** on GitHub alone will **not** update your live site unless Git auto-builds are connected in Cloudflare.
+
+- **Option 2 (Developers / Local debugging): Local CLI upgrade**
+  - Intended for local development and manual testing. If you forked the repo, click **Sync fork → Update branch** on GitHub first, then run locally:
 
   ```bash
   git pull
@@ -257,9 +261,6 @@ You **do not need to re-initialize** when upgrading an existing deployment. Your
   ```
 
   Optionally run `npm run verify -- --url https://your-domain.example` to confirm the live bundle and version.
-
-- **Option 2: Automatic deploys via Cloudflare Workers Builds**
-  - Clicking **Sync fork** on GitHub alone does **not** redeploy your live Worker. However, if you connect your fork under **Cloudflare Dashboard → Workers & Pages → your Worker → Settings → Build**, future clicks on **Sync fork → Update branch** will automatically trigger a build and deploy with no local commands needed.
 
 - **Browser update**: Once deployed, the built-in update detector prompts for a one-click reload to switch to the new version without losing local or cloud data.
 

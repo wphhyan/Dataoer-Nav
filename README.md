@@ -328,9 +328,13 @@ npx wrangler secret list -c wrangler.local.toml
 
 > 升级前可先查看 [CHANGELOG.md](CHANGELOG.md) 或 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 了解新版本变更。
 
-- **方式一：本机 CLI 升级（默认方式，最通用）**
-  - 如果你是 **Fork** 了本仓库：先在 GitHub 自己的仓库页面点击 **Sync fork → Update branch**，再在本机执行：
-  - 如果你是直接 **Clone** 了本仓库：直接在本机项目目录执行：
+- **方式一（推荐）：Cloudflare Workers Git 自动部署（Workers Builds）**
+  - 这是面向日常部署用户的主流方式：先 **Fork** 本仓库，并在 **Cloudflare Dashboard → Workers & Pages → 对应 Worker → Settings → Build** 中将 Worker 关联到你的 Fork 仓库。
+  - 之后每次上游发布新版本，只需在 GitHub 自己的仓库页面点击 **Sync fork → Update branch**，Cloudflare 便会自动拉取、构建并发布上线，全程无需敲命令。
+  - 注意：如果没有在 Cloudflare 绑定 Git 自动构建，仅在 GitHub 点击 `Sync fork` 不会自动更新线上站点。
+
+- **方式二（开发者 / 本机调试）：本机 CLI 升级**
+  - 适合本地二次开发或手动调试发布的场景。若为 Fork 仓库请先在 GitHub 点击 **Sync fork → Update branch**，再在本机项目目录执行：
 
   ```bash
   git pull
@@ -339,9 +343,6 @@ npx wrangler secret list -c wrangler.local.toml
   ```
 
   部署完成后可选运行 `npm run verify -- --url https://你的域名` 自动核验线上资源与版本号。
-
-- **方式二：Cloudflare Workers Git 自动部署（点一下 Sync fork 自动上线）**
-  - 仅点击 GitHub 的 `Sync fork` **不会**自动更新线上站点；但如果你在 **Cloudflare Dashboard → Workers & Pages → 对应 Worker → Settings → Build** 中将 Worker 关联到了你的 Fork 仓库（Workers Builds），之后每次只需在 GitHub 点击 **Sync fork → Update branch**，Cloudflare 便会自动拉取、构建并发布新版本，无需本机执行命令。
 
 - **浏览器端切换**：线上发布完成后，页面内置的更新检测会自动发现新版本并在左下角弹出刷新提示，点击刷新即可无缝切换至新版，不影响本地与云端数据。
 
