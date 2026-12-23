@@ -14,6 +14,7 @@ import {
   X,
   LayoutGrid,
   List,
+  ListOrdered,
   Grid3X3,
   Network,
   ChevronDown,
@@ -95,6 +96,7 @@ interface MainHeaderProps {
   onSaveCategorySorting: () => void;
   onCancelCategorySorting: () => void;
   onAddLink: () => void;
+  onOpenOrganizer?: () => void;
   onOpenSettings: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -143,6 +145,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onSaveCategorySorting,
   onCancelCategorySorting,
   onAddLink,
+  onOpenOrganizer,
   onOpenSettings,
   onOpenCommandPalette
 }) => {
@@ -857,6 +860,19 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               )}
             </div>
 
+            {/* Bookmark Organizer */}
+            {!readOnly && onOpenOrganizer && (
+              <button
+                type="button"
+                onClick={onOpenOrganizer}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-accent hover:bg-slate-100 dark:hover:bg-slate-700 transition-all"
+                title={t('header.openOrganizer')}
+                aria-label={t('header.openOrganizer')}
+              >
+                <ListOrdered size={16} />
+              </button>
+            )}
+
             {/* Settings Toggle */}
             <button
               onClick={onOpenSettings}
@@ -907,6 +923,19 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                         <button type="button" onClick={() => setMobileMenuView('route')} className="mobile-more-item">
                           <Network size={16} />
                           <span className="truncate">{routeButtonLabel}</span>
+                        </button>
+                      )}
+                      {!readOnly && onOpenOrganizer && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMenuView('closed');
+                            onOpenOrganizer();
+                          }}
+                          className="mobile-more-item"
+                        >
+                          <ListOrdered size={16} />
+                          <span>{t('header.openOrganizer')}</span>
                         </button>
                       )}
                       {showSortControls && !isSorting && (

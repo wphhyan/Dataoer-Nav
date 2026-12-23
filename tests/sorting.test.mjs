@@ -6,6 +6,7 @@ const {
     reorderLinksPreservingHidden,
     reorderPinnedLinksList,
     moveCategoryLinkToEdge,
+    moveCategoryLinkToPosition,
     movePinnedLinkItemToEdge,
     sortCategoryLinksByPreset,
     captureCategoryOrderSnapshot,
@@ -170,4 +171,24 @@ test('pinned order snapshot restores only pinnedOrder without clobbering concurr
     const restored = restorePinnedOrderSnapshot(mutated, snapshot);
     assert.deepEqual(restored.map((l) => `${l.id}:${l.pinnedOrder}`), ['p1:0', 'p2:1', 'p3:2']);
     assert.equal(restored.find((l) => l.id === 'p2')?.title, 'Two Edited');
+});
+
+test('moveCategoryLinkToPosition moves link to clamped 1-based position and preserves hidden slots', () => {
+    const links = [
+        { id: 'a', title: 'A', url: 'https://a.example', categoryId: 'dev', createdAt: 1, order: 0 },
+        { id: 'b', title: 'B', url: 'https://b.example', categoryId: 'dev', createdAt: 2, order: 1 },
+        { id: 'c', title: 'C', url: 'https://c.example', categoryId: 'dev', createdAt: 3, order: 2 },
+        { id: 'd', title: 'D', url: 'https://d.example', categoryId: 'dev', createdAt: 4, order: 3 },
+    ];
+
+    const movedTo2 = moveCategoryLinkToPosition(links, 'dev', 'd', 2);
+    assert.deepEqual(movedTo2.map((l) => `${l.id}:${l.order}`), ['a:0', 'd:1', 'b:2', 'c:3']);
+
+    // Out-of-range position clamps to end
+    const clampedEnd = moveCategoryLinkToPosition(movedTo2, 'dev', 'a', 99);
+    assert.deepEqual(clampedEnd.map((l) => l.id), ['d', 'b', 'c', 'a']);
+
+    // Partial view (visible subset ['a', 'c']) preserves hidden slots ('b' stays at 1, 'd' stays at 3)
+    const partialMoved = moveCategoryLinkToPosition(links, 'dev', 'c', 1, ['a', 'c']);
+    assert.deepEqual(partialMoved.map((l) => `${l.id}:${l.order}`), ['c:0', 'b:1', 'a:2', 'd:3']);
 });

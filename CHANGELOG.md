@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.7.0] - 2026-12-23
+
+### 书签整理中心
+- 新增独立的**书签整理中心**（`src/components/modals/BookmarkOrganizerModal.tsx`，按需懒加载、零首屏 JS 体积增量），非只读模式下可从桌面端顶栏设置旁或移动端「更多」菜单一键打开。
+- 提供紧凑高密度列表视图，支持按分类筛选、关键词快速过滤、`@dnd-kit` 拖拽排序（含 `DragOverlay` 与触屏支持）、点击序号直接输入目标位置跳转、一键自动排序（标题/网址/添加时间/最近访问），以及单条快捷改分类、置顶与移到最前/最后。
+- 支持多选批量整理（批量移动到指定分类、批量置顶/取消置顶、批量删除）与最多 30 步连续**撤销 / 重做**（支持 `Cmd/Ctrl+Z` 与 `Cmd/Ctrl+Shift+Z`）。
+- 在 `src/utils/sorting.ts` 新增 `moveCategoryLinkToPosition` 纯函数，补齐中英文词条及单元/端到端回归测试；通过 132 项单元/Worker 测试与 54 项 Playwright 端到端测试。
+
+完整提交记录：[v0.6.9...v0.7.0 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.6.9...v0.7.0)
+
 ## [v0.6.9] - 2026-12-23
 
 ### 数据可靠性补强

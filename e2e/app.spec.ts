@@ -1200,3 +1200,73 @@ test('single-category parent with children exposes inline sort controls and comm
   const firstCatText = await page.getByRole('dialog').locator('span.font-medium.truncate').first().innerText();
   expect(firstCatText).toContain('开发工具');
 });
+
+test('bookmark organizer supports position jump, multi-step undo/redo, and batch category move', async ({ page }) => {
+  const categories = [
+    { id: 'dev', name: '开发工具', icon: 'Code' },
+    { id: 'news', name: '资讯阅读', icon: 'Newspaper' },
+  ];
+  const links = [
+    { id: 'l1', title: 'Alpha', url: 'https://alpha.example', categoryId: 'dev', createdAt: 1, order: 0 },
+    { id: 'l2', title: 'Beta', url: 'https://beta.example', categoryId: 'dev', createdAt: 2, order: 1 },
+    { id: 'l3', title: 'Gamma', url: 'https://gamma.example', categoryId: 'dev', createdAt: 3, order: 2 },
+  ];
+
+  await page.addInitScript(({ settingsKey, dataKey, onboardingKey, settings, data }) => {
+    localStorage.setItem(onboardingKey, '1');
+    if (!localStorage.getItem(settingsKey)) {
+      localStorage.setItem(settingsKey, JSON.stringify(settings));
+    }
+    if (!localStorage.getItem(dataKey)) {
+      localStorage.setItem(dataKey, JSON.stringify(data));
+    }
+  }, {
+    settingsKey: SITE_SETTINGS_KEY,
+    dataKey: LOCAL_STORAGE_KEY,
+    onboardingKey: ONBOARDING_DONE_KEY,
+    settings: { ...seedSettings, navigationLayout: 'stream' },
+    data: { categories, links },
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: '书签整理中心' }).click();
+  const dialog = page.getByRole('dialog', { name: '书签整理中心' });
+  await expect(dialog).toBeVisible();
+
+  const rowIds = async () =>
+    dialog.locator('[data-organizer-row]').evaluateAll((els) => els.map((el) => el.getAttribute('data-organizer-row')));
+
+  expect(await rowIds()).toEqual(['l1', 'l2', 'l3']);
+
+  // Jump l3 to position 1
+  await dialog.locator('[data-organizer-row="l3"] button[title="点击输入目标序号"]').click();
+  const posInput = dialog.locator('[data-organizer-row="l3"] input[type="number"]');
+  await posInput.fill('1');
+  await posInput.press('Enter');
+  expect(await rowIds()).toEqual(['l3', 'l1', 'l2']);
+
+  // Move l2 to top
+  await dialog.locator('[data-organizer-row="l2"] button[title="移到最前"]').click();
+  expect(await rowIds()).toEqual(['l2', 'l3', 'l1']);
+
+  // Multi-step undo (2 steps back to original) and redo (1 step forward)
+  await dialog.getByRole('button', { name: /撤销/ }).click();
+  expect(await rowIds()).toEqual(['l3', 'l1', 'l2']);
+  await dialog.getByRole('button', { name: /撤销/ }).click();
+  expect(await rowIds()).toEqual(['l1', 'l2', 'l3']);
+  await dialog.getByRole('button', { name: /重做/ }).click();
+  expect(await rowIds()).toEqual(['l3', 'l1', 'l2']);
+
+  // Batch select l1 and move to 'news'
+  await dialog.locator('[data-organizer-row="l1"] input[type="checkbox"]').check();
+  await dialog.locator('select[aria-label="批量移动目标分类"]').selectOption('news');
+  await dialog.getByRole('button', { name: '移动到分类' }).click();
+  expect(await rowIds()).toEqual(['l3', 'l2']);
+
+  // Verify persistence after reload
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: '书签整理中心' }).click();
+  await expect(dialog).toBeVisible();
+  expect(await rowIds()).toEqual(['l3', 'l2']);
+});

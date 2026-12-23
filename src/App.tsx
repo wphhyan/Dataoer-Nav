@@ -5,6 +5,7 @@ import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySour
 // Lazy load modal components for better code splitting
 const LinkModal = lazy(() => import('./components/modals/LinkModal'));
 const CategoryManagerModal = lazy(() => import('./components/modals/CategoryManagerModal'));
+const BookmarkOrganizerModal = lazy(() => import('./components/modals/BookmarkOrganizerModal'));
 const ImportModal = lazy(() => import('./components/modals/ImportModal'));
 const ExportModal = lazy(() => import('./components/modals/ExportModal'));
 const SettingsModal = lazy(() => import('./components/modals/SettingsModal'));
@@ -637,6 +638,18 @@ function App() {
     movePinnedLinkToEdge: movePinnedLinkToEdgeGuarded
   });
 
+  const [isOrganizerOpen, setIsOrganizerOpen] = useState(false);
+
+  const handleOpenOrganizer = useCallback(() => {
+    if (!ensureEditable(translate('actions.sort'))) return;
+    setIsOrganizerOpen(true);
+  }, [ensureEditable]);
+
+  const handleOrganizerUpdateLinks = useCallback((nextLinks: LinkItem[]) => {
+    if (!ensureEditable(translate('actions.sort'))) return;
+    updateDataForMutations(nextLinks, categories);
+  }, [ensureEditable, updateDataForMutations, categories]);
+
   const handleAutoSortCategory = useCallback((categoryId: string, preset: SortPreset, visibleOrderedIds?: string[]) => {
     if (!ensureEditable(translate('actions.sort'))) return;
     const recentRaw = safeGetJsonStorage<unknown>(RECENT_LINKS_KEY, []);
@@ -1225,6 +1238,18 @@ function App() {
           />
         )}
 
+        {isOrganizerOpen && (
+          <BookmarkOrganizerModal
+            isOpen={isOrganizerOpen}
+            onClose={() => setIsOrganizerOpen(false)}
+            links={links}
+            categories={categories}
+            initialCategoryId={selectedCategory}
+            onUpdateLinks={handleOrganizerUpdateLinks}
+            closeOnBackdrop={closeOnBackdrop}
+          />
+        )}
+
         {isImportModalOpen && (
           <ImportModal
             isOpen={isImportModalOpen}
@@ -1446,6 +1471,7 @@ function App() {
             onSaveCategorySorting={saveSorting}
             onCancelCategorySorting={cancelSorting}
             onAddLink={handleAddLinkRequest}
+            onOpenOrganizer={handleOpenOrganizer}
             onOpenSettings={handleOpenSettings}
             onOpenCommandPalette={handleOpenCommandPalette}
           />

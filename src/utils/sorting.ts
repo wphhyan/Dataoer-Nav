@@ -144,6 +144,33 @@ export function moveCategoryLinkToEdge(
   return reorderLinksPreservingHidden(allLinks, categoryId, linkId, target.id, visibleOrderedIds);
 }
 
+/**
+ * 将链接移动到当前分类（或可见子集）内的指定 1-based 序号位置。
+ * 超出范围的序号会自动夹紧到 [1, scope.length]。
+ */
+export function moveCategoryLinkToPosition(
+  allLinks: LinkItem[],
+  categoryId: string,
+  linkId: string,
+  targetPositionOneBased: number,
+  visibleOrderedIds?: string[]
+): LinkItem[] {
+  if (!Number.isFinite(targetPositionOneBased)) return allLinks;
+  const visibleSet = visibleOrderedIds && visibleOrderedIds.length > 0
+    ? new Set(visibleOrderedIds)
+    : null;
+  const scope = allLinks
+    .filter((link) => (categoryId === 'all' || link.categoryId === categoryId) && (!visibleSet || visibleSet.has(link.id)))
+    .slice()
+    .sort((a, b) => getLinkOrderValue(a) - getLinkOrderValue(b));
+
+  if (scope.length < 2) return allLinks;
+  const clampedIndex = Math.max(0, Math.min(scope.length - 1, Math.floor(targetPositionOneBased) - 1));
+  const target = scope[clampedIndex];
+  if (!target || target.id === linkId) return allLinks;
+  return reorderLinksPreservingHidden(allLinks, categoryId, linkId, target.id, visibleOrderedIds);
+}
+
 export function movePinnedLinkItemToEdge(
   allLinks: LinkItem[],
   linkId: string,
