@@ -24,6 +24,7 @@ import {
   Check,
   FolderInput,
   GripVertical,
+  Merge,
   Pin,
   PinOff,
   Redo2,
@@ -44,6 +45,8 @@ import {
   reorderLinksPreservingHidden,
   sortCategoryLinksByPreset
 } from '../../utils/sorting';
+import { mergeDuplicateLinksByGroups } from '../../utils/linkMerge';
+import { recordChangeLog } from '../../utils/changeLog';
 import AutoSortMenu from '../ui/AutoSortMenu';
 
 interface BookmarkOrganizerModalProps {
@@ -345,6 +348,21 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   }, [links, selectedCategoryId, searchQuery]);
 
   const visibleIds = useMemo(() => visibleLinks.map((l) => l.id), [visibleLinks]);
+  const duplicateGroups = useMemo(() => {
+    const byUrl = new Map<string, LinkItem[]>();
+    for (const link of visibleLinks) {
+      const normalized = link.url.trim().toLowerCase().replace(/\/+$/, '');
+      if (!normalized) continue;
+      const group = byUrl.get(normalized);
+      if (group) group.push(link);
+      else byUrl.set(normalized, [link]);
+    }
+    return Array.from(byUrl.values()).filter((g) => g.length > 1);
+  }, [visibleLinks]);
+  const duplicateExtraCount = useMemo(
+    () => duplicateGroups.reduce((sum, g) => sum + (g.length - 1), 0),
+    [duplicateGroups]
+  );
   const renderedLinks = useMemo(
     () => (visibleLinks.length > renderLimit ? visibleLinks.slice(0, renderLimit) : visibleLinks),
     [visibleLinks, renderLimit]
@@ -517,9 +535,21 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
 
   const handleBatchDelete = () => {
     if (selectedIds.size === 0) return;
+    const count = selectedIds.size;
     const next = links.filter((l) => !selectedIds.has(l.id));
     commitChange(next);
+    recordChangeLog({ action: 'delete', summary: t('organizer.logBatchDelete', { count }), count });
     setSelectedIds(new Set());
+  };
+
+  const handleMergeDuplicates = () => {
+    if (duplicateGroups.length === 0) return;
+    const { links: next, mergedCount } = mergeDuplicateLinksByGroups(links, duplicateGroups);
+    if (mergedCount > 0) {
+      commitChange(next);
+      recordChangeLog({ action: 'merge', summary: t('organizer.logMergeDuplicates', { count: mergedCount }), count: mergedCount });
+      setSelectedIds(new Set());
+    }
   };
 
   const activeDragLink = useMemo(
@@ -636,6 +666,18 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-accent"
             />
           </div>
+
+          {duplicateExtraCount > 0 && (
+            <button
+              type="button"
+              onClick={handleMergeDuplicates}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 transition-colors"
+              title={t('organizer.mergeDuplicates', { count: duplicateExtraCount })}
+            >
+              <Merge size={12} />
+              <span>{t('organizer.mergeDuplicates', { count: duplicateExtraCount })}</span>
+            </button>
+          )}
 
           {canReorder && <AutoSortMenu onSelect={handleAutoSort} />}
         </div>

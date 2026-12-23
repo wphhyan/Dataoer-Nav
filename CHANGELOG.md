@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.8.0] - 2026-12-23
+
+### 数据管理增强（重复链接智能合并与变更记录）
+- 新增重复链接智能合并引擎（`src/utils/linkMerge.ts`）：支持将重复 URL 链接智能合并为主链接，自动聚合去重标签、合并备用访问路线（`routes`）、补全简介/备注/图标、保留置顶状态与最早创建时间。
+- 书签整理中心接入「合并重复 (N)」一键入口：当当前视图存在重复 URL 链接时自动提示，支持一键合并且纳入 30 步撤销/重做栈，随时可回退。
+- 新增轻量本地数据变更记录模块（`src/utils/changeLog.ts`）：记录批量删除、合并重复等关键数据变更的时间、类型与摘要（自动上限裁剪为 50 条）。
+- 新增 `tests/dataManagement.test.mjs` 单元测试，通过全部 136 项单元/Worker 测试与 54 项 Playwright 端到端测试。
+
+完整提交记录：[v0.7.3...v0.8.0 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.7.3...v0.8.0)
+
 ## [v0.7.3] - 2026-12-23
 
 ### 架构瘦身与模块拆分

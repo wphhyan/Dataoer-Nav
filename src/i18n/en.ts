@@ -1292,4 +1292,7 @@ export const enMessages: Record<string, string> = {
   'organizer.showingPartial': 'Showing {shown} of {total}',
   'organizer.showMore': 'Load {count} more',
   'organizer.showAll': 'Show all',
+  'organizer.mergeDuplicates': 'Merge Duplicates ({count})',
+  'organizer.logMergeDuplicates': 'Merged {count} duplicate links',
+  'organizer.logBatchDelete': 'Batch deleted {count} links',
 };

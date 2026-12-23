@@ -1292,4 +1292,7 @@ export const zhMessages: Record<string, string> = {
   'organizer.showingPartial': '已显示 {shown} / {total} 条',
   'organizer.showMore': '再加载 {count} 条',
   'organizer.showAll': '显示全部',
+  'organizer.mergeDuplicates': '合并重复 ({count})',
+  'organizer.logMergeDuplicates': '合并了 {count} 条重复链接',
+  'organizer.logBatchDelete': '批量删除了 {count} 条链接',
 };
