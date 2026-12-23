@@ -2,6 +2,14 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.7.2] - 2026-12-23
+
+### 同步可靠性增强
+- 增强 `worker/sync.ts` 同步写入与备份恢复的 `409` 版本冲突响应：除返回最新云端数据外，新增 `currentVersion` 与 `lastUpdatedBy`（含 `deviceId`、`browser`、`os`、`updatedAt`），便于前端与多设备同步排查冲突来源。
+- 补强 `tests/worker.test.mjs` 冲突元数据断言，确认过期版本写入与恢复均返回精确冲突信息且不覆盖云端数据；通过 134 项单元/Worker 测试。
+
+完整提交记录：[v0.7.1...v0.7.2 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.7.1...v0.7.2)
+
 ## [v0.7.1] - 2026-12-23
 
 ### 大数据性能优化与基准

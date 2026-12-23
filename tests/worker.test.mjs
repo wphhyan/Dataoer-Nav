@@ -248,6 +248,8 @@ test('restore backup rejects corrupted shape and enforces expectedVersion confli
     assert.equal(conflictRes.status, 409);
     const conflictBody = await conflictRes.json();
     assert.equal(conflictBody.conflict, true);
+    assert.equal(conflictBody.currentVersion, 5);
+    assert.equal(conflictBody.lastUpdatedBy?.deviceId, 'device-b');
     assert.equal(conflictBody.data.meta.version, 5);
 
     // Matching expectedVersion succeeds and advances version to 6

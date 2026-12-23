@@ -219,6 +219,13 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
                 success: false,
                 apiVersion: SYNC_API_VERSION,
                 conflict: true,
+                currentVersion,
+                lastUpdatedBy: {
+                    deviceId: existingData.meta?.deviceId,
+                    browser: existingData.meta?.browser,
+                    os: existingData.meta?.os,
+                    updatedAt: existingData.meta?.updatedAt
+                },
                 data: existingData,
                 error: '版本冲突，云端数据已被其他设备更新'
             }, 409);
@@ -303,6 +310,13 @@ async function handleRestore(request: Request, env: Env): Promise<Response> {
                 success: false,
                 apiVersion: SYNC_API_VERSION,
                 conflict: true,
+                currentVersion,
+                lastUpdatedBy: {
+                    deviceId: existingData.meta?.deviceId,
+                    browser: existingData.meta?.browser,
+                    os: existingData.meta?.os,
+                    updatedAt: existingData.meta?.updatedAt
+                },
                 data: existingData,
                 error: '版本冲突，云端数据已被其他设备更新，请刷新后再恢复备份'
             }, 409);
