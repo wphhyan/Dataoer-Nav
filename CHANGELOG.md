@@ -2,6 +2,14 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.7.3] - 2026-12-23
+
+### 架构瘦身与模块拆分
+- 将 706 行的 `worker/proxies.ts` 按职责拆分为 3 个独立子模块：`worker/aiProxy.ts`（AI 接口同源转发）、`worker/siteMetaProxy.ts`（网页元数据与回退图标抓取）、`worker/iconLibraryProxy.ts`（第三方图标库同源代理）；`worker/proxies.ts` 保留为统一重导出入口，对外接口与路由 100% 兼容、零行为回归。
+- 通过前后端严格类型检查与 134 项单元/Worker 测试。
+
+完整提交记录：[v0.7.2...v0.7.3 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.7.2...v0.7.3)
+
 ## [v0.7.2] - 2026-12-23
 
 ### 同步可靠性增强
