@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.8.1] - 2026-12-24
+
+### 交互组件套件升级（Sonner / Floating UI / cmdk）
+- **全局消息弹窗升级（`sonner`）**：重构 `src/components/ui/DialogProvider.tsx` 内置 Toast，保留原有 `notify()` 接口完全兼容，新增自动深浅色主题同步、悬停暂停、滑动关闭、堆叠折叠动效与操作按钮支持。
+- **浮层与右键菜单精准定位（`@floating-ui/react-dom`）**：升级 `src/components/layout/ContextMenu.tsx`（虚拟坐标锚点）与 `src/components/ui/AutoSortMenu.tsx`，通过 `flip` + `shift` + `autoUpdate` 实现屏幕边缘自动翻转与防溢出定位，替代原先硬编码宽高估算。
+- **全局命令面板升级（`cmdk`）**：重构 `src/components/modals/CommandPalette.tsx`，原生支持实时分组过滤、站内/站外直达搜索、键盘上下循环导航与无障碍属性。
+- **测试稳定性**：增强 `e2e/anchor.spec.ts` 批量删除撤销用例的持久化断言，通过全部 136 项单元/Worker 测试与 54 项 Playwright 端到端测试。
+
+完整提交记录：[v0.8.0...v0.8.1 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.8.0...v0.8.1)
+
 ## [v0.8.0] - 2026-12-23
 
 ### 数据管理增强（重复链接智能合并与变更记录）

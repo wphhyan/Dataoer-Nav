@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Command } from 'cmdk';
 import { Search, CornerDownLeft, Command as CommandIcon, Keyboard } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useI18n } from '../../i18n';
@@ -23,15 +24,6 @@ interface CommandPaletteProps {
     onSearchExternal: (query: string) => void;
 }
 
-interface RowItem {
-    key: string;
-    group: string;
-    title: string;
-    subtitle?: string;
-    icon?: React.ComponentType<{ size?: number; className?: string }>;
-    run: () => void;
-}
-
 const SHORTCUTS: Array<{ keys: string; id: string }> = [
     { keys: '⌘ / Ctrl + K', id: 'shortcut.commandPalette' },
     { keys: '/', id: 'shortcut.focusSearch' },
@@ -52,10 +44,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
 }) => {
     const { t } = useI18n();
     const [query, setQuery] = useState('');
-    const [activeIndex, setActiveIndex] = useState(0);
     const [showHelp, setShowHelp] = useState(false);
-    const inputRef = useRef<HTMLInputElement>(null);
-    const listRef = useRef<HTMLDivElement>(null);
 
     const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, () => {
         if (showHelp) {
@@ -68,110 +57,31 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     useEffect(() => {
         if (isOpen) {
             setQuery('');
-            setActiveIndex(0);
             setShowHelp(Boolean(startWithHelp));
         }
     }, [isOpen, startWithHelp]);
 
     const trimmed = query.trim();
-    const rows = useMemo<RowItem[]>(() => {
-        if (showHelp) return [];
-        const items: RowItem[] = [];
-        const lower = trimmed.toLowerCase();
 
-        if (trimmed) {
-            items.push({
-                key: 'search-internal',
-                group: t('palette.searchGroup'),
-                title: t('palette.searchInternal', { query: trimmed }),
-                subtitle: t('palette.searchInternalHint'),
-                icon: Search,
-                run: () => {
-                    onSearchInternal(trimmed);
-                    onClose();
-                }
-            });
-            items.push({
-                key: 'search-external',
-                group: t('palette.searchGroup'),
-                title: t('palette.searchExternal', { query: trimmed }),
-                subtitle: selectedSourceName
-                    ? t('palette.searchExternalHint', { source: selectedSourceName })
-                    : t('palette.searchExternalDefault'),
-                icon: Search,
-                run: () => {
-                    onSearchExternal(trimmed);
-                    onClose();
-                }
-            });
+    const groupedCommands = useMemo(() => {
+        const groups = new Map<string, PaletteCommand[]>();
+        for (const cmd of commands) {
+            const list = groups.get(cmd.group);
+            if (list) {
+                list.push(cmd);
+            } else {
+                groups.set(cmd.group, [cmd]);
+            }
         }
-
-        const matched = commands.filter(command => {
-            if (!lower) return true;
-            const haystack = `${command.title} ${command.subtitle || ''} ${command.keywords || ''} ${command.group}`.toLowerCase();
-            return haystack.includes(lower);
-        });
-        for (const command of matched) {
-            items.push({
-                key: command.id,
-                group: command.group,
-                title: command.title,
-                subtitle: command.subtitle,
-                icon: command.icon,
-                run: () => {
-                    command.run();
-                    onClose();
-                }
-            });
-        }
-
-        items.push({
-            key: 'show-help',
-            group: t('palette.helpGroup'),
-            title: t('palette.help'),
-            icon: Keyboard,
-            run: () => setShowHelp(true)
-        });
-        return items;
-    }, [commands, trimmed, showHelp, selectedSourceName, onSearchInternal, onSearchExternal, onClose, t]);
-
-    useEffect(() => {
-        setActiveIndex(0);
-    }, [query, showHelp]);
-
-    useEffect(() => {
-        const element = listRef.current?.querySelector<HTMLElement>(`[data-row-index="${activeIndex}"]`);
-        element?.scrollIntoView({ block: 'nearest' });
-    }, [activeIndex]);
+        return Array.from(groups.entries());
+    }, [commands]);
 
     if (!isOpen) return null;
-
-    const handleKeyDown = (event: React.KeyboardEvent) => {
-        if (showHelp) return;
-        if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            setActiveIndex(prev => (rows.length === 0 ? 0 : (prev + 1) % rows.length));
-        } else if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            setActiveIndex(prev => (rows.length === 0 ? 0 : (prev - 1 + rows.length) % rows.length));
-        } else if (event.key === 'Enter') {
-            event.preventDefault();
-            if (document.activeElement === inputRef.current && trimmed) {
-                const active = rows[activeIndex];
-                if (active) active.run();
-                return;
-            }
-            rows[activeIndex]?.run();
-        }
-    };
-
-    let lastGroup = '';
 
     return (
         <div
             className="fixed inset-0 z-[100] flex items-start justify-center p-4 pt-[12vh] bg-black/50 backdrop-blur-sm"
             onClick={onClose}
-            onKeyDown={handleKeyDown}
         >
             <div
                 ref={dialogRef}
@@ -212,15 +122,22 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                         </p>
                     </div>
                 ) : (
-                    <>
+                    <Command
+                        loop
+                        label={t('palette.title')}
+                        filter={(value, search, keywords) => {
+                            const needle = search.trim().toLowerCase();
+                            if (!needle) return 1;
+                            const haystack = `${value} ${(keywords || []).join(' ')}`.toLowerCase();
+                            return haystack.includes(needle) ? 1 : 0;
+                        }}
+                    >
                         <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-700">
                             <Search size={18} className="text-slate-400 shrink-0" />
-                            <input
-                                ref={inputRef}
+                            <Command.Input
                                 data-autofocus
-                                type="text"
                                 value={query}
-                                onChange={(e) => setQuery(e.target.value)}
+                                onValueChange={setQuery}
                                 placeholder={t('palette.placeholder')}
                                 className="flex-1 bg-transparent outline-none text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
                                 aria-label={t('palette.title')}
@@ -229,59 +146,126 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                                 Esc
                             </kbd>
                         </div>
-                        <div ref={listRef} className="max-h-[52vh] overflow-y-auto py-2 scrollbar-stable">
-                            {rows.length === 0 ? (
-                                <div className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
-                                    {t('palette.empty')}
-                                </div>
-                            ) : rows.map((row, index) => {
-                                const showGroup = row.group !== lastGroup;
-                                lastGroup = row.group;
-                                const IconComponent = row.icon;
-                                return (
-                                    <React.Fragment key={row.key}>
-                                        {showGroup && (
-                                            <div className="px-4 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                                                {row.group}
-                                            </div>
-                                        )}
-                                        <button
-                                            type="button"
-                                            data-row-index={index}
-                                            onMouseEnter={() => setActiveIndex(index)}
-                                            onClick={row.run}
-                                            className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${
-                                                index === activeIndex
-                                                    ? 'bg-accent/10 text-accent'
-                                                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-                                            }`}
-                                        >
-                                            {IconComponent ? (
-                                                <IconComponent size={16} className="shrink-0 opacity-80" />
-                                            ) : (
-                                                <CommandIcon size={16} className="shrink-0 opacity-60" />
-                                            )}
-                                            <span className="min-w-0 flex-1">
-                                                <span className="block text-sm font-medium truncate">{row.title}</span>
-                                                {row.subtitle && (
-                                                    <span className="block text-xs text-slate-400 dark:text-slate-500 truncate">
-                                                        {row.subtitle}
-                                                    </span>
-                                                )}
+                        <Command.List className="max-h-[52vh] overflow-y-auto py-2 scrollbar-stable">
+                            <Command.Empty className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                                {t('palette.empty')}
+                            </Command.Empty>
+
+                            {trimmed && (
+                                <Command.Group
+                                    forceMount
+                                    heading={t('palette.searchGroup')}
+                                    className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-slate-400 dark:[&_[cmdk-group-heading]]:text-slate-500"
+                                >
+                                    <Command.Item
+                                        forceMount
+                                        value={`search-internal-${trimmed}`}
+                                        onSelect={() => {
+                                            onSearchInternal(trimmed);
+                                            onClose();
+                                        }}
+                                        className="group w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer transition-colors text-slate-700 dark:text-slate-200 data-[selected=true]:bg-accent/10 data-[selected=true]:text-accent"
+                                    >
+                                        <Search size={16} className="shrink-0 opacity-80" />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-sm font-medium truncate">
+                                                {t('palette.searchInternal', { query: trimmed })}
                                             </span>
-                                            {index === activeIndex && (
-                                                <CornerDownLeft size={14} className="shrink-0 opacity-70" />
-                                            )}
-                                        </button>
-                                    </React.Fragment>
-                                );
-                            })}
-                        </div>
+                                            <span className="block text-xs text-slate-400 dark:text-slate-500 truncate">
+                                                {t('palette.searchInternalHint')}
+                                            </span>
+                                        </span>
+                                        <CornerDownLeft size={14} className="shrink-0 opacity-0 group-data-[selected=true]:opacity-70" />
+                                    </Command.Item>
+
+                                    <Command.Item
+                                        forceMount
+                                        value={`search-external-${trimmed}`}
+                                        onSelect={() => {
+                                            onSearchExternal(trimmed);
+                                            onClose();
+                                        }}
+                                        className="group w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer transition-colors text-slate-700 dark:text-slate-200 data-[selected=true]:bg-accent/10 data-[selected=true]:text-accent"
+                                    >
+                                        <Search size={16} className="shrink-0 opacity-80" />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-sm font-medium truncate">
+                                                {t('palette.searchExternal', { query: trimmed })}
+                                            </span>
+                                            <span className="block text-xs text-slate-400 dark:text-slate-500 truncate">
+                                                {selectedSourceName
+                                                    ? t('palette.searchExternalHint', { source: selectedSourceName })
+                                                    : t('palette.searchExternalDefault')}
+                                            </span>
+                                        </span>
+                                        <CornerDownLeft size={14} className="shrink-0 opacity-0 group-data-[selected=true]:opacity-70" />
+                                    </Command.Item>
+                                </Command.Group>
+                            )}
+
+                            {groupedCommands.map(([groupName, groupItems]) => (
+                                <Command.Group
+                                    key={groupName}
+                                    heading={groupName}
+                                    className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-slate-400 dark:[&_[cmdk-group-heading]]:text-slate-500"
+                                >
+                                    {groupItems.map((command) => {
+                                        const IconComponent = command.icon;
+                                        return (
+                                            <Command.Item
+                                                key={command.id}
+                                                value={`${command.title} ${command.subtitle || ''} ${command.group} ${command.id}`}
+                                                keywords={command.keywords ? command.keywords.split(/\s+/) : undefined}
+                                                onSelect={() => {
+                                                    command.run();
+                                                    onClose();
+                                                }}
+                                                className="group w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer transition-colors text-slate-700 dark:text-slate-200 data-[selected=true]:bg-accent/10 data-[selected=true]:text-accent"
+                                            >
+                                                {IconComponent ? (
+                                                    <IconComponent size={16} className="shrink-0 opacity-80" />
+                                                ) : (
+                                                    <CommandIcon size={16} className="shrink-0 opacity-60" />
+                                                )}
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block text-sm font-medium truncate">{command.title}</span>
+                                                    {command.subtitle && (
+                                                        <span className="block text-xs text-slate-400 dark:text-slate-500 truncate">
+                                                            {command.subtitle}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <CornerDownLeft size={14} className="shrink-0 opacity-0 group-data-[selected=true]:opacity-70" />
+                                            </Command.Item>
+                                        );
+                                    })}
+                                </Command.Group>
+                            ))}
+
+                            <Command.Group
+                                forceMount
+                                heading={t('palette.helpGroup')}
+                                className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-slate-400 dark:[&_[cmdk-group-heading]]:text-slate-500"
+                            >
+                                <Command.Item
+                                    forceMount
+                                    value="show-help"
+                                    onSelect={() => setShowHelp(true)}
+                                    className="group w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer transition-colors text-slate-700 dark:text-slate-200 data-[selected=true]:bg-accent/10 data-[selected=true]:text-accent"
+                                >
+                                    <Keyboard size={16} className="shrink-0 opacity-80" />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block text-sm font-medium truncate">{t('palette.help')}</span>
+                                    </span>
+                                    <CornerDownLeft size={14} className="shrink-0 opacity-0 group-data-[selected=true]:opacity-70" />
+                                </Command.Item>
+                            </Command.Group>
+                        </Command.List>
                         <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
                             <span>{t('palette.footer')}</span>
                             <span>{t('palette.shortcutHint')}</span>
                         </div>
-                    </>
+                    </Command>
                 )}
             </div>
         </div>

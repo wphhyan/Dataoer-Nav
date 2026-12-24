@@ -147,9 +147,13 @@ test('category interaction restores batch deletion including child links', async
   await page.getByRole('button', { name: '删除', exact: true }).click();
   await expect(manager.getByText(child.name, { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '撤销' }).click();
+  await expect(manager.getByText(child.name, { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect.poll(async () => {
+    const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), LOCAL_STORAGE_KEY);
+    return saved.categories;
+  }).toContainEqual(expect.objectContaining({ id: child.id, parentId: parent.id }));
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), LOCAL_STORAGE_KEY);
-  expect(saved.categories).toContainEqual(expect.objectContaining({ id: child.id, parentId: parent.id }));
   for (const category of [parent, child, last]) {
     expect(saved.links).toContainEqual(expect.objectContaining({ id: `${category.id}-link-0`, categoryId: category.id }));
   }

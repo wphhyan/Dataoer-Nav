@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react-dom';
 import {
   Copy,
   Edit2,
@@ -73,7 +74,40 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
   healthIgnored = false
 }) => {
   const { t } = useI18n();
-  const menuRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const { refs, floatingStyles, x } = useFloating({
+    open: isOpen,
+    placement: 'bottom-start',
+    strategy: 'fixed',
+    middleware: [
+      offset(4),
+      flip({ padding: 8 }),
+      shift({ padding: 8 }),
+    ],
+    whileElementsMounted: autoUpdate,
+  });
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    refs.setReference({
+      getBoundingClientRect: () => ({
+        width: 0,
+        height: 0,
+        x: position.x,
+        y: position.y,
+        top: position.y,
+        left: position.x,
+        right: position.x,
+        bottom: position.y,
+      }),
+    });
+  }, [isOpen, position.x, position.y, refs]);
+
+  const setFloatingRef = useCallback((node: HTMLDivElement | null) => {
+    menuRef.current = node;
+    refs.setFloating(node);
+  }, [refs]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -109,21 +143,12 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
   const hasRoutes = extraRoutes.length > 0;
   const activeRouteInfo = link ? resolveLinkActiveUrl(link, activeRouteName) : null;
 
-  // 确保菜单位置不会超出屏幕边界（兼容 < 400px 窄屏，防止出现负坐标）
-  const PADDING = 8;
-  const MENU_WIDTH = 196;
-  const MENU_HEIGHT = readOnly ? (hasRoutes ? 110 : 60) : (hasRoutes ? 344 : 300);
   const SUBMENU_WIDTH = 224;
+  const MENU_WIDTH = 196;
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
-  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
-
-  const adjustedPosition = {
-    x: Math.max(PADDING, Math.min(position.x, viewportWidth - MENU_WIDTH - PADDING)),
-    y: Math.max(PADDING, Math.min(position.y, viewportHeight - MENU_HEIGHT - PADDING))
-  };
-
-  const spaceOnRight = viewportWidth - (adjustedPosition.x + MENU_WIDTH);
-  const spaceOnLeft = adjustedPosition.x;
+  const menuLeft = x || position.x;
+  const spaceOnRight = viewportWidth - (menuLeft + MENU_WIDTH);
+  const spaceOnLeft = menuLeft;
   const submenuPositionClass = spaceOnRight >= SUBMENU_WIDTH + 8
     ? 'left-full top-0 ml-1'
     : spaceOnLeft >= SUBMENU_WIDTH + 8
@@ -189,12 +214,9 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
 
   return (
     <div
-      ref={menuRef}
-      className="fixed z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl shadow-xl py-1.5 min-w-[180px] backdrop-blur-sm bg-white/95 dark:bg-slate-900/95"
-      style={{
-        left: adjustedPosition.x,
-        top: adjustedPosition.y
-      }}
+      ref={setFloatingRef}
+      className="z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl shadow-xl py-1.5 min-w-[180px] backdrop-blur-sm bg-white/95 dark:bg-slate-900/95"
+      style={floatingStyles}
     >
       {menuItems.map((item, index) => (
         <div key={index} className="relative group">

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react-dom';
 import { ArrowDownWideNarrow } from 'lucide-react';
 import { SortPreset } from '../../utils/sorting';
 import { useI18n } from '../../i18n';
@@ -21,10 +22,26 @@ const AutoSortMenu: React.FC<AutoSortMenuProps> = ({ onSelect, compact = false }
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  const { refs, floatingStyles } = useFloating({
+    open,
+    placement: 'bottom-end',
+    middleware: [
+      offset(6),
+      flip({ padding: 8 }),
+      shift({ padding: 8 }),
+    ],
+    whileElementsMounted: autoUpdate,
+  });
+
   useEffect(() => {
     if (!open) return;
     const handleOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!refs.floating.current || !refs.floating.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
@@ -37,11 +54,12 @@ const AutoSortMenu: React.FC<AutoSortMenuProps> = ({ onSelect, compact = false }
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [open]);
+  }, [open, refs.floating]);
 
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={refs.setReference}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
@@ -54,8 +72,10 @@ const AutoSortMenu: React.FC<AutoSortMenuProps> = ({ onSelect, compact = false }
       </button>
       {open && (
         <div
+          ref={refs.setFloating}
+          style={floatingStyles}
           role="menu"
-          className="absolute right-0 top-full mt-1.5 z-50 w-36 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl py-1"
+          className="z-50 w-36 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl py-1"
         >
           {PRESET_OPTIONS.map((option) => (
             <button
