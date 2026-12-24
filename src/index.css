@@ -142,9 +142,10 @@
 .nav-hero { display:flex; align-items:center; gap:5%; padding:clamp(20px, 4.3vh, 62px) 0; }
 .nav-greeting h1, .nav-greeting time { font-size:clamp(40px, 4.3vw, 59px); font-weight:700; letter-spacing:-.045em; line-height:1.11; }
 .nav-greeting time { display:block; color:var(--quiet); font-variant-numeric:tabular-nums; }
-.nav-date, .nav-meta { display:inline-block; color:var(--quiet); font-size:14px; font-weight:400; letter-spacing:normal; }
+.nav-date, .nav-meta { display:inline-block; color:var(--quiet); font-size:14px; font-weight:400; letter-spacing:normal; vertical-align:middle; }
 .nav-greeting { display:contents; }
-.nav-meta { margin:12px 0 18px; }
+.nav-meta { display:inline-flex; align-items:center; gap:0; max-width:calc(100% - 140px); margin:12px 0 18px; }
+.nav-hitokoto { min-width:0; max-width:clamp(160px, 24vw, 340px); margin-left:14px; border-left:1px solid var(--line); padding-left:14px; }
 
 .nav-hero:has(.nav-date) .nav-meta { margin-left:14px; border-left:1px solid var(--line); padding-left:14px; }
 

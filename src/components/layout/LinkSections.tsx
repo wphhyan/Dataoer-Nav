@@ -7,7 +7,6 @@ import {
   Upload,
   Search,
   X,
-  RefreshCw,
   ChevronDown,
   ChevronRight,
   Plus,
@@ -49,7 +48,6 @@ import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
 import Icon from '../ui/Icon';
 import LinkCard from '../ui/LinkCard';
 import ProgressiveLinkGrid from '../ui/ProgressiveLinkGrid';
-import { useDialog } from '../ui/DialogProvider';
 import { HealthResult } from '../../utils/healthCheck';
 import StreamBackToTopButton from './StreamBackToTopButton';
 import AutoSortMenu from '../ui/AutoSortMenu';
@@ -58,19 +56,8 @@ import { useI18n } from '../../i18n';
 
 const SortableLinkGrid = React.lazy(() => import('../ui/SortableLinkGrid'));
 
-interface HitokotoPayload {
-  hitokoto: string;
-  from?: string;
-  from_who?: string | null;
-}
-
-const HITOKOTO_CACHE_KEY = 'ynav_hitokoto_cache_v1';
 const PROGRESSIVE_GRID_THRESHOLD = 200;
 const STREAM_JUMP_SETTLE_MS = 1500;
-
-const getTodayKey = () => {
-  return new Date().toLocaleDateString('sv-SE');
-};
 
 interface LinkSectionsProps {
   linksCount: number;
@@ -91,7 +78,6 @@ interface LinkSectionsProps {
   scrollRequest?: { targetId: string; nonce: number } | null;
   showGreeting?: boolean;
   showClock?: boolean;
-  showHitokoto?: boolean;
   showTags?: boolean;
   isSortingPinned: boolean;
   isSortingMode: string | null;
@@ -162,7 +148,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   scrollRequest,
   showGreeting = true,
   showClock = true,
-  showHitokoto = true,
   showTags = true,
   isSortingPinned,
   isSortingMode,
@@ -235,10 +220,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     [siteCardStyle]
   );
   const gridGapClassName = isCompactView ? 'gap-2.5 sm:gap-3' : 'gap-3';
-  const { notify } = useDialog();
-  const [hitokoto, setHitokoto] = React.useState<HitokotoPayload | null>(null);
-  const [isHitokotoLoading, setIsHitokotoLoading] = React.useState(false);
-  const hitokotoFetchingRef = React.useRef(false);
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
   const contentWrapperRef = React.useRef<HTMLDivElement | null>(null);
   const streamTailRef = React.useRef<HTMLDivElement | null>(null);
@@ -630,87 +611,12 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     }
   }, [onPrivateUnlock, privatePassword, t]);
 
-  const readHitokotoCache = () => {
-    const parsed = safeGetJsonStorage<{ date?: string; data?: HitokotoPayload } | null>(HITOKOTO_CACHE_KEY, null);
-    if (!parsed?.date || !parsed?.data?.hitokoto) return null;
-    return parsed;
-  };
-
-  const writeHitokotoCache = (payload: HitokotoPayload) => {
-    const cache = { date: getTodayKey(), data: payload };
-    safeSetJsonStorage(HITOKOTO_CACHE_KEY, cache);
-  };
-
-  const fetchHitokoto = React.useCallback(async (notifyOnError = false) => {
-    if (hitokotoFetchingRef.current) return;
-    hitokotoFetchingRef.current = true;
-    setIsHitokotoLoading(true);
-    try {
-      const response = await fetch('https://v1.hitokoto.cn');
-      if (!response.ok) {
-        throw new Error(`Hitokoto request failed: ${response.status}`);
-      }
-      const payload = (await response.json()) as HitokotoPayload;
-      if (!payload?.hitokoto) {
-        throw new Error('Hitokoto payload missing text');
-      }
-      const normalized = {
-        hitokoto: payload.hitokoto,
-        from: payload.from,
-        from_who: payload.from_who ?? null
-      };
-      setHitokoto(normalized);
-      writeHitokotoCache(normalized);
-    } catch (error) {
-      if (notifyOnError) {
-        notify(t('sections.hitokotoFailed'), 'warning');
-      }
-    } finally {
-      hitokotoFetchingRef.current = false;
-      setIsHitokotoLoading(false);
-    }
-  }, [notify, t]);
-
-  React.useEffect(() => {
-    if (!showHitokoto) return;
-    const cache = readHitokotoCache();
-    const todayKey = getTodayKey();
-    if (cache?.data) {
-      setHitokoto(cache.data);
-    }
-    if (!cache || cache.date !== todayKey) {
-      fetchHitokoto(false);
-    }
-  }, [fetchHitokoto, showHitokoto]);
-
-  const hitokotoAuthor = React.useMemo(() => {
-    if (!hitokoto) return '';
-    const from = hitokoto.from?.trim();
-    const fromWho = hitokoto.from_who?.trim();
-    if (from && fromWho) return `${from} · ${fromWho}`;
-    if (from) return from;
-    if (fromWho) return fromWho;
-    return t('sections.anonymous');
-  }, [hitokoto, t]);
-
-  const hitokotoText = hitokoto?.hitokoto?.trim() || '';
   const activeCategory = React.useMemo(() => {
     if (isPrivateCategory) {
       return { name: t('sidebar.privacyGroup'), icon: 'Lock' };
     }
     return categories.find((c) => c.id === selectedCategory) || null;
   }, [categories, isPrivateCategory, selectedCategory, t]);
-
-  const handleCopyHitokoto = async () => {
-    if (!hitokotoText) return;
-    const textToCopy = hitokotoAuthor ? `${hitokotoText} — ${hitokotoAuthor}` : hitokotoText;
-    try {
-      await navigator.clipboard.writeText(textToCopy);
-      notify(t('sections.copiedClipboard'), 'success');
-    } catch (error) {
-      notify(t('sections.copyFailed'), 'warning');
-    }
-  };
 
   const updateMoveMenuPosition = React.useCallback(() => {
     if (typeof window === 'undefined') return;
@@ -1487,40 +1393,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
               )
             )}
           </section>
-        )}
-
-        {/* Footer - Pushed to bottom */}
-        {showHitokoto && (
-          <footer className="mt-auto pt-6 pb-3 flex justify-center">
-            <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-              <button
-                type="button"
-                onClick={handleCopyHitokoto}
-                className="flex min-w-0 max-w-[70vw] items-center gap-1.5 text-left hover:text-slate-500 dark:hover:text-slate-300 transition-colors"
-                title={hitokotoText || t('sections.hitokotoLoading')}
-                aria-label={t('sections.hitokotoCopyAria')}
-              >
-                <span className="truncate">
-                  {hitokotoText || (isHitokotoLoading ? t('sections.hitokotoLoadingEllipsis') : t('sections.hitokotoClickRefresh'))}
-                </span>
-                {hitokotoText && (
-                  <span className="shrink-0 text-slate-400/80 dark:text-slate-500">
-                    — {hitokotoAuthor}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => fetchHitokoto(true)}
-                className="h-6 w-6 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-slate-500 transition-colors disabled:opacity-60"
-                title={t('sections.hitokotoRefresh')}
-                aria-label={t('sections.hitokotoRefresh')}
-                disabled={isHitokotoLoading}
-              >
-                <RefreshCw size={13} className={isHitokotoLoading ? 'animate-spin' : ''} />
-              </button>
-            </div>
-          </footer>
         )}
       </div>
       {/* Stream Mode: Back to Top Button */}

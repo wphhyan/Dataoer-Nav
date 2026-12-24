@@ -2,6 +2,16 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.8.3] - 2026-12-24
+
+### 顶部时钟与每日一言体验优化
+- **时钟支持秒数与可选项**：首页时钟（`src/components/layout/ClockWidget.tsx`）新增秒数平滑滚动显示（`HH:MM:SS`），并在「设置 → 外观 → 首页组件显示」新增「时钟显示秒」开关（`showClockSeconds`，默认开启，支持实时预览与云同步；关闭「时钟与日期」时自动置灰禁用；关闭显示秒时自动切回每分钟校时以节省开销）。
+- **每日一言移至顶部统计栏后方**：抽离独立组件 `src/components/layout/HitokotoInline.tsx`，将原本位于页面底部的「底部一言」移至顶部「XX 个分类 · XXX 个链接」后方，以细竖线形成规整三段式信息条，正文采用轻斜体配弯引号与低一级灰度区分层级，保留点击复制、悬停看全文、按钮刷新与按天缓存；同步移除 `LinkSections.tsx` 底部旧渲染。
+- **文案统一**：外观设置中的开关文案同步更新为「每日一言 / Daily quote」并补齐中英文「时钟显示秒」词条。
+- **全量校验**：通过前后端严格类型检查、136 项单元/Worker 测试、54 项 Playwright 端到端测试及预部署体检。
+
+完整提交记录：[v0.8.2...v0.8.3 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.8.2...v0.8.3)
+
 ## [v0.8.2] - 2026-12-24
 
 ### 动效与文件导入体验升级（NumberFlow / React Dropzone）

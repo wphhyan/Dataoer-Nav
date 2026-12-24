@@ -24,6 +24,7 @@ const VISUAL_PREVIEW_KEYS = new Set<keyof SiteSettings>([
   'backgroundMaskDark',
   'showGreeting',
   'showClock',
+  'showClockSeconds',
   'showHitokoto',
   'showTags'
 ]);
@@ -168,6 +169,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         backgroundMaskDark: next.backgroundMaskDark,
         showGreeting: next.showGreeting,
         showClock: next.showClock,
+        showClockSeconds: next.showClockSeconds,
         showHitokoto: next.showHitokoto,
         showTags: next.showTags === true
       });

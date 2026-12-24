@@ -1,4 +1,5 @@
 import ClockWidget from './ClockWidget';
+import HitokotoInline from './HitokotoInline';
 import QuickLinks from './QuickLinks';
 import { Layers } from 'lucide-react';
 import type { LinkItem } from '../../types';
@@ -48,6 +49,8 @@ import { useI18n } from '../../i18n';
 interface MainHeaderProps {
   showGreeting: boolean;
   showClock: boolean;
+  showClockSeconds?: boolean;
+  showHitokoto?: boolean;
   quickLinks: LinkItem[];
   trackableRecentIds?: Set<string> | null;
   pinned: LinkItem[];
@@ -102,7 +105,7 @@ interface MainHeaderProps {
 }
 
 const MainHeader: React.FC<MainHeaderProps> = ({
-  navTitleText, showGreeting, showClock, quickLinks, trackableRecentIds = null, pinned, categoryCount, privateView,
+  navTitleText, showGreeting, showClock, showClockSeconds = true, showHitokoto = true, quickLinks, trackableRecentIds = null, pinned, categoryCount, privateView,
   siteCardStyle,
   contentMaxWidth = CONTENT_WIDTH_DEFAULT,
   themeMode,
@@ -1053,10 +1056,11 @@ const MainHeader: React.FC<MainHeaderProps> = ({
           <div className="min-w-0 flex-1">
             <div className="nav-greeting">
               {showGreeting && <h1>{getGreeting()}{language === 'en' ? '.' : '。'}</h1>}
-              {showClock && <ClockWidget />}
+              {showClock && <ClockWidget showSeconds={showClockSeconds} />}
             </div>
             <div className="nav-meta">
-              {t('header.summaryCount', { categories: categoryCount, links: quickLinks.length })}
+              <span className="shrink-0">{t('header.summaryCount', { categories: categoryCount, links: quickLinks.length })}</span>
+              {showHitokoto && <HitokotoInline />}
             </div>
             {searchBar}
           </div>

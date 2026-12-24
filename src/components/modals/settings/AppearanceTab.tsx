@@ -64,6 +64,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
     const backgroundMaskDark = settings.backgroundMaskDark ?? 55;
     const showGreeting = settings.showGreeting ?? true;
     const showClock = settings.showClock ?? true;
+    const showClockSeconds = settings.showClockSeconds ?? true;
     const showHitokoto = settings.showHitokoto ?? true;
     const showTags = settings.showTags === true;
     const navigationLayout = settings.navigationLayout ?? 'stream';
@@ -119,13 +120,15 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
     ];
 
     const widgetToggles: Array<{
-        key: 'showGreeting' | 'showClock' | 'showHitokoto';
+        key: 'showGreeting' | 'showClock' | 'showClockSeconds' | 'showHitokoto';
         title: string;
         desc: string;
         checked: boolean;
+        disabled?: boolean;
     }> = [
         { key: 'showGreeting', title: t('settings.appearance.widgetGreeting'), desc: t('settings.appearance.widgetGreetingDesc'), checked: showGreeting },
         { key: 'showClock', title: t('settings.appearance.widgetClock'), desc: t('settings.appearance.widgetClockDesc'), checked: showClock },
+        { key: 'showClockSeconds', title: t('settings.appearance.widgetClockSeconds'), desc: t('settings.appearance.widgetClockSecondsDesc'), checked: showClockSeconds, disabled: !showClock },
         { key: 'showHitokoto', title: t('settings.appearance.widgetHitokoto'), desc: t('settings.appearance.widgetHitokotoDesc'), checked: showHitokoto }
     ];
 
@@ -333,7 +336,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                     {widgetToggles.map((item) => (
                         <div
                             key={item.key}
-                            className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700"
+                            className={`flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 transition-opacity ${item.disabled ? 'opacity-50' : ''}`}
                         >
                             <div>
                                 <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{item.title}</div>
@@ -341,8 +344,9 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                             </div>
                             <button
                                 type="button"
+                                disabled={item.disabled}
                                 onClick={() => onChange(item.key, !item.checked)}
-                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed ${
                                     item.checked ? 'bg-accent' : 'bg-slate-300 dark:bg-slate-600'
                                 }`}
                                 aria-pressed={item.checked}

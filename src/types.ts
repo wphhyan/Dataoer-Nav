@@ -103,6 +103,7 @@ export interface SiteSettings {
   dashboardHeaderVersion?: 1;
   showGreeting?: boolean;
   showClock?: boolean;
+  showClockSeconds?: boolean;
   showHitokoto?: boolean;
   showTags?: boolean; // Show link tag badges, filters and editor fields (default off)
   routeRules?: NetworkRouteRule[];

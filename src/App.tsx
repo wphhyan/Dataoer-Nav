@@ -162,6 +162,7 @@ function App() {
       ...(previewSiteSettings.backgroundMaskDark !== undefined ? { backgroundMaskDark: previewSiteSettings.backgroundMaskDark } : {}),
       ...(previewSiteSettings.showGreeting !== undefined ? { showGreeting: previewSiteSettings.showGreeting } : {}),
       ...(previewSiteSettings.showClock !== undefined ? { showClock: previewSiteSettings.showClock } : {}),
+      ...(previewSiteSettings.showClockSeconds !== undefined ? { showClockSeconds: previewSiteSettings.showClockSeconds } : {}),
       ...(previewSiteSettings.showHitokoto !== undefined ? { showHitokoto: previewSiteSettings.showHitokoto } : {}),
       ...(previewSiteSettings.showTags !== undefined ? { showTags: previewSiteSettings.showTags } : {}),
       ...(previewSiteSettings.contentMaxWidth !== undefined ? { contentMaxWidth: previewSiteSettings.contentMaxWidth } : {}),
@@ -1423,6 +1424,8 @@ function App() {
           <MainHeader
             showGreeting={effectiveSiteSettings.showGreeting ?? true}
             showClock={effectiveSiteSettings.showClock ?? true}
+            showClockSeconds={effectiveSiteSettings.showClockSeconds ?? true}
+            showHitokoto={effectiveSiteSettings.showHitokoto ?? true}
             quickLinks={tagFilteredLinks}
             trackableRecentIds={trackableRecentIds}
             pinned={pinnedLinks}
@@ -1523,7 +1526,6 @@ function App() {
               scrollRequest={scrollRequest}
               showGreeting={effectiveSiteSettings.showGreeting ?? true}
               showClock={effectiveSiteSettings.showClock ?? true}
-              showHitokoto={effectiveSiteSettings.showHitokoto ?? true}
               showTags={showTags}
               isSortingPinned={isSortingPinned}
               isSortingMode={isSortingMode}
