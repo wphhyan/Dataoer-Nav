@@ -2,6 +2,15 @@
 
 记录 **Dataoer Nav** 各版本的更新明细，版本号与网页左下角 `Dataoer vX.Y.Z` 及 [GitHub Releases](https://github.com/wphhyan/Dataoer-Nav/releases) 保持一致。
 
+## [v0.8.2] - 2026-12-24
+
+### 动效与文件导入体验升级（NumberFlow / React Dropzone）
+- **数字平滑滚动动效（`@number-flow/react`）**：为首页时钟（`src/components/layout/ClockWidget.tsx`）、扩展小组件倒计时与天气温度（`src/components/layout/WidgetsBar.tsx`）、书签整理中心计数徽章（`src/components/modals/BookmarkOrganizerModal.tsx`）以及导入预览页统计数字接入 `NumberFlow` / `NumberFlowGroup`，自动遵循系统减弱动态效果偏好。
+- **拖拽上传规范化（`react-dropzone`）**：重构 `src/components/modals/ImportModal.tsx` 的文件拖拽与选择上传区，为全弹窗、HTML 书签卡片与 JSON 备份卡片分别接入 `useDropzone`，补齐格式校验、可接收/拒绝拖拽高亮与防事件冒泡重复触发，并完整保留主页全局拖入兼容。
+- **全量校验**：通过前后端严格类型检查、136 项单元/Worker 测试、54 项 Playwright 端到端测试及预部署体检。
+
+完整提交记录：[v0.8.1...v0.8.2 变更对比](https://github.com/wphhyan/Dataoer-Nav/compare/v0.8.1...v0.8.2)
+
 ## [v0.8.1] - 2026-12-24
 
 ### 交互组件套件升级（Sonner / Floating UI / cmdk）

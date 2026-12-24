@@ -1,4 +1,5 @@
 import React from 'react';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import { useI18n } from '../../i18n';
 
 const ClockWidget: React.FC = React.memo(() => {
@@ -21,12 +22,29 @@ const ClockWidget: React.FC = React.memo(() => {
   }, []);
 
   const locale = language === 'en' ? 'en-US' : 'zh-CN';
-  const formatTime = (date: Date) => date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+  const hours = time.getHours();
+  const minutes = time.getMinutes();
+  const isoTime = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
   const formatDate = (date: Date) => date.toLocaleDateString(locale, { month: 'long', day: 'numeric', weekday: 'long' });
 
   return (
     <>
-      <time>{formatTime(time)}</time>
+      <time dateTime={isoTime} aria-label={isoTime}>
+        <NumberFlowGroup>
+          <NumberFlow
+            value={hours}
+            trend={1}
+            format={{ minimumIntegerDigits: 2 }}
+          />
+          <NumberFlow
+            prefix=":"
+            value={minutes}
+            trend={1}
+            digits={{ 1: { max: 5 } }}
+            format={{ minimumIntegerDigits: 2 }}
+          />
+        </NumberFlowGroup>
+      </time>
       <span className="nav-date">{formatDate(time)}</span>
     </>
   );

@@ -1,4 +1,6 @@
-import React, { useState, useRef, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
+import { useDropzone } from 'react-dropzone';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import { X, Upload, FileText, Check, AlertCircle, FolderInput, ListTree, Database } from 'lucide-react';
 import { Category, LinkItem, SearchConfig, AIConfig } from '../../types';
 import { parseBookmarks } from '../../services/bookmarkParser';
@@ -41,6 +43,13 @@ const getFolderLabel = (path: string[] | undefined, rootLabel: string) => {
     return path.join(' / ');
 };
 
+const resolveDroppedType = (droppedFile: File): 'html' | 'json' | null => {
+    const name = droppedFile.name.toLowerCase();
+    if (name.endsWith('.html') || name.endsWith('.htm')) return 'html';
+    if (name.endsWith('.json')) return 'json';
+    return null;
+};
+
 const ImportModal: React.FC<ImportModalProps> = ({
     isOpen,
     onClose,
@@ -57,7 +66,6 @@ const ImportModal: React.FC<ImportModalProps> = ({
     const { t } = useI18n();
     const [step, setStep] = useState<'upload' | 'preview'>('upload');
     const [analyzing, setAnalyzing] = useState(false);
-    const [isDragActive, setIsDragActive] = useState(false);
     const lastProcessedFileRef = useRef<File | null>(null);
 
     // Staging Data
@@ -72,8 +80,6 @@ const ImportModal: React.FC<ImportModalProps> = ({
     const [importType, setImportType] = useState<'html' | 'json'>('html');
     const [selectedFolderKeys, setSelectedFolderKeys] = useState<Set<string>>(new Set());
 
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    const jsonFileInputRef = useRef<HTMLInputElement>(null);
     const handleCloseRef = useRef<() => void>(() => {});
     const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, () => {
         handleCloseRef.current();
@@ -211,7 +217,6 @@ const ImportModal: React.FC<ImportModalProps> = ({
         setParsedAIConfig(null);
         setImportType('html');
         setSelectedFolderKeys(new Set());
-        setIsDragActive(false);
         lastProcessedFileRef.current = null;
     };
 
@@ -221,7 +226,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
     };
     handleCloseRef.current = handleClose;
 
-    const processFile = async (selectedFile: File, type: 'html' | 'json') => {
+    const processFile = useCallback(async (selectedFile: File, type: 'html' | 'json') => {
         lastProcessedFileRef.current = selectedFile;
         setAnalyzing(true);
         setImportType(type);
@@ -262,23 +267,9 @@ const ImportModal: React.FC<ImportModalProps> = ({
         } finally {
             setAnalyzing(false);
         }
-    };
+    }, [existingLinks, notify, t]);
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'html' | 'json') => {
-        const selectedFile = e.target.files?.[0];
-        if (!selectedFile) return;
-        void processFile(selectedFile, type);
-        e.target.value = '';
-    };
-
-    const resolveDroppedType = (droppedFile: File): 'html' | 'json' | null => {
-        const name = droppedFile.name.toLowerCase();
-        if (name.endsWith('.html') || name.endsWith('.htm')) return 'html';
-        if (name.endsWith('.json')) return 'json';
-        return null;
-    };
-
-    const handleDroppedFile = (droppedFile: File | undefined | null) => {
+    const handleDroppedFile = useCallback((droppedFile: File | undefined | null) => {
         if (!droppedFile) return;
         const type = resolveDroppedType(droppedFile);
         if (!type) {
@@ -286,7 +277,59 @@ const ImportModal: React.FC<ImportModalProps> = ({
             return;
         }
         void processFile(droppedFile, type);
-    };
+    }, [notify, processFile, t]);
+
+    // Modal-wide dropzone (accepts both HTML bookmarks and JSON backups)
+    const modalDropzone = useDropzone({
+        noClick: true,
+        noKeyboard: true,
+        multiple: false,
+        disabled: analyzing,
+        onDragEnter: undefined,
+        onDragOver: undefined,
+        onDragLeave: undefined,
+        onDrop: (acceptedFiles) => {
+            handleDroppedFile(acceptedFiles[0]);
+        }
+    });
+
+    // Dedicated HTML dropzone card
+    const htmlDropzone = useDropzone({
+        accept: {
+            'text/html': ['.html', '.htm']
+        },
+        multiple: false,
+        noDragEventsBubbling: true,
+        disabled: analyzing,
+        onDragEnter: undefined,
+        onDragOver: undefined,
+        onDragLeave: undefined,
+        onDropAccepted: (files) => {
+            if (files[0]) void processFile(files[0], 'html');
+        },
+        onDropRejected: () => {
+            notify(t('importModal.unsupportedDropped'), 'warning');
+        }
+    });
+
+    // Dedicated JSON dropzone card
+    const jsonDropzone = useDropzone({
+        accept: {
+            'application/json': ['.json']
+        },
+        multiple: false,
+        noDragEventsBubbling: true,
+        disabled: analyzing,
+        onDragEnter: undefined,
+        onDragOver: undefined,
+        onDragLeave: undefined,
+        onDropAccepted: (files) => {
+            if (files[0]) void processFile(files[0], 'json');
+        },
+        onDropRejected: () => {
+            notify(t('importModal.unsupportedDropped'), 'warning');
+        }
+    });
 
     useEffect(() => {
         if (!isOpen || !initialFile) return;
@@ -298,7 +341,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
             void processFile(initialFile, type);
         }
         onFileConsumed?.();
-    }, [isOpen, initialFile, t]);
+    }, [isOpen, initialFile, notify, onFileConsumed, processFile, t]);
 
     if (!isOpen) return null;
 
@@ -337,6 +380,9 @@ const ImportModal: React.FC<ImportModalProps> = ({
         handleClose();
     };
 
+    const modalDropProps = modalDropzone.getRootProps();
+    const isAnyDragActive = modalDropzone.isDragActive || htmlDropzone.isDragActive || jsonDropzone.isDragActive;
+
     return (
         <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
@@ -348,26 +394,15 @@ const ImportModal: React.FC<ImportModalProps> = ({
                 aria-modal="true"
                 aria-label={t('importModal.dialogLabel')}
                 tabIndex={-1}
-                className={`relative bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border transition-colors outline-none ${
-                    isDragActive ? 'border-accent ring-2 ring-accent/30' : 'border-slate-200 dark:border-slate-700'
-                }`}
                 onClick={(e) => e.stopPropagation()}
-                onDragOver={(e) => {
-                    if (!Array.from(e.dataTransfer.types || []).includes('Files')) return;
-                    e.preventDefault();
-                    setIsDragActive(true);
-                }}
-                onDragLeave={(e) => {
-                    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-                    setIsDragActive(false);
-                }}
-                onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDragActive(false);
-                    handleDroppedFile(e.dataTransfer.files?.[0]);
-                }}
+                className={`relative bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border transition-colors outline-none ${
+                    isAnyDragActive ? 'border-accent ring-2 ring-accent/30' : 'border-slate-200 dark:border-slate-700'
+                }`}
             >
-                {isDragActive && (
+                <div {...modalDropProps}>
+                <input {...modalDropzone.getInputProps()} />
+
+                {modalDropzone.isDragActive && !htmlDropzone.isDragActive && !jsonDropzone.isDragActive && (
                     <div className="absolute inset-0 z-20 bg-white/85 dark:bg-slate-800/85 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-accent pointer-events-none">
                         <Upload size={28} />
                         <span className="text-sm font-semibold">{t('importModal.dropOverlay')}</span>
@@ -389,16 +424,18 @@ const ImportModal: React.FC<ImportModalProps> = ({
 
                     {step === 'upload' && (
                         <div className="space-y-4">
-                            {/* HTML Import Option */}
-                            <div className="flex flex-col items-center justify-center space-y-4 py-8 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                                onClick={() => fileInputRef.current?.click()}>
-                                <input
-                                    type="file"
-                                    ref={fileInputRef}
-                                    className="hidden"
-                                    accept=".html"
-                                    onChange={(e) => handleFileChange(e, 'html')}
-                                />
+                            {/* HTML Import Dropzone */}
+                            <div
+                                {...htmlDropzone.getRootProps()}
+                                className={`flex flex-col items-center justify-center space-y-4 py-8 border-2 border-dashed rounded-xl transition-colors cursor-pointer ${
+                                    htmlDropzone.isDragReject
+                                        ? 'border-red-400 bg-red-50/70 dark:bg-red-900/20'
+                                        : htmlDropzone.isDragAccept
+                                            ? 'border-accent bg-accent/10 dark:bg-accent/20'
+                                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                }`}
+                            >
+                                <input {...htmlDropzone.getInputProps()} />
 
                                 {analyzing && importType === 'html' ? (
                                     <div className="flex flex-col items-center">
@@ -418,16 +455,18 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                 )}
                             </div>
 
-                            {/* JSON Import Option */}
-                            <div className="flex flex-col items-center justify-center space-y-4 py-8 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                                onClick={() => jsonFileInputRef.current?.click()}>
-                                <input
-                                    type="file"
-                                    ref={jsonFileInputRef}
-                                    className="hidden"
-                                    accept=".json"
-                                    onChange={(e) => handleFileChange(e, 'json')}
-                                />
+                            {/* JSON Import Dropzone */}
+                            <div
+                                {...jsonDropzone.getRootProps()}
+                                className={`flex flex-col items-center justify-center space-y-4 py-8 border-2 border-dashed rounded-xl transition-colors cursor-pointer ${
+                                    jsonDropzone.isDragReject
+                                        ? 'border-red-400 bg-red-50/70 dark:bg-red-900/20'
+                                        : jsonDropzone.isDragAccept
+                                            ? 'border-green-500 bg-green-50/70 dark:bg-green-900/20'
+                                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                }`}
+                            >
+                                <input {...jsonDropzone.getInputProps()} />
 
                                 {analyzing && importType === 'json' ? (
                                     <div className="flex flex-col items-center">
@@ -452,20 +491,22 @@ const ImportModal: React.FC<ImportModalProps> = ({
                     {step === 'preview' && (
                         <div className="space-y-6">
                             {/* Stats */}
-                            <div className="grid grid-cols-3 gap-2">
-                                <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg text-center border border-green-100 dark:border-green-900/30">
-                                    <div className="text-xl font-bold text-green-600 dark:text-green-400">{newLinksCount}</div>
-                                    <div className="text-xs text-green-700 dark:text-green-500">{t('importModal.statNewLinks')}</div>
+                            <NumberFlowGroup>
+                                <div className="grid grid-cols-3 gap-2">
+                                    <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg text-center border border-green-100 dark:border-green-900/30">
+                                        <NumberFlow value={newLinksCount} className="text-xl font-bold text-green-600 dark:text-green-400" />
+                                        <div className="text-xs text-green-700 dark:text-green-500">{t('importModal.statNewLinks')}</div>
+                                    </div>
+                                    <div className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg text-center border border-slate-200 dark:border-slate-600">
+                                        <NumberFlow value={duplicateCount} className="text-xl font-bold text-slate-600 dark:text-slate-400" />
+                                        <div className="text-xs text-slate-500">{t('importModal.statDuplicates')}</div>
+                                    </div>
+                                    <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-center border border-purple-100 dark:border-purple-900/30">
+                                        <NumberFlow value={importMode === 'original' ? newCategoriesCount : 0} className="text-xl font-bold text-purple-600 dark:text-purple-400" />
+                                        <div className="text-xs text-purple-700 dark:text-purple-500">{t('importModal.statNewCategories')}</div>
+                                    </div>
                                 </div>
-                                <div className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg text-center border border-slate-200 dark:border-slate-600">
-                                    <div className="text-xl font-bold text-slate-600 dark:text-slate-400">{duplicateCount}</div>
-                                    <div className="text-xs text-slate-500">{t('importModal.statDuplicates')}</div>
-                                </div>
-                                <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-center border border-purple-100 dark:border-purple-900/30">
-                                    <div className="text-xl font-bold text-purple-600 dark:text-purple-400">{importMode === 'original' ? newCategoriesCount : 0}</div>
-                                    <div className="text-xs text-purple-700 dark:text-purple-500">{t('importModal.statNewCategories')}</div>
-                                </div>
-                            </div>
+                            </NumberFlowGroup>
 
                             {newLinksCount === 0 && (
                                 <div className="flex items-center gap-2 p-3 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 rounded-lg text-sm">
@@ -582,6 +623,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                             </button>
                         </>
                     )}
+                </div>
                 </div>
 
             </div>

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import NumberFlow from '@number-flow/react';
 import {
   DndContext,
   DragEndEvent,
@@ -577,7 +578,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
               {t('organizer.title')}
             </h2>
             <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-              {visibleLinks.length}
+              <NumberFlow value={visibleLinks.length} />
             </span>
           </div>
 

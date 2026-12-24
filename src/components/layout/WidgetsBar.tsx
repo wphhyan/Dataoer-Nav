@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import { CloudSun, RefreshCw, StickyNote, Timer } from 'lucide-react';
 import { SiteWidgets } from '../../types';
 import { WEATHER_CACHE_KEY } from '../../utils/constants';
@@ -177,18 +178,24 @@ const WidgetsBar: React.FC<WidgetsBarProps> = ({ widgets, onChange, readOnly = f
               {countdownInfo.ended ? (
                 <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-1">{t('widgets.countdownEnded')}</div>
               ) : (
-                <div className="flex items-baseline gap-2 mt-1">
-                  {[
-                    { value: countdownInfo.days, label: t('widgets.days') },
-                    { value: countdownInfo.hours, label: t('widgets.hours') },
-                    { value: countdownInfo.minutes, label: t('widgets.minutes') }
-                  ].map(item => (
-                    <span key={item.label} className="flex items-baseline gap-1">
-                      <span className="text-xl font-black tabular-nums text-accent">{item.value}</span>
-                      <span className="text-[10px] text-slate-400">{item.label}</span>
-                    </span>
-                  ))}
-                </div>
+                <NumberFlowGroup>
+                  <div className="flex items-baseline gap-2 mt-1">
+                    {[
+                      { value: countdownInfo.days, label: t('widgets.days') },
+                      { value: countdownInfo.hours, label: t('widgets.hours') },
+                      { value: countdownInfo.minutes, label: t('widgets.minutes') }
+                    ].map(item => (
+                      <span key={item.label} className="flex items-baseline gap-1">
+                        <NumberFlow
+                          value={item.value}
+                          trend={-1}
+                          className="text-xl font-black tabular-nums text-accent"
+                        />
+                        <span className="text-[10px] text-slate-400">{item.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </NumberFlowGroup>
               )}
             </>
           ) : (
@@ -227,7 +234,11 @@ const WidgetsBar: React.FC<WidgetsBarProps> = ({ widgets, onChange, readOnly = f
             <div className="text-xs text-slate-400">{t('widgets.weatherLoading')}</div>
           ) : weather ? (
             <div className="flex items-baseline gap-2">
-              <span className="text-xl font-black text-accent">{Math.round(weather.temperature)}°C</span>
+              <NumberFlow
+                value={Math.round(weather.temperature)}
+                suffix="°C"
+                className="text-xl font-black text-accent"
+              />
               <span className="text-xs text-slate-500 dark:text-slate-400">{weatherLabel(weather.weatherCode, language)}</span>
             </div>
           ) : (
