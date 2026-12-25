@@ -22,12 +22,15 @@ import {
 } from '../utils/constants';
 import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
 import { getStoredCredential, removeStoredCredential, setStoredCredential } from '../utils/credentialStorage';
+import { recordChangeLog } from '../utils/changeLog';
 import { translate } from '../i18n';
 import { getSyncRetryDelay, isRetryableSyncStatus } from '../utils/syncTransport';
 
 interface UseCloudSyncOptions {
   isLoaded: boolean;
   hasPersistedData: boolean;
+  hydratedSyncBase?: SyncMetadata | null;
+  markBookmarkSyncBase: (meta: SyncMetadata) => void;
   isReadOnly: boolean;
   isSortingMode: string | null;
   isSortingPinned: boolean;
@@ -39,7 +42,7 @@ interface UseCloudSyncOptions {
   aiConfig: AIConfig;
   siteSettings: SiteSettings;
   privateVaultCipher: string | null;
-  updateData: (links: LinkItem[], categories: Category[]) => void;
+  updateData: (links: LinkItem[], categories: Category[], source?: 'local' | 'remote') => void;
   restoreSearchConfig: (config: SearchConfig) => void;
   restoreAIConfig: (config: AIConfig) => void;
   restoreSiteSettings: (settings: SiteSettings) => void;
@@ -54,6 +57,8 @@ interface UseCloudSyncOptions {
 export function useCloudSync({
   isLoaded,
   hasPersistedData,
+  hydratedSyncBase,
+  markBookmarkSyncBase,
   isReadOnly,
   isSortingMode,
   isSortingPinned,
@@ -95,9 +100,21 @@ export function useCloudSync({
   const lastViewPasswordRef = useRef(getStoredCredential(VIEW_PASSWORD_KEY).trim());
   const isSyncPasswordRefreshingRef = useRef(false);
 
-  const getLocalSyncMeta = useCallback((): SyncMetadata | null => {
-    return safeGetJsonStorage<SyncMetadata | null>(SYNC_META_KEY, null);
-  }, []);
+  // This revision belongs to this tab's in-memory data. Other tabs may update
+  // the shared diagnostic record without changing what this tab has loaded.
+  const [initialMeta] = useState(() => safeGetJsonStorage<SyncMetadata | null>(SYNC_META_KEY, null));
+  const tabMetaRef = useRef(initialMeta);
+  const baseHydratedRef = useRef(false);
+  if (isLoaded && !baseHydratedRef.current) {
+    baseHydratedRef.current = true;
+    if (hydratedSyncBase !== undefined) tabMetaRef.current = hydratedSyncBase;
+  }
+  const getLocalSyncMeta = useCallback(() => tabMetaRef.current, []);
+  const saveLocalSyncMeta = useCallback((meta: SyncMetadata) => {
+    tabMetaRef.current = meta;
+    safeSetJsonStorage(SYNC_META_KEY, meta);
+    markBookmarkSyncBase(meta);
+  }, [markBookmarkSyncBase]);
 
   const buildCurrentSyncData = useCallback(() => buildSyncData(
     links,
@@ -125,8 +142,9 @@ export function useCloudSync({
   const handleSyncComplete = useCallback((data: YNavSyncData, source?: 'push') => {
     updateRemoteMode(data);
     if (source === 'push') return;
+    saveLocalSyncMeta(data.meta);
     if (data.links && data.categories) {
-      updateData(data.links, data.categories);
+      updateData(data.links, data.categories, 'remote');
       suppressNextAutoSyncRef.current = true;
     }
     if (data.searchConfig) {
@@ -169,7 +187,8 @@ export function useCloudSync({
     restoreAIConfig,
     restoreSiteSettings,
     updateRemoteMode,
-    applyRemotePrivateVault
+    applyRemotePrivateVault,
+    saveLocalSyncMeta
   ]);
 
   const handleSyncError = useCallback((error: string) => {
@@ -199,6 +218,8 @@ export function useCloudSync({
     discardOutbox
   } = useSyncEngine({
     autoSyncEnabled: initialCloudCheckDone && initialPullAttempts === 0 && !passwordRefreshing && !needsUnlock && !isReadOnly && !isSortingMode && !isSortingPinned,
+    getLocalSyncMeta,
+    saveLocalSyncMeta,
     onConflict: handleSyncConflict,
     onSyncComplete: handleSyncComplete,
     onError: handleSyncError
@@ -231,22 +252,32 @@ export function useCloudSync({
           handleSyncComplete(cloudData);
           return;
         }
-        if (reconciliation === 'predecessor') return;
+        if (reconciliation === 'predecessor' && pending) {
+          handleSyncComplete({ ...pending.data, meta: cloudData.meta });
+          return;
+        }
         if (cloudData.siteSettings?.siteMode === 'webmaster' && !cloudData.meta.deviceId) {
           handleSyncComplete(cloudData);
           return;
         }
         const localData = pending?.data ?? currentDataRef.current();
         if (!hasPersistedData && !pending && JSON.stringify(localData) === prevSyncDataRef.current) {
-          safeSetJsonStorage(SYNC_META_KEY, cloudData.meta);
           handleSyncComplete(cloudData);
           return;
         }
-        if (cloudData.meta.version !== localVersion) {
+        if (cloudData.meta.version !== (pending?.baseVersion ?? localVersion) ||
+            ((pending ? pending.baseRevision : localMeta?.revision) !== undefined &&
+             (pending ? pending.baseRevision : localMeta?.revision) !== cloudData.meta.revision)) {
           reportConflict({
             localData: { ...localData, meta: { updatedAt: localMeta?.updatedAt ?? 0, deviceId: localMeta?.deviceId || getDeviceId(), version: localVersion } },
             remoteData: cloudData
           });
+        } else if (pending) {
+          handleSyncComplete({ ...pending.data, meta: cloudData.meta });
+        } else if (JSON.stringify(localData) === prevSyncDataRef.current) {
+          handleSyncComplete(cloudData);
+        } else {
+          schedulePush(localData);
         }
       } else if (status === null && hasPersistedData && !pending) {
         schedulePush(currentDataRef.current());
@@ -294,7 +325,6 @@ export function useCloudSync({
 
     const cloudData = await pullFromCloud();
     if (cloudData && cloudData.links && cloudData.categories) {
-      safeSetJsonStorage(SYNC_META_KEY, cloudData.meta);
       handleSyncComplete(cloudData);
       setInitialPullAttempts(0);
       setNeedsUnlock(false);
@@ -434,7 +464,9 @@ export function useCloudSync({
         return;
       }
       const pending = getPendingOutbox();
-      if (cloudData.meta.version !== localVersion) {
+      if (cloudData.meta.version !== (pending?.baseVersion ?? localVersion) ||
+          ((pending ? pending.baseRevision : localMeta?.revision) !== undefined &&
+           (pending ? pending.baseRevision : localMeta?.revision) !== cloudData.meta.revision)) {
         const localData = pending?.data ?? currentDataRef.current();
         reportConflict({
           localData: { ...localData, meta: { updatedAt: localUpdatedAt, deviceId: localDeviceId, version: localVersion } },
@@ -520,6 +552,7 @@ export function useCloudSync({
 
     const restoredData = await restoreBackup(backupKey);
     if (!restoredData) return false;
+    recordChangeLog({ action: 'restore', summary: '' });
     if (!getPendingOutbox()) {
       handleSyncComplete(restoredData);
       notify(translate('cloudSync.restoreSuccess'), 'success');

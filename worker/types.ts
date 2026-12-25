@@ -43,6 +43,7 @@ export interface SyncMetadata {
     browser?: string;
     os?: string;
     mutationId?: string;
+    revision?: string;
 }
 
 export interface WorkerCategory {

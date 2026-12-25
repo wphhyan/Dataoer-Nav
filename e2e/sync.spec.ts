@@ -12,7 +12,7 @@ const initialData = {
 type SyncPayload = { data: typeof initialData & { meta: typeof initialData.meta & { mutationId?: string } }; expectedVersion: number };
 type PostHandler = (route: Route, body: SyncPayload, index: number, commit: () => Promise<void>) => Promise<void>;
 
-async function setupSync(page: Page, onPost?: PostHandler, onPull?: (route: Route, count: number, reply: () => Promise<void>) => Promise<void>) {
+async function setupSync(page: Page, onPost?: PostHandler, onPull?: (route: Route, count: number, reply: () => Promise<void>) => Promise<void>, shareWithinContext = false) {
   let cloud = structuredClone(initialData) as SyncPayload['data'];
   const requests: SyncPayload[] = [];
   const requestTimes: number[] = [];
@@ -33,7 +33,7 @@ async function setupSync(page: Page, onPost?: PostHandler, onPull?: (route: Rout
     }
   }, { data: initialData, keys: { storage: LOCAL_STORAGE_KEY, settings: SITE_SETTINGS_KEY, meta: SYNC_META_KEY, device: DEVICE_ID_KEY, password: SYNC_PASSWORD_KEY, onboarding: ONBOARDING_DONE_KEY } });
 
-  await page.route('**/api/**', async route => {
+  await (shareWithinContext ? page.context() : page).route('**/api/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
     if (!url.pathname.endsWith('/sync')) return route.fulfill({ status: 404 });
@@ -104,7 +104,7 @@ async function addLink(page: Page, title: string, slug: string) {
   await expect(page.locator('#ynav-main-scroll').getByText(title, { exact: true })).toBeVisible();
 }
 
-const pending = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) || 'null'), SYNC_OUTBOX_KEY);
+const pending = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(sessionStorage.getItem(key + ':active') || key) || 'null'), SYNC_OUTBOX_KEY);
 const hasCloudLink = (server: Awaited<ReturnType<typeof setupSync>>, title: string) => server.cloud().links.some(link => link.title === title);
 
 test('weak network serializes slow pushes and preserves edits made during an in-flight request', async ({ page }) => {
@@ -390,4 +390,63 @@ test('coalesced local persistence flushes large dataset edits reliably on immedi
   await settingsDialog.getByRole('button', { name: '数据', exact: true }).click();
   await expect(settingsDialog.getByText('浏览器本地存储空间')).toBeVisible();
   await expect(settingsDialog.getByText(/已用 .* \/ 约 5\.00 MB/)).toBeVisible();
+});
+
+test('a stale tab cannot upload its data using a newer version acknowledged by another tab', async ({ page, context }) => {
+  const server = await setupSync(page, undefined, undefined, true);
+  await page.goto('/');
+  await expect(page.locator('#ynav-main-scroll').getByText('Original link', { exact: true })).toBeVisible();
+
+  const secondTab = await context.newPage();
+  await secondTab.goto('/');
+  await expect(secondTab.locator('#ynav-main-scroll').getByText('Original link', { exact: true })).toBeVisible();
+  await expect.poll(server.pulls).toBeGreaterThanOrEqual(2);
+
+  await addLink(page, 'First tab saved', 'first-tab-saved');
+  await expect.poll(() => hasCloudLink(server, 'First tab saved')).toBe(true);
+  await expect.poll(() => pending(page)).toBeNull();
+
+  await addLink(secondTab, 'Second tab draft', 'second-tab-draft');
+  await expect(secondTab.getByRole('dialog', { name: /冲突/ })).toBeVisible();
+  expect(server.requests.at(-1)?.expectedVersion).toBe(1);
+  expect(hasCloudLink(server, 'First tab saved')).toBe(true);
+  expect(hasCloudLink(server, 'Second tab draft')).toBe(false);
+  expect((await pending(secondTab)).data.links.some((link: { title: string }) => link.title === 'Second tab draft')).toBe(true);
+  expect(await pending(page)).toBeNull();
+});
+
+test('IndexedDB restores a migrated bookmark snapshot and activity history survives reload', async ({ page }) => {
+  let rejectPull = false;
+  const server = await setupSync(page, undefined, async (route, _count, reply) => {
+    if (rejectPull) return route.fulfill({ status: 503, json: { success: false } });
+    return reply();
+  });
+  await page.goto('/');
+  await expect(page.locator('#ynav-main-scroll').getByText('Original link', { exact: true })).toBeVisible();
+  await addLink(page, 'IndexedDB bookmark', 'indexeddb-bookmark');
+  await expect.poll(() => hasCloudLink(server, 'IndexedDB bookmark')).toBe(true);
+
+  const savedTitles = () => page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+    const open = indexedDB.open('dataoer-nav', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const request = open.result.transaction('snapshots').objectStore('snapshots').get('bookmarks');
+      request.onerror = () => { open.result.close(); reject(request.error); };
+      request.onsuccess = () => {
+        const titles = request.result?.links.map((link: { title: string }) => link.title) ?? [];
+        open.result.close();
+        resolve(titles);
+      };
+    };
+  }));
+  await expect.poll(savedTitles).toContain('IndexedDB bookmark');
+  rejectPull = true;
+  await page.evaluate(key => localStorage.removeItem(key), LOCAL_STORAGE_KEY);
+  await page.reload();
+  await expect(page.locator('#ynav-main-scroll').getByText('IndexedDB bookmark', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const settingsDialog = page.getByRole('dialog', { name: '设置' });
+  await settingsDialog.getByRole('button', { name: '数据', exact: true }).click();
+  await settingsDialog.getByText('操作历史', { exact: true }).click();
+  await expect(settingsDialog.getByRole('listitem').filter({ hasText: /添加书签.*1/ })).toBeVisible();
 });

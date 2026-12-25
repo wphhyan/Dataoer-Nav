@@ -542,7 +542,6 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
     })) return;
     const next = links.filter(link => !ids.has(link.id));
     if (!commitChange(next)) return;
-    recordChangeLog({ action: 'delete', summary: t('organizer.logBatchDelete', { count }), count });
     setSelectedIds(new Set());
   };
 
@@ -550,7 +549,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
     if (duplicateGroups.length === 0) return;
     const { links: next, mergedCount } = mergeDuplicateLinksByGroups(links, duplicateGroups);
     if (mergedCount > 0 && commitChange(next)) {
-      recordChangeLog({ action: 'merge', summary: t('organizer.logMergeDuplicates', { count: mergedCount }), count: mergedCount });
+      recordChangeLog({ action: 'merge', summary: '', count: mergedCount });
       setSelectedIds(new Set());
     }
   };

@@ -133,6 +133,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                                     <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
                                         <Clock size={12} />
                                         <span>{formatBackupTime(backup, language)}</span>
+                                        {backup.kind && <span>{t(`settings.data.backupKind.${backup.kind}`)}</span>}
                                         {typeof backup.version === 'number' && (
                                             <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/60 text-[10px] text-slate-600 dark:text-slate-300">
                                                 rev {backup.version}

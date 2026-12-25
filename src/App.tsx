@@ -97,7 +97,9 @@ function App() {
     deleteCategories: deleteCategoriesStore,
     importData,
     isLoaded,
-    hasPersistedData
+    hasPersistedData,
+    hydratedSyncBase,
+    markBookmarkSyncBase
   } = useDataStore();
   const { notify, confirm } = useDialog();
   const {
@@ -741,6 +743,8 @@ function App() {
   } = useCloudSync({
     isLoaded,
     hasPersistedData,
+    hydratedSyncBase,
+    markBookmarkSyncBase,
     isReadOnly,
     isSortingMode,
     isSortingPinned,

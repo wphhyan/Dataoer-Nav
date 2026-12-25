@@ -1,13 +1,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { LinkItem, Category, DEFAULT_CATEGORIES, INITIAL_LINKS } from '../types';
-import { LOCAL_STORAGE_KEY, FAVICON_CACHE_KEY } from '../utils/constants';
+import { LinkItem, Category, SyncMetadata, DEFAULT_CATEGORIES, INITIAL_LINKS } from '../types';
+import { LOCAL_STORAGE_KEY, FAVICON_CACHE_KEY, PRIVATE_CATEGORY_ID } from '../utils/constants';
 import { isFaviconServiceUrl } from '../utils/iconUrl';
 import { getCategoryCascadeIds, normalizeCategoryParents } from '../utils/categoryTree';
 import { sanitizeLinkRoutes } from '../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../utils/urlSafety';
 import { generateId } from '../utils/id';
-import { safeGetJsonStorage, safeGetStorage, safeSetJsonStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeSetStorage, safeSetJsonStorage } from '../utils/storage';
 import { createCoalescedStorageWriter, type CoalescedStorageWriter } from '../utils/localPersistence';
+import { readBookmarkDatabase, writeBookmarkDatabase } from '../utils/bookmarkDatabase';
+import { recordChangeLog } from '../utils/changeLog';
 import { useDialog } from '../components/ui/DialogProvider';
 import { translate } from '../i18n';
 import { normalizeTags } from '../utils/tags';
@@ -29,11 +31,20 @@ import {
     sortCategoryLinksByPreset
 } from '../utils/sorting';
 
+interface StoredBookmarks {
+    links: LinkItem[];
+    categories: Category[];
+    savedAt: number;
+    syncBase?: SyncMetadata | null;
+}
+
 export const useDataStore = () => {
     const [links, setLinks] = useState<LinkItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [recycleBin, setRecycleBin] = useState<RecycleBinEntry[]>([]);
     const [isLoaded, setIsLoaded] = useState(false);
+    const [hydratedSyncBase, setHydratedSyncBase] = useState<SyncMetadata | null>();
+    const syncBaseRef = useRef<SyncMetadata | null | undefined>(undefined);
     const [hasPersistedData, setHasPersistedData] = useState(false);
     const { notify } = useDialog();
     const linksRef = useRef<LinkItem[]>(links);
@@ -45,13 +56,20 @@ export const useDataStore = () => {
     recycleBinRef.current = recycleBin;
     notifyRef.current = notify;
 
-    const storageWriterRef = useRef<CoalescedStorageWriter<{ links: LinkItem[]; categories: Category[] }> | null>(null);
+    const storageWriterRef = useRef<CoalescedStorageWriter<StoredBookmarks> | null>(null);
     if (!storageWriterRef.current) {
-        storageWriterRef.current = createCoalescedStorageWriter<{ links: LinkItem[]; categories: Category[] }>({
+        storageWriterRef.current = createCoalescedStorageWriter<StoredBookmarks>({
             key: LOCAL_STORAGE_KEY,
-            onError: () => {
-                notifyRef.current(translate('dataStore.storageFull'), 'warning');
-            }
+            writeRaw: (key, raw) => {
+                // The synchronous mirror covers an immediate reload or page close.
+                const mirrored = safeSetStorage(key, raw);
+                const snapshot: StoredBookmarks = JSON.parse(raw);
+                void writeBookmarkDatabase(snapshot).then(saved => {
+                    if (!saved && !mirrored) notifyRef.current(translate('dataStore.storageFull'), 'warning');
+                });
+                return true;
+            },
+            onError: () => notifyRef.current(translate('dataStore.storageFull'), 'warning')
         });
     }
 
@@ -115,52 +133,84 @@ export const useDataStore = () => {
     }, []);
 
     useEffect(() => {
-        const stored = safeGetStorage(LOCAL_STORAGE_KEY);
-        setHasPersistedData(Boolean(stored));
-        if (stored) {
-            try {
-                const parsed = JSON.parse(stored);
-                let loadedCategories = parsed.categories && parsed.categories.length > 0
-                    ? parsed.categories
-                    : DEFAULT_CATEGORIES;
+        let cancelled = false;
+        const hydrate = async () => {
+            const legacy = safeGetJsonStorage<StoredBookmarks | null>(LOCAL_STORAGE_KEY, null);
+            const persisted = await readBookmarkDatabase<StoredBookmarks>();
+            if (cancelled) return;
+            const parsed = persisted && (!legacy || persisted.savedAt >= (legacy.savedAt ?? 0))
+                ? persisted : legacy;
+            syncBaseRef.current = parsed?.syncBase;
+            setHydratedSyncBase(parsed?.syncBase);
+            setHasPersistedData(Boolean(parsed));
+            if (parsed) {
+                try {
+                    let loadedCategories = parsed.categories && parsed.categories.length > 0
+                        ? parsed.categories
+                        : DEFAULT_CATEGORIES;
 
-                // 层级兜底：清掉失效 / 自指 / 会导致三级的 parentId
-                loadedCategories = normalizeCategoryParents(loadedCategories);
+                    // 层级兜底：清掉失效 / 自指 / 会导致三级的 parentId
+                    loadedCategories = normalizeCategoryParents(loadedCategories);
 
-                // 检查是否有链接的categoryId不存在于当前分类中，将这些链接移动到默认分类
-                const validCategoryIds = new Set(loadedCategories.map((c: Category) => c.id));
-                const fallbackCategoryId = loadedCategories.find((c: Category) => c.id === 'common')?.id
-                    || loadedCategories[0]?.id;
-                let loadedLinks: LinkItem[] = (parsed.links || INITIAL_LINKS).map((link: LinkItem) => {
-                    if (!Array.isArray(link.tags)) return link;
-                    const tags = normalizeTags(link.tags);
-                    return tags.length > 0 ? { ...link, tags } : { ...link, tags: undefined };
-                });
-                if (fallbackCategoryId) {
-                    loadedLinks = loadedLinks.map((link: LinkItem) => {
-                        if (!validCategoryIds.has(link.categoryId)) {
-                            return { ...link, categoryId: fallbackCategoryId };
-                        }
-                        return link;
+                    // 检查是否有链接的categoryId不存在于当前分类中，将这些链接移动到默认分类
+                    const validCategoryIds = new Set(loadedCategories.map((c: Category) => c.id));
+                    const fallbackCategoryId = loadedCategories.find((c: Category) => c.id === 'common')?.id
+                        || loadedCategories[0]?.id;
+                    let loadedLinks: LinkItem[] = (parsed.links || INITIAL_LINKS).map((link: LinkItem) => {
+                        if (!Array.isArray(link.tags)) return link;
+                        const tags = normalizeTags(link.tags);
+                        return tags.length > 0 ? { ...link, tags } : { ...link, tags: undefined };
                     });
-                }
+                    if (fallbackCategoryId) {
+                        loadedLinks = loadedLinks.map((link: LinkItem) => {
+                            if (!validCategoryIds.has(link.categoryId)) {
+                                return { ...link, categoryId: fallbackCategoryId };
+                            }
+                            return link;
+                        });
+                    }
 
-                setLinks(loadedLinks);
-                setCategories(loadedCategories);
-                loadLinkIcons(loadedLinks);
-            } catch (e) {
+                    setLinks(loadedLinks);
+                    setCategories(loadedCategories);
+                    loadLinkIcons(loadedLinks);
+                    if (parsed !== persisted) {
+                        void writeBookmarkDatabase({ ...parsed, savedAt: parsed.savedAt ?? 0 });
+                    }
+                } catch {
+                    setLinks(INITIAL_LINKS);
+                    setCategories(DEFAULT_CATEGORIES);
+                    setHasPersistedData(false);
+                }
+            } else {
                 setLinks(INITIAL_LINKS);
                 setCategories(DEFAULT_CATEGORIES);
-                setHasPersistedData(false);
             }
-        } else {
-            setLinks(INITIAL_LINKS);
-            setCategories(DEFAULT_CATEGORIES);
-        }
-        setIsLoaded(true);
+            setIsLoaded(true);
+        };
+        void hydrate();
+        return () => { cancelled = true; };
     }, [loadLinkIcons]);
 
-    const updateData = useCallback((newLinks: LinkItem[], newCategories: Category[]) => {
+    const updateData = useCallback((newLinks: LinkItem[], newCategories: Category[], source: 'local' | 'remote' = 'local') => {
+        if (source === 'local') {
+            const before = new Map<string, LinkItem>(linksRef.current.filter(link => link.categoryId !== PRIVATE_CATEGORY_ID).map(link => [link.id, link]));
+            const after = new Map(newLinks.filter(link => link.categoryId !== PRIVATE_CATEGORY_ID).map(link => [link.id, link]));
+            let added = 0;
+            let removed = 0;
+            let edited = 0;
+            for (const [id, link] of after) {
+                const previous = before.get(id);
+                if (!previous) added++;
+                else if (previous !== link && JSON.stringify(previous) !== JSON.stringify(link)) edited++;
+            }
+            for (const id of before.keys()) if (!after.has(id)) removed++;
+            if (added) recordChangeLog({ action: 'add', summary: '', count: added });
+            if (removed) recordChangeLog({ action: 'delete', summary: '', count: removed });
+            if (edited) recordChangeLog({ action: 'edit', summary: '', count: edited });
+            if (!added && !removed && !edited && JSON.stringify(newCategories) !== JSON.stringify(categoriesRef.current)) {
+                recordChangeLog({ action: 'categories', summary: '' });
+            }
+        }
         // 1. Optimistic UI Update
         linksRef.current = newLinks;
         categoriesRef.current = newCategories;
@@ -168,7 +218,17 @@ export const useDataStore = () => {
         setCategories(newCategories);
 
         // 2. Coalesced idle write to Local Cache (auto-flushed on hide/unload)
-        storageWriterRef.current?.write({ links: newLinks, categories: newCategories });
+        storageWriterRef.current?.write({ links: newLinks, categories: newCategories, savedAt: Date.now(), syncBase: syncBaseRef.current });
+    }, []);
+
+    const markBookmarkSyncBase = useCallback((meta: SyncMetadata) => {
+        syncBaseRef.current = meta;
+        storageWriterRef.current?.write({
+            links: linksRef.current,
+            categories: categoriesRef.current,
+            savedAt: Date.now(),
+            syncBase: meta
+        });
     }, []);
 
     const applyOrganizerLinks = useCallback((previous: LinkItem[], next: LinkItem[]): boolean => {
@@ -539,6 +599,8 @@ export const useDataStore = () => {
         updateData,
         isLoaded,
         hasPersistedData,
+        hydratedSyncBase,
+        markBookmarkSyncBase,
         addLink,
         addLinks,
         updateLink,

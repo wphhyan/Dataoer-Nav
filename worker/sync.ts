@@ -24,11 +24,27 @@ import {
     YNavSyncData
 } from './types';
 
+const KV_RECOVERY_PREFIX = 'ynav:recovery:v1:';
+const RECOVERY_TTL_SECONDS = 24 * 60 * 60;
+const syncWrites = new WeakMap<Env['YNAV_WORKER_KV'], Promise<unknown>>();
+
+async function serializeSyncWrite<T>(env: Env, write: () => Promise<T>): Promise<T> {
+    const kv = env.YNAV_WORKER_KV;
+    const previous = syncWrites.get(kv);
+    const promise = (previous ?? Promise.resolve()).catch(() => undefined).then(write);
+    syncWrites.set(kv, promise);
+    try {
+        return await promise;
+    } finally {
+        if (syncWrites.get(kv) === promise) syncWrites.delete(kv);
+    }
+}
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> => (
     Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 );
 
-const BACKUP_KEY_TIMESTAMP_RE = /^(?:rollback-)?(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-(\d{1,3}))?Z$/;
+const BACKUP_KEY_TIMESTAMP_RE = /^(?:(?:rollback|auto)-)?(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-(\d{1,3}))?Z$/;
 
 export function parseBackupKeyTime(backupKey: string): number | null {
     const raw = getBackupTimestamp(backupKey);
@@ -86,9 +102,14 @@ export function validateSyncDataShape(input: unknown): { ok: true; data: YNavSyn
 
 const isBackupKeyValid = (backupKey: string) => (
     backupKey.startsWith(KV_BACKUP_PREFIX) || backupKey.startsWith(KV_LEGACY_BACKUP_PREFIX)
+    || /^ynav:recovery:v1:\d{13}-[a-f0-9-]{36}$/.test(backupKey)
 );
 
 const getBackupTimestamp = (backupKey: string) => {
+    if (backupKey.startsWith(KV_RECOVERY_PREFIX)) {
+        const time = Number(backupKey.slice(KV_RECOVERY_PREFIX.length, KV_RECOVERY_PREFIX.length + 13));
+        return new Date(time).toISOString().replace(/[:.]/g, '-');
+    }
     if (backupKey.startsWith(KV_BACKUP_PREFIX)) return backupKey.replace(KV_BACKUP_PREFIX, '');
     if (backupKey.startsWith(KV_LEGACY_BACKUP_PREFIX)) return backupKey.replace(KV_LEGACY_BACKUP_PREFIX, '');
     return backupKey;
@@ -182,8 +203,32 @@ async function handleGet(request: Request, env: Env): Promise<Response> {
     return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data: buildSafeData(data, false) });
 }
 
+function hasVersionConflict(existing: YNavSyncData, expectedVersion?: number, expectedRevision?: string): boolean {
+    return expectedVersion !== (existing.meta?.version ?? 0)
+        || (expectedRevision !== undefined && expectedRevision !== existing.meta?.revision);
+}
+
+async function savePreWriteBackup(env: Env, previous: YNavSyncData, next: YNavSyncData, now: number): Promise<void> {
+    const date = new Date(now).toISOString().slice(0, 10);
+    const dailyKey = `${KV_BACKUP_PREFIX}auto-${date}T00-00-00Z`;
+    const nextIds = new Set(next.links.map(link => link.id));
+    const previousIds = new Set(previous.links.map(link => link.id));
+    const removed = previous.links.filter(link => !nextIds.has(link.id)).length;
+    const added = next.links.filter(link => !previousIds.has(link.id)).length;
+    const bulkChange = removed >= 10 || added >= 10 || (removed > 0 && next.links.length === 0);
+    const dayAlreadyBackedUp = await env.YNAV_WORKER_KV.get(dailyKey, 'json') !== null;
+    if (dayAlreadyBackedUp && !bulkChange) return;
+    const timestamp = new Date(now).toISOString().replace(/[:.]/g, '-');
+    const key = dayAlreadyBackedUp ? `${KV_BACKUP_PREFIX}auto-${timestamp}` : dailyKey;
+    await env.YNAV_WORKER_KV.put(key, JSON.stringify(previous), {
+        expirationTtl: BACKUP_TTL_SECONDS,
+        metadata: extractBackupMetadata(previous)
+    });
+    await pruneOldBackups(env);
+}
+
 async function handlePost(request: Request, env: Env): Promise<Response> {
-    const parsedBody = await parseBoundedJsonBody<{ data?: unknown; expectedVersion?: number; force?: boolean }>(
+    const parsedBody = await parseBoundedJsonBody<{ data?: unknown; expectedVersion?: number; expectedRevision?: string; force?: boolean }>(
         request,
         SYNC_MAX_REQUEST_BODY_BYTES
     );
@@ -214,7 +259,7 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
     // 版本冲突检测：缺少 expectedVersion 不再跳过检查，只有显式 force: true 才允许覆盖
     if (existingData && body.force !== true) {
         const currentVersion = existingData.meta?.version ?? 0;
-        if (body.expectedVersion !== currentVersion) {
+        if (hasVersionConflict(existingData, body.expectedVersion, body.expectedRevision)) {
             return jsonResponse({
                 success: false,
                 apiVersion: SYNC_API_VERSION,
@@ -232,17 +277,29 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
         }
     }
 
+    const now = Date.now();
+    const revision = crypto.randomUUID();
     const newVersion = existingData ? (existingData.meta?.version ?? 0) + 1 : 1;
     const dataToSave: YNavSyncData = {
         ...incomingData,
         meta: {
             ...incomingData.meta,
-            updatedAt: Date.now(),
-            version: newVersion
+            updatedAt: now,
+            version: newVersion,
+            revision
         }
     };
 
-    await env.YNAV_WORKER_KV.put(KV_MAIN_DATA_KEY, JSON.stringify(dataToSave));
+    if (existingData) await savePreWriteBackup(env, existingData, dataToSave, now);
+
+    // KV cannot atomically compare and write across locations. Keep each
+    // accepted candidate under a distinct key so racing writes are recoverable.
+    const serialized = JSON.stringify(dataToSave);
+    await env.YNAV_WORKER_KV.put(`${KV_RECOVERY_PREFIX}${now}-${revision}`, serialized, {
+        expirationTtl: RECOVERY_TTL_SECONDS,
+        metadata: extractBackupMetadata(dataToSave)
+    });
+    await env.YNAV_WORKER_KV.put(KV_MAIN_DATA_KEY, serialized);
     return jsonResponse({ success: true, apiVersion: SYNC_API_VERSION, data: dataToSave, message: '同步成功' });
 }
 
@@ -275,7 +332,7 @@ async function handleBackup(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleRestore(request: Request, env: Env): Promise<Response> {
-    const body = await parseJsonBody<{ backupKey?: string; deviceId?: string; expectedVersion?: number }>(request);
+    const body = await parseJsonBody<{ backupKey?: string; deviceId?: string; expectedVersion?: number; expectedRevision?: string }>(request);
     if (!body) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '请求体不是有效的 JSON' }, 400);
     }
@@ -305,7 +362,7 @@ async function handleRestore(request: Request, env: Env): Promise<Response> {
     // 有云端数据时，恢复必须基于已知版本，避免覆盖更新。
     if (existingData) {
         const currentVersion = existingData.meta?.version ?? 0;
-        if (body.expectedVersion !== currentVersion) {
+        if (hasVersionConflict(existingData, body.expectedVersion, body.expectedRevision)) {
             return jsonResponse({
                 success: false,
                 apiVersion: SYNC_API_VERSION,
@@ -346,6 +403,7 @@ async function handleRestore(request: Request, env: Env): Promise<Response> {
         meta: {
             ...(backupData.meta || {}),
             mutationId: undefined,
+            revision: crypto.randomUUID(),
             updatedAt: now,
             deviceId: body.deviceId || backupData.meta?.deviceId || 'unknown',
             version: newVersion
@@ -375,7 +433,18 @@ async function handleListBackups(env: Env): Promise<Response> {
 
     const v1Keys = allKeys.filter(k => k.name.startsWith(KV_BACKUP_PREFIX));
     const legacyOnlyKeys = allKeys.filter(k => !k.name.startsWith(KV_BACKUP_PREFIX));
-    const keys = [...v1Keys, ...legacyOnlyKeys];
+    const recoveryKeys: typeof allKeys = [];
+    cursor = undefined;
+    do {
+        const page = await env.YNAV_WORKER_KV.list({
+            prefix: KV_RECOVERY_PREFIX,
+            ...(cursor ? { cursor } : {})
+        });
+        recoveryKeys.push(...page.keys);
+        cursor = page.list_complete === false ? page.cursor : undefined;
+    } while (cursor);
+    const recentRecovery = recoveryKeys.sort((a, b) => b.name.localeCompare(a.name)).slice(0, 10);
+    const keys = [...v1Keys, ...legacyOnlyKeys, ...recentRecovery];
 
     const backups = await Promise.all(keys.map(async (key) => {
         const keyMeta = key.metadata && typeof key.metadata === 'object' ? key.metadata : null;
@@ -404,6 +473,7 @@ async function handleListBackups(env: Env): Promise<Response> {
 
         return {
             key: key.name,
+            kind: key.name.startsWith(KV_RECOVERY_PREFIX) ? 'recovery' : getBackupTimestamp(key.name).startsWith('auto-') ? 'automatic' : undefined,
             apiVersion: getBackupApiVersion(key.name),
             timestamp: getBackupTimestamp(key.name),
             expiration: key.expiration,
@@ -504,9 +574,9 @@ export async function handleApiSync(request: Request, env: Env): Promise<Respons
                     return await handleBackup(request, env);
                 }
                 if (action === 'restore') {
-                    return await handleRestore(request, env);
+                    return await serializeSyncWrite(env, () => handleRestore(request, env));
                 }
-                return await handlePost(request, env);
+                return await serializeSyncWrite(env, () => handlePost(request, env));
             }
 
             if (action === 'backup') {

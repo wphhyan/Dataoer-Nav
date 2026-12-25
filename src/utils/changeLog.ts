@@ -5,7 +5,8 @@ export type ChangeLogAction =
   | 'sort'
   | 'move'
   | 'merge'
-  | 'restore';
+  | 'restore'
+  | 'categories';
 
 export interface ChangeLogEntry {
   id: string;
@@ -16,6 +17,7 @@ export interface ChangeLogEntry {
 }
 
 export const CHANGE_LOG_STORAGE_KEY = 'ynav_change_log_v1';
+export const CHANGE_LOG_UPDATED_EVENT = 'dataoer:history-updated';
 export const MAX_CHANGE_LOG_ENTRIES = 50;
 
 export function appendChangeLogEntry(
@@ -47,7 +49,7 @@ export function readChangeLog(storage: Pick<Storage, 'getItem'> | null = typeof 
         typeof item.id === 'string' &&
         typeof item.action === 'string' &&
         typeof item.summary === 'string' &&
-        typeof item.timestamp === 'number'
+        typeof item.timestamp === 'number' && Number.isFinite(item.timestamp) && Math.abs(item.timestamp) <= 8.64e15
     );
   } catch {
     return [];
@@ -63,6 +65,7 @@ export function recordChangeLog(
   if (storage) {
     try {
       storage.setItem(CHANGE_LOG_STORAGE_KEY, JSON.stringify(next));
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHANGE_LOG_UPDATED_EVENT));
     } catch {
       // Ignore storage quota errors
     }

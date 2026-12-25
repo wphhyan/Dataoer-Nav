@@ -24,14 +24,13 @@ import {
     SYNC_DEBOUNCE_MS,
     SYNC_OUTBOX_KEY,
     SYNC_API_ENDPOINT,
-    SYNC_META_KEY,
     SYNC_PASSWORD_KEY,
     SYNC_DATA_SCHEMA_VERSION,
     getDeviceId,
     getDeviceInfo
 } from '../utils/constants';
 import { buildAuthHeaders } from '../utils/authHeaders';
-import { safeGetJsonStorage, safeRemoveStorage, safeSetJsonStorage, safeSetStorage } from '../utils/storage';
+import { safeGetJsonStorage, safeGetSession, safeGetStorage, safeRemoveStorage, safeSetSession, safeSetStorage } from '../utils/storage';
 import { getStoredCredential } from '../utils/credentialStorage';
 import { serializeOutboxEntry } from '../utils/localPersistence';
 import { mergeSyncData } from '../utils/syncDiff';
@@ -46,17 +45,37 @@ export interface SyncOutboxEntry {
     savedAt: number;
     attempts: number;
     mutationId: string;
+    baseVersion: number;
+    baseRevision?: string;
     attempted?: boolean;
     previousMutationId?: string;
     retryBlocked?: boolean;
     retryAt?: number;
 }
 
-const readOutbox = (): SyncOutboxEntry | null => {
-    const stored = safeGetJsonStorage<SyncOutboxEntry | null>(SYNC_OUTBOX_KEY, null);
+const OUTBOX_SESSION_KEY = `${SYNC_OUTBOX_KEY}:active`;
+
+function findOutboxKey(): string {
+    const current = safeGetSession(OUTBOX_SESSION_KEY);
+    if (current) return current;
+    if (safeGetStorage(SYNC_OUTBOX_KEY)) return SYNC_OUTBOX_KEY;
+    try {
+        const keys = Object.keys(window.localStorage).filter(key => key.startsWith(`${SYNC_OUTBOX_KEY}:`));
+        const pending = keys.map(key => ({ key, savedAt: safeGetJsonStorage<{ savedAt?: number }>(key, {})?.savedAt ?? 0 }));
+        return pending.sort((a, b) => b.savedAt - a.savedAt)[0]?.key ?? SYNC_OUTBOX_KEY;
+    } catch {
+        return SYNC_OUTBOX_KEY;
+    }
+}
+
+const readOutbox = (key: string): SyncOutboxEntry | null => {
+    const stored = safeGetJsonStorage<SyncOutboxEntry | null>(key, null);
     if (!stored || typeof stored !== 'object' || !stored.data) return null;
     return {
         data: stored.data,
+        // Legacy pending data cannot be safely rebased onto a newer shared version.
+        baseVersion: Number.isSafeInteger(stored.baseVersion) ? stored.baseVersion : 0,
+        baseRevision: stored.baseRevision,
         force: Boolean(stored.force),
         savedAt: typeof stored.savedAt === 'number' ? stored.savedAt : Date.now(),
         attempts: typeof stored.attempts === 'number' ? stored.attempts : 0,
@@ -71,6 +90,8 @@ const readOutbox = (): SyncOutboxEntry | null => {
 // 同步引擎配置
 interface UseSyncEngineOptions {
     autoSyncEnabled?: boolean;
+    getLocalSyncMeta: () => SyncMetadata | null;
+    saveLocalSyncMeta: (meta: SyncMetadata) => void;
     onConflict?: (conflict: SyncConflict) => void;
     onSyncComplete?: (data: YNavSyncData, source?: 'push') => void;
     onError?: (error: string) => void;
@@ -112,16 +133,6 @@ interface UseSyncEngineReturn {
 type PushOutcome = { type: 'synced'; data: YNavSyncData } | { type: 'conflict'; conflict: SyncConflict }
     | { type: 'error'; status: number; message: string; retryAt?: number };
 
-// 获取当前本地的 sync meta
-const getLocalSyncMeta = (): SyncMetadata | null => {
-    return safeGetJsonStorage<SyncMetadata | null>(SYNC_META_KEY, null);
-};
-
-// 保存 sync meta 到本地
-const saveLocalSyncMeta = (meta: SyncMetadata): void => {
-    safeSetJsonStorage(SYNC_META_KEY, meta);
-};
-
 const getAuthHeaders = (): HeadersInit => buildAuthHeaders({ includeJson: true, includeViewPassword: true });
 
 const getNetworkErrorMessage = (error: unknown): string => {
@@ -138,16 +149,20 @@ const hasAutoSyncCredentials = (): boolean => {
     return Boolean(getStoredCredential(SYNC_PASSWORD_KEY).trim()) || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
 };
 
-export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngineReturn {
+export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineReturn {
     const { notify } = useDialog();
-    const { autoSyncEnabled = true, onConflict, onSyncComplete, onError } = options;
+    const { autoSyncEnabled = true, getLocalSyncMeta, saveLocalSyncMeta, onConflict, onSyncComplete, onError } = options;
+    const [outboxKey] = useState(() => `${SYNC_OUTBOX_KEY}:${generateId()}`);
+    const [previousOutboxKey] = useState(findOutboxKey);
+    const [previousOutboxRaw] = useState(() => safeGetStorage(previousOutboxKey));
+    const previousOutboxKeyRef = useRef(previousOutboxKey);
 
     // 状态
     const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
     const [lastSyncTime, setLastSyncTime] = useState<number | null>(null);
     const [currentConflict, setCurrentConflict] = useState<SyncConflict | null>(null);
     const [lastError, setLastError] = useState<string | null>(null);
-    const [outbox, setOutbox] = useState<SyncOutboxEntry | null>(() => readOutbox());
+    const [outbox, setOutbox] = useState<SyncOutboxEntry | null>(() => readOutbox(previousOutboxKey));
     const [isOnline, setIsOnline] = useState<boolean>(() => (
         typeof navigator === 'undefined' ? true : navigator.onLine !== false
     ));
@@ -166,6 +181,10 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     // 最近一次拉取结果：null=成功（含云端无数据），0=网络异常，其余为 HTTP 状态码
     const lastPullStatusRef = useRef<number | null>(null);
 
+    useEffect(() => {
+        if (!outboxRef.current) safeSetSession(OUTBOX_SESSION_KEY, outboxKey);
+    }, [outboxKey]);
+
     const getOutboxDataSignature = useCallback((): string | null => {
         if (!outboxRef.current) return null;
         if (outboxDataSignatureRef.current === null) {
@@ -181,13 +200,22 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         const signature = entry ? preSerializedData ?? (isSameDataRef ? outboxDataSignatureRef.current : null) : null;
         outboxDataSignatureRef.current = signature;
         const persisted = entry
-            ? safeSetStorage(SYNC_OUTBOX_KEY, serializeOutboxEntry(entry, signature ?? undefined))
-            : safeRemoveStorage(SYNC_OUTBOX_KEY);
+            ? safeSetStorage(outboxKey, serializeOutboxEntry(entry, signature ?? undefined))
+            : safeRemoveStorage(outboxKey);
+        if (persisted) {
+            safeSetSession(OUTBOX_SESSION_KEY, outboxKey);
+            const previousKey = previousOutboxKeyRef.current;
+            if (previousKey !== outboxKey && previousOutboxRaw !== null &&
+                safeGetStorage(previousKey) === previousOutboxRaw) {
+                safeRemoveStorage(previousKey);
+            }
+            previousOutboxKeyRef.current = outboxKey;
+        }
         if (!persisted && (!outboxWriteFailedRef.current || !entry)) {
             notify(translate(entry ? 'syncEngine.outboxWriteFailed' : 'syncEngine.outboxClearFailed'), 'error');
         }
         outboxWriteFailedRef.current = !persisted;
-    }, [notify]);
+    }, [notify, outboxKey, previousOutboxRaw]);
 
     const reportConflict = useCallback((conflict: SyncConflict) => {
         conflictRef.current = conflict;
@@ -215,10 +243,11 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         }
         if (data.meta.mutationId === entry.previousMutationId) {
             saveLocalSyncMeta(data.meta);
+            persistOutbox({ ...entry, baseVersion: data.meta.version, baseRevision: data.meta.revision });
             return 'predecessor';
         }
         return null;
-    }, [persistOutbox]);
+    }, [persistOutbox, saveLocalSyncMeta]);
 
     // 从云端拉取数据
     const pullFromCloud = useCallback(async (): Promise<YNavSyncData | null> => {
@@ -252,15 +281,6 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             setSyncStatus(conflictRef.current ? 'conflict' : outboxRef.current ? 'pending' : 'synced');
             setLastSyncTime(result.data.meta.updatedAt);
 
-            // 仅在版本一致或站长公开只读模式时直接写入本地 meta，避免未解决冲突前覆盖版本号
-            const prevLocalMeta = getLocalSyncMeta();
-            if (
-                prevLocalMeta?.version === result.data.meta.version
-                || (result.data.siteSettings?.siteMode === 'webmaster' && !result.data.meta.deviceId && !outboxRef.current)
-            ) {
-                saveLocalSyncMeta(result.data.meta);
-            }
-
             return result.data;
         } catch (error: any) {
             lastPullStatusRef.current = 0;
@@ -274,14 +294,13 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
     // 执行单次推送请求
     const executeSinglePush = useCallback(async (entry: SyncOutboxEntry, preferKeepalive = false): Promise<PushOutcome> => {
         setSyncStatus('syncing');
-        const localMeta = getLocalSyncMeta();
         const deviceInfo = getDeviceInfo();
         const syncData: YNavSyncData = {
             ...entry.data,
             meta: {
                 updatedAt: Date.now(),
                 deviceId: getDeviceId(),
-                version: localMeta?.version ?? 0,
+                version: entry.baseVersion,
                 browser: deviceInfo?.browser,
                 os: deviceInfo?.os,
                 mutationId: entry.mutationId
@@ -289,7 +308,8 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         };
         const body = JSON.stringify({
             data: syncData,
-            expectedVersion: entry.force && !entry.attempted ? undefined : (localMeta?.version ?? 0),
+            expectedVersion: entry.baseVersion,
+            expectedRevision: entry.baseRevision,
             force: entry.force && !entry.attempted ? true : undefined
         });
         const keepalive = preferKeepalive && new TextEncoder().encode(body).length <= 60 * 1024;
@@ -352,6 +372,9 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
                         onSyncComplete?.(outcome.data, 'push');
                         return true;
                     }
+                    if (latest.previousMutationId === current.mutationId) {
+                        persistOutbox({ ...latest, baseVersion: outcome.data.meta.version, baseRevision: outcome.data.meta.revision });
+                    }
                     setSyncStatus('pending');
                     if (debounceTimer.current || !autoSyncEnabledRef.current) return false;
                     rebased = false;
@@ -363,6 +386,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
                     if (!rebased && remote.meta.deviceId === getDeviceId()
                         && remote.meta.mutationId && remote.meta.mutationId === latest.previousMutationId) {
                         saveLocalSyncMeta(remote.meta);
+                        persistOutbox({ ...latest, baseVersion: remote.meta.version, baseRevision: remote.meta.revision });
                         rebased = true;
                         continue;
                     }
@@ -382,21 +406,27 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             return false;
         };
 
-        const promise = run().finally(() => {
+        const operation = typeof navigator !== 'undefined' && navigator.locks
+            ? navigator.locks.request('ynav-cloud-write', preferKeepalive ? { ifAvailable: true } : {}, lock => lock ? run() : false)
+            : run();
+        const promise = operation.finally(() => {
             inFlightRef.current = null;
             activeMutationRef.current = null;
         });
         inFlightRef.current = promise;
         return promise;
-    }, [clearDebounce, executeSinglePush, onError, onSyncComplete, persistOutbox, reportConflict]);
+    }, [clearDebounce, executeSinglePush, onError, onSyncComplete, persistOutbox, reportConflict, getLocalSyncMeta, saveLocalSyncMeta]);
 
     const createOutboxEntry = useCallback((data: Omit<YNavSyncData, 'meta'>, force = false): SyncOutboxEntry => {
         const previous = outboxRef.current;
+        const base = getLocalSyncMeta();
         return {
+            baseVersion: previous?.baseVersion ?? base?.version ?? 0,
+            baseRevision: previous ? previous.baseRevision : base?.revision,
             data, force, savedAt: Date.now(), attempts: 0, mutationId: generateId(), attempted: false,
             previousMutationId: activeMutationRef.current || (previous?.attempted ? previous.mutationId : previous?.previousMutationId)
         };
-    }, []);
+    }, [getLocalSyncMeta]);
 
     const pushToCloud = useCallback(async (
         data: Omit<YNavSyncData, 'meta'>,
@@ -494,10 +524,11 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
         }
         restoringRef.current = true;
         setSyncStatus('syncing');
-        const expectedVersion = getLocalSyncMeta()?.version;
+        const base = getLocalSyncMeta();
+        const expectedVersion = base?.version;
 
         try {
-            const payload = { backupKey, deviceId: getDeviceId(), expectedVersion };
+            const payload = { backupKey, deviceId: getDeviceId(), expectedVersion, expectedRevision: base?.revision };
             const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=restore`, {
                 method: 'POST',
                 headers: getAuthHeaders(),
@@ -541,7 +572,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
                 void pushToCloudInternal();
             }
         }
-    }, [getPendingOutbox, notify, onError, pushToCloudInternal, reportConflict]);
+    }, [getPendingOutbox, notify, onError, pushToCloudInternal, reportConflict, getLocalSyncMeta, saveLocalSyncMeta]);
 
     // 删除备份
     const deleteBackup = useCallback(async (backupKey: string): Promise<boolean> => {
@@ -593,7 +624,7 @@ export function useSyncEngine(options: UseSyncEngineOptions = {}): UseSyncEngine
             setSyncStatus('synced');
             onSyncComplete?.(conflictToResolve.remoteData);
         }
-    }, [currentConflict, clearDebounce, pushToCloud, onSyncComplete, persistOutbox]);
+    }, [currentConflict, clearDebounce, pushToCloud, onSyncComplete, persistOutbox, saveLocalSyncMeta]);
 
     // 页面隐藏时尝试提交已持久化的待同步快照
     useEffect(() => {

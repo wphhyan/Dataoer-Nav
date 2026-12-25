@@ -1608,3 +1608,40 @@ test('password auth failure rate limiting blocks brute force without throttling 
     assert.equal(boundRes.status, 429);
     assert.deepEqual(limiterCalls, ['sync:203.0.113.13']);
 });
+
+test('concurrent cloud writes keep one winner, daily backup and a recoverable revision', async () => {
+    const original = {
+        categories: [{ id: 'dev', name: 'Dev' }],
+        links: [{ id: 'first', url: 'https://example.com/first', categoryId: 'dev' }],
+        meta: { version: 5, revision: 'base-revision', updatedAt: 1, deviceId: 'first' }
+    };
+    const env = makeEnv({ kvEntries: { 'ynav:data:v1': { value: JSON.stringify(original) } } });
+    const syncUrl = 'https://nav.example.com/api/v1/sync';
+    const headers = { 'X-Sync-Password': 'sync-pass', 'Content-Type': 'application/json' };
+    const submit = (id, expectedVersion = 5, expectedRevision = 'base-revision') => worker.fetch(
+        new Request(syncUrl, {
+            method: 'POST', headers,
+            body: JSON.stringify({
+                data: { ...original, meta: { ...original.meta, mutationId: id, deviceId: id } },
+                expectedVersion, expectedRevision
+            })
+        }), env, mockCtx);
+    const results = await Promise.all([submit('a'), submit('b')]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    const winner = (await results.find(r => r.ok).json()).data;
+    assert.equal(winner.meta.version, 6);
+    assert.notEqual(winner.meta.revision, original.meta.revision);
+    assert.equal((await submit('c', 6, original.meta.revision)).status, 409);
+    const second = await submit('d', 6, winner.meta.revision);
+    assert.equal(second.status, 200);
+
+    const list = await worker.fetch(new Request(syncUrl + '?action=backups', { headers }), env, mockCtx);
+    const { backups } = await list.json();
+    const daily = backups.filter(backup => backup.kind === 'automatic');
+    assert.equal(daily.length, 1);
+    assert.equal((await env.YNAV_WORKER_KV.get(daily[0].key, 'json')).meta.version, 5);
+    const recovery = backups.filter(backup => backup.kind === 'recovery');
+    assert.equal(recovery.length, 2);
+    const v6 = recovery.find(backup => backup.version === 6);
+    assert.equal((await env.YNAV_WORKER_KV.get(v6.key, 'json')).meta.revision, winner.meta.revision);
+});

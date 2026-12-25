@@ -16,6 +16,7 @@ import SyncCredentialsCard from './data/SyncCredentialsCard';
 import SyncStatusCard from './data/SyncStatusCard';
 import PrivacyGroupCard from './data/PrivacyGroupCard';
 import BackupListCard from './data/BackupListCard';
+import ChangeHistoryCard from './data/ChangeHistoryCard';
 import RecycleBinCard from './data/RecycleBinCard';
 import { RecycleBinEntry } from '../../../utils/recycleBin';
 import { useI18n } from '../../../i18n';
@@ -308,6 +309,8 @@ const DataTab: React.FC<DataTabProps> = ({
                     onDeleteBackup={onDeleteBackup}
                     onRefreshBackups={fetchBackups}
                 />
+
+                <ChangeHistoryCard />
 
                 <RecycleBinCard
                     entries={recycleBin ?? []}

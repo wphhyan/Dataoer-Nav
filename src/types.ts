@@ -194,6 +194,7 @@ export interface SyncMetadata {
   browser?: string;       // 浏览器信息
   os?: string;            // 操作系统信息
   mutationId?: string;
+  revision?: string;
 }
 
 // Main sync data structure
