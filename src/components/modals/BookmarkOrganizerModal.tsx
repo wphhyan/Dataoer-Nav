@@ -47,6 +47,7 @@ import {
   sortCategoryLinksByPreset
 } from '../../utils/sorting';
 import { useDialog } from '../ui/DialogProvider';
+import { normalizeTags } from '../../utils/tags';
 import { getDuplicateLinkGroups, mergeDuplicateLinksByGroups } from '../../utils/linkMerge';
 import { recordChangeLog } from '../../utils/changeLog';
 import AutoSortMenu from '../ui/AutoSortMenu';
@@ -309,6 +310,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(defaultCategoryId);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [batchTagInput, setBatchTagInput] = useState('');
   const [batchTargetCategory, setBatchTargetCategory] = useState<string>(
     publicCategories[0]?.id || ''
   );
@@ -520,6 +522,20 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
     );
     commitChange(next);
     setSelectedIds(new Set());
+  };
+
+  const handleBatchTags = () => {
+    const changes = normalizeTags(batchTagInput);
+    if (!changes.length || !selectedIds.size) return;
+    const selected = new Set(visibleIds.filter(id => selectedIds.has(id)));
+    const next = links.map(link => {
+      if (!selected.has(link.id)) return link;
+      return { ...link, tags: normalizeTags([...(link.tags ?? []), ...changes]) };
+    });
+    if (commitChange(next)) {
+      setBatchTagInput('');
+      setSelectedIds(new Set());
+    }
   };
 
   const handleBatchPin = (pinned: boolean) => {
@@ -791,6 +807,27 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
               >
                 <FolderInput size={12} />
                 <span>{t('organizer.moveSelected')}</span>
+              </button>
+              <input
+                value={batchTagInput}
+                onChange={event => setBatchTagInput(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    handleBatchTags();
+                  }
+                }}
+                placeholder={t('organizer.batchTagsPlaceholder')}
+                aria-label={t('organizer.batchTagsPlaceholder')}
+                className="w-32 px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+              />
+              <button
+                type="button"
+                onClick={handleBatchTags}
+                disabled={!normalizeTags(batchTagInput).length}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-violet-500/15 text-violet-600 dark:text-violet-400 disabled:opacity-50"
+              >
+                <span>{t('organizer.addTags')}</span>
               </button>
               <button
                 type="button"

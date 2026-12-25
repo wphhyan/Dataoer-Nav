@@ -1306,6 +1306,8 @@ export const zhMessages: Record<string, string> = {
   'organizer.moveToPosition': '移动到指定位置',
   'organizer.clickToSetPosition': '点击输入目标序号',
   'organizer.changeCategory': '更改 {title} 的分类',
+  'organizer.batchTagsPlaceholder': '添加标签（逗号分隔）',
+  'organizer.addTags': '添加标签',
   'organizer.pin': '置顶',
   'organizer.unpin': '取消置顶',
   'organizer.selectedCount': '已选择 {count} 项',

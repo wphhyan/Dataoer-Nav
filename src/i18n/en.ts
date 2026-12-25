@@ -1306,6 +1306,8 @@ export const enMessages: Record<string, string> = {
   'organizer.moveToPosition': 'Move to position',
   'organizer.clickToSetPosition': 'Click to enter target position',
   'organizer.changeCategory': 'Change category for {title}',
+  'organizer.batchTagsPlaceholder': 'Add tags (comma separated)',
+  'organizer.addTags': 'Add tags',
   'organizer.pin': 'Pin',
   'organizer.unpin': 'Unpin',
   'organizer.selectedCount': '{count} selected',

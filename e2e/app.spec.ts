@@ -1258,7 +1258,23 @@ test('bookmark organizer supports position jump, multi-step undo/redo, and batch
   await dialog.getByRole('button', { name: /重做/ }).click();
   expect(await rowIds()).toEqual(['l3', 'l1', 'l2']);
 
-  // Batch select l1 and move to 'news'
+  // Add tags in one action to all selected links.
+  await dialog.locator('[data-organizer-row="l1"] input[type="checkbox"]').check();
+  await dialog.locator('[data-organizer-row="l2"] input[type="checkbox"]').check();
+  await dialog.getByRole('textbox', { name: '添加标签（逗号分隔）' }).fill('work, priority');
+  await dialog.getByRole('button', { name: '添加标签', exact: true }).click();
+  const readStoredTags = () => page.evaluate(key => {
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    return Object.fromEntries(saved.links.map((link: { id: string; tags?: string[] }) => [link.id, link.tags]));
+  }, LOCAL_STORAGE_KEY);
+  await expect.poll(readStoredTags).toMatchObject({
+    l1: ['work', 'priority'],
+    l2: ['work', 'priority']
+  });
+  expect(await rowIds()).toEqual(['l3', 'l1', 'l2']);
+
+  // Move l1 to 'news'
+  await dialog.locator('[data-organizer-row="l2"] input[type="checkbox"]').uncheck();
   await dialog.locator('[data-organizer-row="l1"] input[type="checkbox"]').check();
   await dialog.locator('select[aria-label="批量移动目标分类"]').selectOption('news');
   await dialog.getByRole('button', { name: '移动到分类' }).click();
