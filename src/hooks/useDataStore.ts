@@ -14,6 +14,7 @@ import { normalizeTags } from '../utils/tags';
 import {
     RECYCLE_BIN_KEY,
     RecycleBinEntry,
+    RECYCLE_BIN_MAX_ITEMS,
     appendToRecycleBin,
     pruneRecycleBin,
     removeRecycleEntry
@@ -169,6 +170,34 @@ export const useDataStore = () => {
         // 2. Coalesced idle write to Local Cache (auto-flushed on hide/unload)
         storageWriterRef.current?.write({ links: newLinks, categories: newCategories });
     }, []);
+
+    const applyOrganizerLinks = useCallback((previous: LinkItem[], next: LinkItem[]): boolean => {
+        if (linksRef.current !== previous) {
+            notify(translate('organizer.dataChanged'), 'warning');
+            return false;
+        }
+
+        const previousIds = new Set(previous.map(link => link.id));
+        const nextIds = new Set(next.map(link => link.id));
+        const removed = previous.filter(link => !nextIds.has(link.id));
+        const currentBin = recycleBinRef.current;
+        const retained = currentBin.filter(entry => !nextIds.has(entry.link.id) || previousIds.has(entry.link.id));
+        if (removed.length > RECYCLE_BIN_MAX_ITEMS) {
+            notify(translate('organizer.recycleLimit', undefined, { count: RECYCLE_BIN_MAX_ITEMS }), 'warning');
+            return false;
+        }
+        if (removed.length || retained.length !== currentBin.length) {
+            const nextBin = appendToRecycleBin(retained, removed);
+            if (!safeSetJsonStorage(RECYCLE_BIN_KEY, nextBin)) {
+                notify(translate('organizer.recycleWriteFailed'), 'error');
+                return false;
+            }
+            recycleBinRef.current = nextBin;
+            setRecycleBin(nextBin);
+        }
+        updateData(next, categoriesRef.current);
+        return true;
+    }, [notify, updateData]);
 
     const addLink = useCallback((data: Omit<LinkItem, 'id' | 'createdAt'>) => {
         const processedUrl = normalizeSafeHttpUrl(data.url);
@@ -515,6 +544,7 @@ export const useDataStore = () => {
         updateLink,
         deleteLink,
         trashLinks,
+        applyOrganizerLinks,
         recycleBin,
         restoreFromRecycleBin,
         restoreRecycleEntries,

@@ -1,3 +1,4 @@
+const CACHE_PREFIX = 'dataoer-nav-';
 const CACHE_VERSION = 'dataoer-nav-v3';
 // 单个缓存最多保留的条目数，避免历史哈希资源无限累积占用用户空间。
 const MAX_ASSET_ENTRIES = 80;
@@ -5,6 +6,7 @@ const MAX_RUNTIME_ENTRIES = 60;
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+const CURRENT_CACHES = new Set([SHELL_CACHE, ASSET_CACHE, RUNTIME_CACHE]);
 const SHELL_FILES = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -25,9 +27,10 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((key) => !key.startsWith(CACHE_VERSION))
+          .filter((key) => key.startsWith(CACHE_PREFIX) && !CURRENT_CACHES.has(key))
           .map((key) => caches.delete(key))
       ))
+      .catch(() => undefined)
       .then(() => self.clients.claim())
   );
 });
@@ -38,16 +41,32 @@ const isCacheableResponse = (response) => (
   && response.type === 'basic'
 );
 
+async function openCache(name) {
+  return caches.open(name).catch(() => null);
+}
+
+async function readCache(cache, key) {
+  return cache?.match(key).catch(() => undefined);
+}
+
+async function storeResponse(cache, key, response, maxEntries) {
+  if (!cache || !isCacheableResponse(response)) return;
+  try {
+    await cache.put(key, response.clone());
+    if (maxEntries) await trimCache(cache, maxEntries);
+  } catch {
+    // Cache storage is optional when the network is available.
+  }
+}
+
 async function networkFirstNavigation(request) {
-  const cache = await caches.open(SHELL_CACHE);
+  const cache = await openCache(SHELL_CACHE);
   try {
     const response = await fetch(request);
-    if (isCacheableResponse(response)) {
-      await cache.put('/index.html', response.clone());
-    }
+    await storeResponse(cache, '/index.html', response);
     return response;
   } catch (error) {
-    return (await cache.match('/index.html')) || (await cache.match('/')) || Response.error();
+    return (await readCache(cache, '/index.html')) || (await readCache(cache, '/')) || Response.error();
   }
 }
 
@@ -59,26 +78,20 @@ async function trimCache(cache, maxEntries) {
 }
 
 async function cacheFirstAsset(request) {
-  const cache = await caches.open(ASSET_CACHE);
-  const cached = await cache.match(request);
+  const cache = await openCache(ASSET_CACHE);
+  const cached = await readCache(cache, request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (isCacheableResponse(response)) {
-    await cache.put(request, response.clone());
-    await trimCache(cache, MAX_ASSET_ENTRIES);
-  }
+  await storeResponse(cache, request, response, MAX_ASSET_ENTRIES);
   return response;
 }
 
 async function staleWhileRevalidate(request) {
-  const cache = await caches.open(RUNTIME_CACHE);
-  const cached = await cache.match(request);
+  const cache = await openCache(RUNTIME_CACHE);
+  const cached = await readCache(cache, request);
   const network = fetch(request)
     .then(async (response) => {
-      if (isCacheableResponse(response)) {
-        await cache.put(request, response.clone());
-        await trimCache(cache, MAX_RUNTIME_ENTRIES);
-      }
+      await storeResponse(cache, request, response, MAX_RUNTIME_ENTRIES);
       return response;
     })
     .catch(() => null);

@@ -1269,4 +1269,29 @@ test('bookmark organizer supports position jump, multi-step undo/redo, and batch
   await page.getByRole('button', { name: '书签整理中心' }).click();
   await expect(dialog).toBeVisible();
   expect(await rowIds()).toEqual(['l3', 'l2']);
+
+  // Changing the search clears a selection that would otherwise be hidden.
+  await dialog.locator('[data-organizer-row="l3"] input[type="checkbox"]').check();
+  const filter = dialog.getByPlaceholder('搜索标题、网址或标签…');
+  await filter.fill('Beta');
+  await expect(dialog.getByRole('button', { name: '删除', exact: true })).toHaveCount(0);
+  await filter.clear();
+
+  const recycleIds = () => page.evaluate(() => {
+    const entries = JSON.parse(localStorage.getItem('ynav_recycle_bin') || '[]');
+    return entries.map((entry: { link: { id: string } }) => entry.link.id);
+  });
+  await dialog.locator('[data-organizer-row="l3"] input[type="checkbox"]').check();
+  await dialog.getByRole('button', { name: '删除', exact: true }).click();
+  await expect.poll(rowIds).toEqual(['l2']);
+  await expect.poll(recycleIds).toEqual(['l3']);
+
+  await dialog.getByRole('button', { name: /撤销/ }).click();
+  await expect.poll(rowIds).toEqual(['l3', 'l2']);
+  await expect.poll(recycleIds).toEqual([]);
+
+  await dialog.getByRole('button', { name: /重做/ }).click();
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await page.reload();
+  await expect.poll(recycleIds).toEqual(['l3']);
 });

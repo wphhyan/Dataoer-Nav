@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import NumberFlow from '@number-flow/react';
 import {
   DndContext,
@@ -46,7 +46,8 @@ import {
   reorderLinksPreservingHidden,
   sortCategoryLinksByPreset
 } from '../../utils/sorting';
-import { mergeDuplicateLinksByGroups } from '../../utils/linkMerge';
+import { useDialog } from '../ui/DialogProvider';
+import { getDuplicateLinkGroups, mergeDuplicateLinksByGroups } from '../../utils/linkMerge';
 import { recordChangeLog } from '../../utils/changeLog';
 import AutoSortMenu from '../ui/AutoSortMenu';
 
@@ -56,7 +57,7 @@ interface BookmarkOrganizerModalProps {
   links: LinkItem[];
   categories: Category[];
   initialCategoryId?: string;
-  onUpdateLinks: (nextLinks: LinkItem[]) => void;
+  onUpdateLinks: (previous: LinkItem[], next: LinkItem[]) => boolean;
   closeOnBackdrop?: boolean;
 }
 
@@ -284,6 +285,9 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   closeOnBackdrop = true
 }) => {
   const { t } = useI18n();
+  const { confirm } = useDialog();
+  const historyLinksRef = useRef(links);
+  const currentHistory = historyLinksRef.current === links;
 
   const publicCategories = useMemo(
     () => categories.filter((c) => c.id !== PRIVATE_CATEGORY_ID),
@@ -349,17 +353,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   }, [links, selectedCategoryId, searchQuery]);
 
   const visibleIds = useMemo(() => visibleLinks.map((l) => l.id), [visibleLinks]);
-  const duplicateGroups = useMemo(() => {
-    const byUrl = new Map<string, LinkItem[]>();
-    for (const link of visibleLinks) {
-      const normalized = link.url.trim().toLowerCase().replace(/\/+$/, '');
-      if (!normalized) continue;
-      const group = byUrl.get(normalized);
-      if (group) group.push(link);
-      else byUrl.set(normalized, [link]);
-    }
-    return Array.from(byUrl.values()).filter((g) => g.length > 1);
-  }, [visibleLinks]);
+  const duplicateGroups = useMemo(() => getDuplicateLinkGroups(visibleLinks), [visibleLinks]);
   const duplicateExtraCount = useMemo(
     () => duplicateGroups.reduce((sum, g) => sum + (g.length - 1), 0),
     [duplicateGroups]
@@ -374,29 +368,32 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
 
   const commitChange = useCallback(
     (nextLinks: LinkItem[]) => {
-      if (nextLinks === links) return;
-      setUndoStack((prev) => [...prev.slice(-(MAX_HISTORY_STEPS - 1)), links]);
+      if (nextLinks === links || !onUpdateLinks(links, nextLinks)) return false;
+      setUndoStack((prev) => [...(currentHistory ? prev.slice(-(MAX_HISTORY_STEPS - 1)) : []), links]);
       setRedoStack([]);
-      onUpdateLinks(nextLinks);
+      historyLinksRef.current = nextLinks;
+      return true;
     },
-    [links, onUpdateLinks]
+    [links, onUpdateLinks, currentHistory]
   );
 
   const handleUndo = useCallback(() => {
-    if (undoStack.length === 0) return;
+    if (!currentHistory || undoStack.length === 0) return;
     const previous = undoStack[undoStack.length - 1];
+    if (!onUpdateLinks(links, previous)) return;
+    historyLinksRef.current = previous;
     setUndoStack((prev) => prev.slice(0, -1));
     setRedoStack((prev) => [...prev.slice(-(MAX_HISTORY_STEPS - 1)), links]);
-    onUpdateLinks(previous);
-  }, [undoStack, links, onUpdateLinks]);
+  }, [undoStack, links, onUpdateLinks, currentHistory]);
 
   const handleRedo = useCallback(() => {
-    if (redoStack.length === 0) return;
+    if (!currentHistory || redoStack.length === 0) return;
     const next = redoStack[redoStack.length - 1];
+    if (!onUpdateLinks(links, next)) return;
+    historyLinksRef.current = next;
     setRedoStack((prev) => prev.slice(0, -1));
     setUndoStack((prev) => [...prev.slice(-(MAX_HISTORY_STEPS - 1)), links]);
-    onUpdateLinks(next);
-  }, [redoStack, links, onUpdateLinks]);
+  }, [redoStack, links, onUpdateLinks, currentHistory]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -534,11 +531,17 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
     setSelectedIds(new Set());
   };
 
-  const handleBatchDelete = () => {
-    if (selectedIds.size === 0) return;
-    const count = selectedIds.size;
-    const next = links.filter((l) => !selectedIds.has(l.id));
-    commitChange(next);
+  const handleBatchDelete = async () => {
+    const ids = new Set(visibleIds.filter(id => selectedIds.has(id)));
+    const count = ids.size;
+    if (count === 0) return;
+    if (count > 1 && !await confirm({
+      title: t('organizer.deleteConfirm', { count }),
+      message: t('organizer.deleteRecycleHint'),
+      variant: 'danger'
+    })) return;
+    const next = links.filter(link => !ids.has(link.id));
+    if (!commitChange(next)) return;
     recordChangeLog({ action: 'delete', summary: t('organizer.logBatchDelete', { count }), count });
     setSelectedIds(new Set());
   };
@@ -546,8 +549,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   const handleMergeDuplicates = () => {
     if (duplicateGroups.length === 0) return;
     const { links: next, mergedCount } = mergeDuplicateLinksByGroups(links, duplicateGroups);
-    if (mergedCount > 0) {
-      commitChange(next);
+    if (mergedCount > 0 && commitChange(next)) {
       recordChangeLog({ action: 'merge', summary: t('organizer.logMergeDuplicates', { count: mergedCount }), count: mergedCount });
       setSelectedIds(new Set());
     }
@@ -586,7 +588,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
             <button
               type="button"
               onClick={handleUndo}
-              disabled={undoStack.length === 0}
+              disabled={!currentHistory || undoStack.length === 0}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent disabled:opacity-40 disabled:pointer-events-none transition-colors"
               title={t('organizer.undo')}
             >
@@ -599,7 +601,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
             <button
               type="button"
               onClick={handleRedo}
-              disabled={redoStack.length === 0}
+              disabled={!currentHistory || redoStack.length === 0}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-accent disabled:opacity-40 disabled:pointer-events-none transition-colors"
               title={t('organizer.redo')}
             >
@@ -662,7 +664,10 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSelectedIds(new Set());
+              }}
               placeholder={t('organizer.searchPlaceholder')}
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-accent"
             />

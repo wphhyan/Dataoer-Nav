@@ -275,7 +275,7 @@ async function handleBackup(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleRestore(request: Request, env: Env): Promise<Response> {
-    const body = await parseJsonBody<{ backupKey?: string; deviceId?: string; expectedVersion?: number; force?: boolean }>(request);
+    const body = await parseJsonBody<{ backupKey?: string; deviceId?: string; expectedVersion?: number }>(request);
     if (!body) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '请求体不是有效的 JSON' }, 400);
     }
@@ -302,8 +302,8 @@ async function handleRestore(request: Request, env: Env): Promise<Response> {
 
     const existingData = await loadCurrentData(env);
 
-    // 版本冲突保护：当调用方提供 expectedVersion 且非强制覆盖时，校验云端版本未被其他设备更新
-    if (existingData && body.force !== true && body.expectedVersion !== undefined) {
+    // 有云端数据时，恢复必须基于已知版本，避免覆盖更新。
+    if (existingData) {
         const currentVersion = existingData.meta?.version ?? 0;
         if (body.expectedVersion !== currentVersion) {
             return jsonResponse({

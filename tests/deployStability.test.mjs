@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadTsModule } from './_helpers/loadTs.mjs';
@@ -256,4 +257,39 @@ test('public/sw.js uses v3 cache, defers skipWaiting to message, and retains cac
     assert.match(swSource, /addEventListener\('message'/);
     assert.match(swSource, /SKIP_WAITING/);
     assert.doesNotMatch(swSource, /addAll\(SHELL_FILES\)[\s\S]{0,80}skipWaiting/);
+});
+
+test('service worker preserves unrelated caches and returns network responses if cache storage fails', async () => {
+    const listeners = new Map();
+    const deleted = [];
+    const networkResponse = { ok: true, type: 'basic', clone: () => ({}) };
+    const fail = async () => { throw new Error('Cache storage unavailable'); };
+    const context = {
+        URL,
+        fetch: async () => networkResponse,
+        self: {
+            location: { origin: 'https://nav.example' },
+            clients: { claim: async () => {} },
+            addEventListener: (name, handler) => listeners.set(name, handler)
+        },
+        caches: {
+            keys: async () => ['unrelated-cache', 'dataoer-nav-v2-shell', 'dataoer-nav-v3-shell'],
+            delete: async key => deleted.push(key),
+            open: async () => ({ match: fail, put: fail })
+        }
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(REPO_ROOT, 'public/sw.js'), 'utf8'), context);
+    await new Promise(resolve => listeners.get('activate')({ waitUntil: resolve }));
+    assert.deepEqual(deleted, ['dataoer-nav-v2-shell']);
+
+    for (const open of [context.caches.open, fail]) {
+        context.caches.open = open;
+        for (const [pathname, mode] of [['/', 'navigate'], ['/assets/app.js', 'cors'], ['/icon.svg', 'cors']]) {
+            const response = await new Promise(resolve => listeners.get('fetch')({
+                request: { url: 'https://nav.example' + pathname, method: 'GET', mode, headers: new Headers() },
+                respondWith: resolve
+            }));
+            assert.equal(response, networkResponse);
+        }
+    }
 });

@@ -1,5 +1,17 @@
 import { LinkItem, LinkRoute } from '../types';
 
+export function getDuplicateLinkGroups(links: LinkItem[]): LinkItem[][] {
+  const byUrl = new Map<string, LinkItem[]>();
+  for (const link of links) {
+    const key = link.url.trim();
+    if (!key) continue;
+    const group = byUrl.get(key);
+    if (group) group.push(link);
+    else byUrl.set(key, [link]);
+  }
+  return [...byUrl.values()].filter(group => group.length > 1);
+}
+
 const normalizeTagKey = (tag: string) => tag.trim().toLowerCase();
 
 /**
@@ -33,7 +45,7 @@ export function mergeDuplicateLinkGroup(primary: LinkItem, duplicates: LinkItem[
       const url = route.url?.trim();
       const name = route.name?.trim();
       if (!url || !name) continue;
-      const key = `${name.toLowerCase()}::${url.toLowerCase()}`;
+      const key = JSON.stringify([name.toLowerCase(), url]);
       if (!seenRoutes.has(key)) {
         seenRoutes.add(key);
         mergedRoutes.push({ ...route, name, url });

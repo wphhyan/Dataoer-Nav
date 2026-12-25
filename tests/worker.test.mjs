@@ -183,6 +183,7 @@ test('backup restore increments version, clears mutationId, saves rollback point
     const restoreRes = await (await post('https://nav.example.com/api/v1/sync?action=restore', {
         backupKey,
         deviceId: 'device-a',
+        expectedVersion: 2,
     })).json();
     assert.equal(restoreRes.success, true);
     assert.equal(restoreRes.data.meta.version, 3);
@@ -238,6 +239,16 @@ test('restore backup rejects corrupted shape and enforces expectedVersion confli
     const badBody = await badRes.json();
     assert.equal(badBody.success, false);
     assert.match(badBody.error, /备份数据格式无效/);
+
+    for (const bypass of [{}, { force: true }, { force: true, expectedVersion: 4 }]) {
+        const response = await postRestore({
+            backupKey: 'ynav:backup:v1:2026-12-22T10-00-00Z',
+            deviceId: 'device-a',
+            ...bypass,
+        });
+        assert.equal(response.status, 409);
+        assert.equal((await response.json()).currentVersion, 5);
+    }
 
     // Stale expectedVersion must return 409 conflict without overwriting cloud data
     const conflictRes = await postRestore({

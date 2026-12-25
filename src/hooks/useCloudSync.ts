@@ -191,7 +191,6 @@ export function useCloudSync({
     resolveConflict: resolveSyncConflict,
     reportConflict,
     currentConflict,
-    cancelPendingSync,
     getLastPullStatus,
     reconcileOutbox,
     getPendingOutbox,
@@ -520,16 +519,13 @@ export function useCloudSync({
     if (!confirmed) return false;
 
     const restoredData = await restoreBackup(backupKey);
-    if (!restoredData) {
-      notify(translate('cloudSync.restoreFailed'), 'error');
-      return false;
+    if (!restoredData) return false;
+    if (!getPendingOutbox()) {
+      handleSyncComplete(restoredData);
+      notify(translate('cloudSync.restoreSuccess'), 'success');
     }
-
-    cancelPendingSync();
-    handleSyncComplete(restoredData);
-    notify(translate('cloudSync.restoreSuccess'), 'success');
     return true;
-  }, [ensureEditable, confirm, restoreBackup, cancelPendingSync, handleSyncComplete, notify]);
+  }, [ensureEditable, confirm, restoreBackup, getPendingOutbox, handleSyncComplete, notify]);
 
   const handleDeleteBackup = useCallback(async (backupKey: string) => {
     if (!ensureEditable(translate('cloudSync.actionDeleteBackup'))) return false;

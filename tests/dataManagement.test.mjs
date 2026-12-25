@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTsModule } from './_helpers/loadTs.mjs';
 
-const { mergeDuplicateLinkGroup, mergeDuplicateLinksByGroups } = await loadTsModule('src/utils/linkMerge.ts');
+const { getDuplicateLinkGroups, mergeDuplicateLinkGroup, mergeDuplicateLinksByGroups } = await loadTsModule('src/utils/linkMerge.ts');
 const { appendChangeLogEntry, recordChangeLog, readChangeLog, clearChangeLog } = await loadTsModule('src/utils/changeLog.ts');
 
 test('mergeDuplicateLinkGroup merges tags, routes, notes, pinned state, and earliest createdAt', () => {
@@ -67,4 +67,21 @@ test('changeLog appends, caps entries, persists to storage, and clears cleanly',
 
     clearChangeLog(mockStorage);
     assert.deepEqual(readChangeLog(mockStorage), []);
+});
+
+test('duplicate grouping keeps distinct paths, query values, and trailing slashes separate', () => {
+    const urls = [
+        'https://example.com/File',
+        'https://example.com/file',
+        'https://example.com/File/',
+        'https://example.com/File?key=AbC',
+        'https://example.com/File?key=abc',
+        ' https://example.com/File ',
+    ];
+    const links = urls.map((url, id) => ({ id, url }));
+    assert.deepEqual(getDuplicateLinkGroups(links), [[links[0], links[5]]]);
+
+    const primary = { id: '1', routes: [{ name: 'Alternate', url: urls[0] }] };
+    const duplicate = { id: '2', routes: [{ name: 'alternate', url: urls[1] }] };
+    assert.equal(mergeDuplicateLinkGroup(primary, [duplicate]).routes.length, 2);
 });

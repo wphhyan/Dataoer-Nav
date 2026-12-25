@@ -82,6 +82,7 @@ function App() {
     addLinks,
     updateLink,
     trashLinks,
+    applyOrganizerLinks,
     recycleBin,
     restoreFromRecycleBin,
     restoreRecycleEntries,
@@ -646,10 +647,9 @@ function App() {
     setIsOrganizerOpen(true);
   }, [ensureEditable]);
 
-  const handleOrganizerUpdateLinks = useCallback((nextLinks: LinkItem[]) => {
-    if (!ensureEditable(translate('actions.sort'))) return;
-    updateDataForMutations(nextLinks, categories);
-  }, [ensureEditable, updateDataForMutations, categories]);
+  const handleOrganizerUpdateLinks = useCallback((previous: LinkItem[], next: LinkItem[]) => {
+    return ensureEditable(translate('actions.modifyData')) && applyOrganizerLinks(previous, next);
+  }, [ensureEditable, applyOrganizerLinks]);
 
   const handleAutoSortCategory = useCallback((categoryId: string, preset: SortPreset, visibleOrderedIds?: string[]) => {
     if (!ensureEditable(translate('actions.sort'))) return;
