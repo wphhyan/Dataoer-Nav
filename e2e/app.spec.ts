@@ -698,6 +698,7 @@ test('recent visits never record private vault links', async ({ page }) => {
   await page.goto('/');
 
   await page.locator('#ynav-main-scroll a[data-visit-id="public-recent"]').dispatchEvent('click', { button: 0 });
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]'))).toEqual(['public-recent']);
   await page.locator('aside').getByRole('button', { name: /隐私分组/ }).click();
   await page.getByPlaceholder('请输入密码').fill('private-test-password');
   await page.getByRole('button', { name: '解锁', exact: true }).click();

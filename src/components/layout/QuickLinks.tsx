@@ -50,15 +50,18 @@ export default function QuickLinks({
       : [];
     return [...new Set(ids)].slice(0, 20);
   });
-  const updateRecent = React.useCallback((id: string) => {
-    setRecent(current => {
-      const next = [id, ...current.filter(key => key !== id)].slice(0, 20);
-      safeSetJsonStorage(RECENT_LINKS_KEY, next);
-      return next;
-    });
+  const recentRef = React.useRef(recent);
+  const saveRecent = React.useCallback((next: string[]) => {
+    recentRef.current = next;
+    safeSetJsonStorage(RECENT_LINKS_KEY, next);
+    setRecent(next);
   }, []);
+  const updateRecent = React.useCallback((id: string) => {
+    saveRecent([id, ...recentRef.current.filter(key => key !== id)].slice(0, 20));
+  }, [saveRecent]);
 
-  React.useEffect(() => {
+  // A rendered bookmark can be clicked before passive effects have run.
+  React.useLayoutEffect(() => {
     const record = (event: MouseEvent) => {
       if (disabled || event.button > 1 || !(event.target instanceof Element)) return;
       const anchor = event.target.closest<HTMLAnchorElement>('a[data-visit-id]');
@@ -93,12 +96,10 @@ export default function QuickLinks({
 
   React.useEffect(() => {
     if (disabled || !trackableIds) return;
-    setRecent(current => {
-      const cleaned = current.filter(id => trackableIds.has(id));
-      if (cleaned.length !== current.length) safeSetJsonStorage(RECENT_LINKS_KEY, cleaned);
-      return cleaned;
-    });
-  }, [disabled, trackableIds]);
+    const current = recentRef.current;
+    const cleaned = current.filter(id => trackableIds.has(id));
+    if (cleaned.length !== current.length) saveRecent(cleaned);
+  }, [disabled, trackableIds, saveRecent]);
 
   const clearRecent = async () => {
     const shouldClear = await confirm({
@@ -108,8 +109,7 @@ export default function QuickLinks({
       cancelText: t('common.cancel'),
     });
     if (!shouldClear) return;
-    setRecent([]);
-    safeSetJsonStorage(RECENT_LINKS_KEY, []);
+    saveRecent([]);
   };
 
   const canEnterInlineSort = !showRecent && !isSorting && !readOnly && !disabled && pinned.length > 1 && Boolean(onStartSorting);
