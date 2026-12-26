@@ -553,6 +553,44 @@ test('large card collections mount progressively and preserve category navigatio
   await expect(cards).toHaveCount(1);
 });
 
+test('appearance presets preview, restore, cancel and save without changing tags or width', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.goto('/');
+  const surface = page.locator('main.nav-surface');
+  const card = surface.locator('.nav-card').first();
+  const dialog = page.getByRole('dialog', { name: '设置' });
+  const open = async () => {
+    await page.getByRole('button', { name: '系统设置' }).first().click();
+    await dialog.getByRole('button', { name: '外观', exact: true }).click();
+  };
+  await open();
+  await dialog.getByRole('group', { name: '布局预设' }).getByRole('button', { name: /^紧凑/ }).click();
+  await dialog.getByRole('button', { name: '雾霾蓝' }).click();
+  await expect(surface).toHaveAttribute('data-palette', 'mist');
+  await expect(card).toHaveAttribute('data-card-style', 'compact');
+  await dialog.getByRole('button', { name: '还原布局与配色' }).click();
+  await expect(card).toHaveAttribute('data-card-style', 'simple');
+  await expect(surface).not.toHaveAttribute('data-palette', 'mist');
+  await dialog.getByRole('button', { name: '陶土红' }).click();
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(surface).not.toHaveAttribute('data-palette', 'clay');
+  await open();
+  await dialog.getByRole('button', { name: /^极简/ }).click();
+  await dialog.getByRole('button', { name: '鼠尾草' }).click();
+  await dialog.getByRole('button', { name: '保存设置' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(surface).toHaveAttribute('data-palette', 'sage');
+  await expect(surface.locator('.nav-hero')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), SITE_SETTINGS_KEY))
+    .toMatchObject({ accentColor: '75 105 91', cardStyle: 'simple', showGreeting: false, showClock: false,
+      contentMaxWidth: 1200, showTags: false });
+  await surface.locator('#ynav-main-scroll a[data-visit-id="react-docs"]').dispatchEvent('click', { button: 0 });
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]')))
+    .toContain('react-docs');
+});
+
 test('link tags are hidden by default and can be enabled from appearance settings', async ({ page }) => {
   await mockApi(page);
   const tagOnlyData = {

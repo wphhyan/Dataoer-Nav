@@ -11,6 +11,7 @@ const ZH_FILE = path.join(I18N_DIR, 'zh.ts');
 const EN_FILE = path.join(I18N_DIR, 'en.ts');
 const CJK_RE = /[\u4e00-\u9fff]/;
 
+const { layoutIds, palettes } = await loadTsModule('src/utils/appearance.ts');
 const { filterKeys } = await loadTsModule('src/utils/organizer.ts');
 const { translate, setLanguage, getLanguage, ensureLanguageLoaded } = await loadTsModule('src/i18n/index.ts');
 
@@ -80,6 +81,8 @@ test('dynamic settings keys resolve in both languages', () => {
     const { zh, en } = readMessages();
 
     const dynamicKeys = [
+        ...layoutIds.flatMap(id => ['looks.' + id, 'looks.' + id + 'Hint']),
+        ...palettes.map(item => 'looks.' + item.id),
         ...filterKeys.map(key => 'organizer.filter.' + key),
         ...['bookmark', 'category', 'localChanged', 'onlyLocal', 'onlyRemote'].map(k => `syncConflict.${k}`),
         ...['title', 'url', 'categoryId', 'description', 'note', 'icon', 'iconTone', 'hidden', 'pinned',

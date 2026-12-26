@@ -270,6 +270,7 @@ const LinkCard: React.FC<LinkCardProps> = ({
 
     return (
         <div
+            data-card-style={siteCardStyle}
             className={cardClasses}
             onClick={(e) => {
                 if (!isBatchEditMode) return;

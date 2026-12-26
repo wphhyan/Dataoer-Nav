@@ -162,11 +162,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     });
   };
 
-  const handleSiteChange = (key: keyof SiteSettings, value: any) => {
-    const next = { ...localSiteSettingsRef.current, [key]: value };
+  const applySitePatch = (patch: Partial<SiteSettings>) => {
+    const next = { ...localSiteSettingsRef.current, ...patch };
     localSiteSettingsRef.current = next;
     setLocalSiteSettings(next);
-    if (VISUAL_PREVIEW_KEYS.has(key) && onPreviewSiteSettings) {
+    if (Object.keys(patch).some(key => VISUAL_PREVIEW_KEYS.has(key as keyof SiteSettings)) && onPreviewSiteSettings) {
       onPreviewSiteSettings({
         cardStyle: next.cardStyle,
         accentColor: next.accentColor,
@@ -184,6 +184,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       });
     }
   };
+
+  const handleSiteChange = (key: keyof SiteSettings, value: unknown) => applySitePatch({ [key]: value });
 
   const handleSave = () => {
     if (readOnly) return;
@@ -267,6 +269,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {activeTab === 'appearance' && (
               <AppearanceTab
+                original={siteSettings}
+                apply={applySitePatch}
                 settings={localSiteSettings}
                 onChange={handleSiteChange}
                 onLivePeekChange={setIsPeekingPreview}

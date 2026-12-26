@@ -21,7 +21,11 @@ import {
 import { isSafeBookmarkIconUrl } from '../../../utils/urlSafety';
 import { useI18n } from '../../../i18n';
 
+import AppearancePresets from './AppearancePresets';
+
 interface AppearanceTabProps {
+    original: SiteSettings;
+    apply: (patch: Partial<SiteSettings>) => void;
     settings: SiteSettings;
     onChange: (key: keyof SiteSettings, value: any) => void;
     onLivePeekChange?: (peeking: boolean) => void;
@@ -55,7 +59,7 @@ const hexToRgbString = (hex: string) => {
     return `${r} ${g} ${b}`;
 };
 
-const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLivePeekChange }) => {
+const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, original, apply, onChange, onLivePeekChange }) => {
     const { t, language } = useI18n();
     const isBackgroundEnabled = !!settings.backgroundImageEnabled;
     const accentHex = rgbStringToHex(settings.accentColor || DEFAULT_ACCENT_COLOR);
@@ -134,6 +138,8 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <AppearancePresets settings={settings} original={original} apply={apply} peek={onLivePeekChange} />
+            <div className="h-px bg-slate-100 dark:bg-slate-800" />
             {/* Navigation Layout Mode Option */}
             <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">{t('settings.appearance.layoutMode')}</label>
@@ -144,6 +150,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                         return (
                             <button
                                 key={option.value}
+                                aria-pressed={isActive}
                                 type="button"
                                 onClick={() => onChange('navigationLayout', option.value)}
                                 className={`p-3 rounded-xl border text-left transition-all ${
@@ -177,6 +184,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                         return (
                             <button
                                 key={option.value}
+                                aria-pressed={isActive}
                                 type="button"
                                 onClick={() => onChange('cardStyle', option.value)}
                                 className={`p-3 rounded-xl border text-left transition-all ${
@@ -367,7 +375,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
             {/* Theme Color */}
             <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-3">{t('settings.appearance.themeColor')}</label>
-                <div className="grid grid-cols-6 gap-3">
+                <div className="grid grid-cols-7 gap-2">
                     {[
                         { name: 'Indigo', value: '99 102 241', class: 'bg-indigo-500' },
                         { name: 'Blue', value: '59 130 246', class: 'bg-blue-500' },
@@ -379,6 +387,7 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, onChange, onLiv
                     ].map((color) => (
                         <button
                             key={color.value}
+                            type="button" aria-pressed={settings.accentColor === color.value}
                             onClick={() => onChange('accentColor', color.value)}
                             className={`h-10 rounded-full ${color.class} transition-all duration-300 relative group border border-slate-100 dark:border-slate-700`}
                             title={color.name}

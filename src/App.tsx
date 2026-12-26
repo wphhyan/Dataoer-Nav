@@ -1,3 +1,4 @@
+import { paletteFor } from './utils/appearance';
 import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback, useDeferredValue } from 'react';
 import { Upload } from 'lucide-react';
 import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySource } from './types';
@@ -1419,6 +1420,7 @@ function App() {
 
       {/* Main Content */}
       <main
+        data-palette={paletteFor(effectiveSiteSettings.accentColor)}
         className={`nav-surface flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}
         onWheel={(event: React.WheelEvent<HTMLElement>) => {
           const frame = event.currentTarget.querySelector('.nav-frame');

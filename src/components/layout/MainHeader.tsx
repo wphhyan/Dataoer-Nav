@@ -1,5 +1,6 @@
 import ClockWidget from './ClockWidget';
 import HitokotoInline from './HitokotoInline';
+import { useRecentVisits } from '../../hooks/useRecentVisits';
 import QuickLinks from './QuickLinks';
 import { Layers } from 'lucide-react';
 import type { LinkItem } from '../../types';
@@ -156,6 +157,8 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   const showSortControls = canSortPinned || canSortCategory || isSortingPinned || isSortingCategory;
   const sortLabel = canSortPinned ? t('header.sortPinned') : t('header.sortCategory');
   const isSorting = isSortingPinned || isSortingCategory;
+
+  const visits = useRecentVisits(trackableRecentIds, privateView);
 
   // Search source popup hover state (kept local so hover never re-renders App)
   const [showSearchSourcePopup, setShowSearchSourcePopup] = useState(false);
@@ -1064,7 +1067,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
             </div>
             {searchBar}
           </div>
-          {quickLinks.length > 0 && <QuickLinks links={quickLinks} trackableIds={trackableRecentIds} pinned={pinned} route={effectiveRouteName} showRecent={!isSortingPinned && quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} isSorting={isSortingPinned} onStartSorting={canSortPinned ? () => { setQuickTab('pinned'); onStartPinnedSorting(); } : undefined} onReorder={onPinnedReorder} onMoveToEdge={onMovePinnedToEdge} readOnly={readOnly} disabled={privateView} />}
+          {quickLinks.length > 0 && <QuickLinks {...visits} links={quickLinks} trackableIds={trackableRecentIds} pinned={pinned} route={effectiveRouteName} showRecent={!isSortingPinned && quickTab === "recent"} onShowRecent={value => setQuickTab(value ? "recent" : "pinned")} isSorting={isSortingPinned} onStartSorting={canSortPinned ? () => { setQuickTab('pinned'); onStartPinnedSorting(); } : undefined} onReorder={onPinnedReorder} onMoveToEdge={onMovePinnedToEdge} readOnly={readOnly} disabled={privateView} />}
         </div>
       )}
       {!expanded && isMobileSearchOpen && (
