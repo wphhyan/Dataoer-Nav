@@ -123,7 +123,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Prepare notes only for a version increase
+      - name: Prepare notes for an unreleased version
         id: notes
         env:
           BEFORE: ${{ github.event.before }}
@@ -131,7 +131,7 @@ jobs:
           set -eo pipefail
           previous=$(git show "$BEFORE:package.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
           version=$(node -p "require('./package.json').version")
-          if [[ "$version" == "$previous" ]]; then exit 0; fi
+          if [[ "$version" == "$previous" ]] && git show-ref --verify --quiet "refs/tags/v$version"; then exit 0; fi
           if [[ "$(printf '%s\n' "$previous" "$version" | sort -V | tail -1)" != "$version" ]]; then exit 0; fi
           node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
@@ -150,9 +150,10 @@ jobs:
             fi
             gh release create "$tag" --target "$target" --title "Dataoer Nav $tag" --notes-file "$notes" "$@"
           }
+          publish_release "$TAG" "$GITHUB_SHA" "$RUNNER_TEMP/notes.md"
           # Backfill the two previously deployed versions, without redeploying them.
           if [[ "$TAG" == v0.11.0 ]]; then
-            for pair in v0.10.1:8aa29f3c98758a8c5a94520ae6401254885316e2 v0.10.2:2a61fa8c3d9812759aa07871a83dc7a5eef69b4f; do
+            for pair in v0.10.1:8aa29f3c98758a8c5a94520ae6401254885316e2 v0.10.2:5fa6279945eb4cd06212d186d330f3eb3251a6a7; do
               tag=${pair%:*}
               target=${pair#*:}
               git merge-base --is-ancestor "$target" "$GITHUB_SHA"
@@ -160,4 +161,3 @@ jobs:
               publish_release "$tag" "$target" "$RUNNER_TEMP/$tag.md" --latest=false
             done
           fi
-          publish_release "$TAG" "$GITHUB_SHA" "$RUNNER_TEMP/notes.md"
