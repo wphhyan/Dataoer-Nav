@@ -283,7 +283,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
             setLastSyncTime(result.data.meta.updatedAt);
 
             return result.data;
-        } catch (error: any) {
+        } catch (error: unknown) {
             lastPullStatusRef.current = 0;
             setLastError(getNetworkErrorMessage(error));
             setSyncStatus('error');
@@ -509,7 +509,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
             setLastError(null);
             setSyncStatus(conflictRef.current ? 'conflict' : outboxRef.current ? 'pending' : 'synced');
             return true;
-        } catch (error: any) {
+        } catch (error: unknown) {
             setLastError(getNetworkErrorMessage(error));
             setSyncStatus(conflictRef.current ? 'conflict' : 'error');
             onError?.(getNetworkErrorMessage(error));
@@ -561,7 +561,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
                 setSyncStatus('synced');
             }
             return result.data;
-        } catch (error: any) {
+        } catch (error: unknown) {
             setLastError(getNetworkErrorMessage(error));
             setSyncStatus('error');
             onError?.(getNetworkErrorMessage(error));
@@ -592,7 +592,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
 
             setLastError(null);
             return true;
-        } catch (error: any) {
+        } catch (error: unknown) {
             setLastError(getNetworkErrorMessage(error));
             onError?.(getNetworkErrorMessage(error));
             return false;

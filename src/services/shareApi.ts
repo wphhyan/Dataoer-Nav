@@ -58,8 +58,8 @@ export interface SharedViewPayload {
 
 const authHeaders = (includeJson = false): Record<string, string> => buildAuthHeaders({ includeJson });
 
-const parseResult = async (response: Response): Promise<any> => {
-  let payload: any = null;
+const parseResult = async <T extends object = object>(response: Response): Promise<T> => {
+  let payload: (T & { success?: boolean; error?: string }) | null = null;
   try {
     payload = await response.json();
   } catch {
@@ -76,7 +76,7 @@ const parseResult = async (response: Response): Promise<any> => {
 
 export const listShares = async (): Promise<ShareRecord[]> => {
   const response = await fetch('/api/v1/shares', { headers: authHeaders(), cache: 'no-store' });
-  const payload = await parseResult(response);
+  const payload = await parseResult<{ shares: ShareRecord[] }>(response);
   return Array.isArray(payload.shares) ? payload.shares : [];
 };
 
@@ -86,7 +86,7 @@ export const createShare = async (options: { categoryId?: string; expiresInDays?
     headers: authHeaders(true),
     body: JSON.stringify(options)
   });
-  const payload = await parseResult(response);
+  const payload = await parseResult<{ share: ShareRecord }>(response);
   return payload.share;
 };
 
@@ -105,7 +105,7 @@ export const fetchSharedView = async (token: string): Promise<SharedViewPayload>
 
 export const listApiTokens = async (): Promise<ApiTokenRecord[]> => {
   const response = await fetch('/api/v1/tokens', { headers: authHeaders(), cache: 'no-store' });
-  const payload = await parseResult(response);
+  const payload = await parseResult<{ tokens: ApiTokenRecord[] }>(response);
   return Array.isArray(payload.tokens) ? payload.tokens : [];
 };
 
@@ -118,7 +118,7 @@ export const createApiToken = async (
     headers: authHeaders(true),
     body: JSON.stringify({ name, scopes })
   });
-  const payload = await parseResult(response);
+  const payload = await parseResult<{ token: string; record: ApiTokenRecord }>(response);
   return { token: payload.token, record: payload.record };
 };
 

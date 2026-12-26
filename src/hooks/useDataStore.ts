@@ -1,3 +1,4 @@
+import { countChanges } from '../utils/countChanges';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { LinkItem, Category, SyncMetadata, DEFAULT_CATEGORIES, INITIAL_LINKS } from '../types';
 import { LOCAL_STORAGE_KEY, FAVICON_CACHE_KEY, PRIVATE_CATEGORY_ID } from '../utils/constants';
@@ -194,21 +195,11 @@ export const useDataStore = () => {
 
     const updateData = useCallback((newLinks: LinkItem[], newCategories: Category[], source: 'local' | 'remote' = 'local') => {
         if (source === 'local') {
-            const before = new Map<string, LinkItem>(linksRef.current.filter(link => link.categoryId !== PRIVATE_CATEGORY_ID).map(link => [link.id, link]));
-            const after = new Map(newLinks.filter(link => link.categoryId !== PRIVATE_CATEGORY_ID).map(link => [link.id, link]));
-            let added = 0;
-            let removed = 0;
-            let edited = 0;
-            for (const [id, link] of after) {
-                const previous = before.get(id);
-                if (!previous) added++;
-                else if (previous !== link && JSON.stringify(previous) !== JSON.stringify(link)) edited++;
-            }
-            for (const id of before.keys()) if (!after.has(id)) removed++;
+            const { added, removed, edited } = countChanges(linksRef.current, newLinks);
             if (added) recordChangeLog({ action: 'add', summary: '', count: added });
             if (removed) recordChangeLog({ action: 'delete', summary: '', count: removed });
             if (edited) recordChangeLog({ action: 'edit', summary: '', count: edited });
-            if (!added && !removed && !edited && JSON.stringify(newCategories) !== JSON.stringify(categoriesRef.current)) {
+            if (!added && !removed && !edited && newCategories !== categoriesRef.current && JSON.stringify(newCategories) !== JSON.stringify(categoriesRef.current)) {
                 recordChangeLog({ action: 'categories', summary: '' });
             }
         }

@@ -1,4 +1,5 @@
-import { dayKey, parseDates, SERVICE_KEY, serviceRows } from './utils/services';
+import { useBookmarkSearch } from './hooks/useBookmarkTasks';
+import { useServices } from './hooks/useServices';
 import { parseSmartQuery, smartResults } from './utils/smartNavigation';
 import { captureCategory, LAST_CAPTURE_CATEGORY } from './utils/capture';
 import { paletteFor } from './utils/appearance';
@@ -25,7 +26,7 @@ const HelpModal = lazy(() => import('./components/modals/HelpModal'));
 const WidgetsBar = lazy(() => import('./components/layout/WidgetsBar'));
 
 // Eagerly load frequently used components
-import ContextMenu from './components/layout/ContextMenu';
+const ContextMenu = lazy(() => import('./components/layout/ContextMenu'));
 import Sidebar from './components/layout/Sidebar';
 import MainHeader from './components/layout/MainHeader';
 import LinkSections from './components/layout/LinkSections';
@@ -67,10 +68,10 @@ import { collectAvailableRouteNames, resolveEffectiveRouteName } from './utils/l
 import { buildStreamSections, collectStreamVisualLinkIds } from './utils/streamLayout';
 import { createStreamAnchorStore } from './utils/streamAnchorStore';
 import { applyContentMaxWidthCssVar } from './utils/pageWidth';
-import { safeGetJsonStorage, safeGetStorage, safeSetStorage, safeSetJsonStorage } from './utils/storage';
+import { safeGetJsonStorage, safeGetStorage, safeSetStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 import { collectAllTags, filterLinksByTags } from './utils/tags';
-import { ensurePinyinLoaded, searchLinks, parseSearchQuery, queryNeedsPinyin } from './utils/search';
+import { ensurePinyinLoaded, parseSearchQuery, queryNeedsPinyin } from './utils/search';
 import { extractUrlsFromText } from './utils/batchUrls';
 import { isProblemHealthState } from './utils/healthCheck';
 import { LinkOrganizeSuggestion, applyOrganizeSuggestions } from './utils/aiOrganize';
@@ -407,26 +408,8 @@ function App() {
     return tagFilteredLinks;
   }, [tagFilteredLinks, selectedCategory, categories]);
 
-  const [servicesOpen, setServicesOpen] = useState(false);
-  const [dates, setDates] = useState(() => parseDates(safeGetJsonStorage(SERVICE_KEY, {})));
-  const [today, setToday] = useState(() => dayKey());
-  useEffect(() => {
-    const tick = () => setToday(dayKey());
-    const sync = (e: StorageEvent) => {
-      if (!e.key || e.key === SERVICE_KEY) setDates(parseDates(safeGetJsonStorage(SERVICE_KEY, {})));
-    };
-    const timer = window.setInterval(tick, 60000);
-    window.addEventListener('focus', tick);
-    window.addEventListener('storage', sync);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', tick);
-      window.removeEventListener('storage', sync);
-    };
-  }, []);
-  const serviceLinks = useMemo(() => isReadOnly || isPrivateView ? [] :
-    visibleLinks.filter(l => trackableRecentIds?.has(l.id)), [isReadOnly, isPrivateView, visibleLinks, trackableRecentIds]);
-  const services = useMemo(() => serviceRows(serviceLinks, dates, today), [serviceLinks, dates, today]);
+  const { servicesOpen, setServicesOpen, services, servicesDue, serviceLinks, dates, saveDates } =
+    useServices(visibleLinks, trackableRecentIds, isReadOnly, isPrivateView);
   const [smartOpen, setSmartOpen] = useState(false);
   const smartContext = useMemo(() => ({
     categories: visibleCategories.filter(c => !hiddenCategoryIds.has(c.id) && c.id !== PRIVATE_CATEGORY_ID),
@@ -435,8 +418,11 @@ function App() {
     pinyin: pinyinReady, includeTags: showTags
   }), [visibleCategories, hiddenCategoryIds, healthResults, ignoredIds, pinyinReady, showTags]);
 
+  const smartFilter = useMemo(() => parseSmartQuery(resultSearchQuery).filters.length > 0, [resultSearchQuery]);
+  const search = useBookmarkSearch(scopedLinks, parsedSearch, pinyinReady, showTags,
+    !isPrivateView && !smartFilter && parsedSearch.groups.length > 0);
   const displayedLinks = useMemo(() => {
-    if (parseSmartQuery(resultSearchQuery).filters.length) {
+    if (smartFilter) {
       return smartResults(scopedLinks.filter(l => trackableRecentIds?.has(l.id)), resultSearchQuery, {
         ...smartContext,
         visits: safeGetJsonStorage(LAST_VISITS_KEY, {}) ?? {},
@@ -444,7 +430,7 @@ function App() {
       });
     }
     if (parsedSearch.groups.length) {
-      return searchLinks(scopedLinks, parsedSearch, { pinyin: pinyinReady, includeTags: showTags });
+      return search.rows;
     }
 
     return scopedLinks.slice().sort((a, b) => {
@@ -452,7 +438,7 @@ function App() {
       const bOrder = b.order !== undefined ? b.order : b.createdAt;
       return aOrder - bOrder;
     });
-  }, [scopedLinks, parsedSearch, pinyinReady, showTags, smartContext, resultSearchQuery, trackableRecentIds]);
+  }, [scopedLinks, parsedSearch, search.rows, smartFilter, smartContext, resultSearchQuery, trackableRecentIds]);
 
   const activeDisplayedLinks = isPrivateView ? displayedPrivateLinks : displayedLinks;
 
@@ -1314,11 +1300,7 @@ function App() {
           <ServicesModal key={activeWorkspaceId} rows={services} links={serviceLinks} dates={dates}
             health={healthResults} ignored={smartContext.ignored} busy={isHealthChecking} error={healthError}
             onCheck={handleRunHealthForLinks} onClose={() => setServicesOpen(false)}
-            onSave={next => {
-              if (!safeSetJsonStorage(SERVICE_KEY, next)) return false;
-              setDates(next);
-              return true;
-            }} />
+            onSave={saveDates} />
         )}
         {smartOpen && !isPrivateView && (
           <SmartNavigation key={activeWorkspaceId} workspace={activeWorkspaceId} route={resolvedRoute.routeName}
@@ -1591,7 +1573,7 @@ function App() {
             onCancelCategorySorting={cancelSorting}
             onAddLink={handleAddLinkRequest}
             onOpenServices={() => setServicesOpen(true)}
-            servicesDue={services.filter(row => row.remaining <= 30).length}
+            servicesDue={servicesDue}
             onOpenSmart={() => setSmartOpen(true)}
             onOpenOrganizer={handleOpenOrganizer}
             onOpenSettings={handleOpenSettings}
@@ -1628,6 +1610,7 @@ function App() {
               onOpenHelp={handleOpenHelp}
             />
             <LinkSections
+              searching={search.pending}
               linksCount={visibleLinks.length}
               displayedLinks={isStreamBrowsing ? streamDisplayedLinks : activeDisplayedLinks}
               allVisibleLinks={visibleLinks}
@@ -1753,7 +1736,7 @@ function App() {
       </Suspense>
 
       {/* Context Menu */}
-      <ContextMenu
+      {contextMenu.isOpen && <Suspense fallback={null}><ContextMenu
         isOpen={contextMenu.isOpen}
         position={contextMenu.position}
         categories={visibleCategories}
@@ -1774,7 +1757,7 @@ function App() {
         healthIgnored={isContextLinkHealthIgnored}
         onTogglePin={togglePinFromContextMenu}
         onToggleHidden={toggleHiddenFromContextMenu}
-      />
+      /></Suspense>}
 
       <Suspense fallback={null}>
         {aiBatchOpen && (

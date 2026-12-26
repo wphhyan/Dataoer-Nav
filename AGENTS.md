@@ -19,7 +19,7 @@ This file defines architecture boundaries, standard workflows, safety guardrails
 | `npm ci` | Install exact locked dependencies (requires Node.js 22+ LTS) |
 | `npm run doctor` | Check Node, dependencies, lockfile version sync, `.gitignore`, Wrangler config, and build status (`--json`, `--auth`) |
 | `npm run setup` | Create gitignored `wrangler.local.toml` safely without overwriting existing config (`--name`, `--kv-id`, `--custom-domain`, `--non-interactive`, `--force`) |
-| `npm run check` | Run TypeScript typecheck (frontend + Worker), all unit/Worker tests, and production Vite build |
+| `npm run check` | Run TypeScript typecheck (frontend + Worker), all unit/Worker tests, production Vite build, gzip budgets and benchmark smoke tests |
 | `npm run test:e2e` | Run all Playwright browser end-to-end tests |
 | `npm run dev:workers` | Build and run local Cloudflare Worker + simulated KV on `http://localhost:8787` (no Cloudflare login required) |
 | `npm run deploy:check` | Pre-deploy gate: verify version sync, real KV ID, `dist/` presence, and `wrangler deploy --dry-run` (`--template` for CI, `--build`, `--json`) |
@@ -55,7 +55,7 @@ Respect deliberate product decisions already made by the owner:
 ## 6. Verification Checklist Before Finishing Code Changes
 
 1. `npx tsc --noEmit --noUnusedLocals && npx tsc -p worker/tsconfig.json --noEmit --noUnusedLocals` passes with 0 errors.
-2. `npm run check` passes (typecheck, all unit/Worker tests, Vite build).
-3. `npm run test:e2e` passes (including English UI check with zero untranslated Chinese characters).
+2. `npm run check` passes. See [performance checks](docs/PERFORMANCE.md) for production asset budgets, Worker boundaries and benchmark interpretation.
+3. Push the version branch and run `npm run test:e2e` through draft PR CI. Require success on the latest commit before release (including English UI check with zero untranslated Chinese characters).
 4. `npm run deploy:check -- --template` passes (or `npm run deploy:check` when `wrangler.local.toml` is configured).
 5. When releasing a new version: keep `package.json`, `package-lock.json` (root + `packages[""]`), and `CHANGELOG.md` synchronized; wait for GitHub Actions CI `success` before deploying live; verify live deployment with `npm run verify -- --url <URL>`.

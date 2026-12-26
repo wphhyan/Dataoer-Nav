@@ -30,6 +30,8 @@ See [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/wphhya
 
 **Contents**: [Preview](#preview) · [Architecture](#architecture) · [Core Design](#core-design) · [🚀 Quick Start & Deployment](#-quick-start--deployment) · [Project Structure](#project-structure) · [License](#license)
 
+See [performance checks](docs/PERFORMANCE.md#english) for benchmark and initial asset budgets.
+
 ## Preview
 
 Screenshots captured from a live local build with public sample links and mocked sync data.

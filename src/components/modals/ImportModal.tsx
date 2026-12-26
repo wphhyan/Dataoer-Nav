@@ -5,9 +5,8 @@ import { X, Upload, FileText, Check, AlertCircle, FolderInput, ListTree, Databas
 import { Category, LinkItem, SearchConfig, AIConfig } from '../../types';
 import { parseBookmarks } from '../../services/bookmarkParser';
 import { useDialog } from '../ui/DialogProvider';
-import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
+import { parseJsonBackup } from '../../services/bookmarkTasks';
 import { planCategoryImport } from '../../utils/exportData';
-import { sanitizeLinkRoutes } from '../../utils/linkRoutes';
 import { bookmarkUrlKey } from '../../utils/linkMerge';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useI18n } from '../../i18n';
@@ -180,44 +179,6 @@ const ImportModal: React.FC<ImportModalProps> = ({
             }
             return new Set(folderOptions.map(option => option.key));
         });
-    };
-
-    // Parse JSON backup file
-    const parseJsonBackup = async (file: File): Promise<{ links: ParsedImportLink[]; categories: Category[]; searchConfig?: SearchConfig; aiConfig?: AIConfig }> => {
-        const text = await file.text();
-        const data = JSON.parse(text);
-
-        // Validate the structure
-        if (!data.links || !Array.isArray(data.links) || !data.categories || !Array.isArray(data.categories)) {
-            throw new Error('Invalid backup file format');
-        }
-
-        const ids = new Set<string>();
-        for (const category of data.categories) {
-            if (typeof category?.id !== 'string' || !category.id.trim() || ids.has(category.id)
-                || typeof category.name !== 'string' || !category.name.trim()) {
-                throw new Error('Invalid or duplicate category');
-            }
-            ids.add(category.id);
-        }
-        const sanitizedLinks = (data.links as ParsedImportLink[]).reduce<ParsedImportLink[]>((acc, item) => {
-            const safeUrl = normalizeSafeHttpUrl(item?.url);
-            if (!safeUrl) return acc;
-            const routes = sanitizeLinkRoutes(item?.routes);
-            acc.push({
-                ...item,
-                url: safeUrl,
-                ...(routes ? { routes } : { routes: undefined })
-            });
-            return acc;
-        }, []);
-
-        return {
-            links: sanitizedLinks,
-            categories: data.categories,
-            searchConfig: data.searchConfig,
-            aiConfig: data.aiConfig
-        };
     };
 
     const resetState = () => {

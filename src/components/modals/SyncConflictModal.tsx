@@ -1,3 +1,4 @@
+import { syncLabels } from '../../utils/syncLabels';
 /**
  * SyncConflictModal - 数据同步冲突解决对话框
  *
@@ -47,37 +48,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
 
     const localTime = conflict.localData.meta.updatedAt;
     const remoteTime = conflict.remoteData.meta.updatedAt;
-    const locale = language === 'en' ? 'en-US' : 'zh-CN';
-
-    const formatTime = (timestamp?: number) => {
-        if (!timestamp) return t('syncConflict.unknownTime');
-        return new Date(timestamp).toLocaleString(locale, {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-    };
-
-    const formatDeviceLabel = (deviceId?: string) => {
-        if (!deviceId) return t('syncConflict.unknownDevice');
-        const parts = deviceId.split('_');
-        if (parts.length >= 3 && parts[0] === 'device') {
-            const timestamp = Number(parts[1]);
-            if (!Number.isNaN(timestamp)) {
-                return t('syncConflict.device', {
-                    time: new Date(timestamp).toLocaleString(locale, {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                    })
-                });
-            }
-        }
-        return deviceId;
-    };
-
+    const { formatTime, formatDeviceLabel } = syncLabels({ language, t });
     const localDeviceId = conflict.localData.meta.deviceId;
     const remoteDeviceId = conflict.remoteData.meta.deviceId;
     const localDeviceLabel = formatDeviceLabel(localDeviceId);

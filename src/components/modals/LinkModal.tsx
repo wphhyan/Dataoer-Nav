@@ -1,3 +1,4 @@
+import { useLinkRoutes } from '../../hooks/useLinkRoutes';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   X,
@@ -14,7 +15,7 @@ import {
   Tags,
   ListPlus
 } from 'lucide-react';
-import { LinkItem, LinkRoute, Category, AIConfig, CustomIconItem, CustomIconLibrarySource } from '../../types';
+import { LinkItem, Category, AIConfig, CustomIconItem, CustomIconLibrarySource } from '../../types';
 import { generateLinkDescription, suggestCategory, isAIConfigReady } from '../../services/geminiService';
 import { canAddCustomIcon, resolveCustomIconInputUrl } from '../../services/iconLibraryService';
 import { fetchSiteMetadata, SiteIconCandidate } from '../../services/siteMetaService';
@@ -24,7 +25,6 @@ import { normalizeHexColor } from '../../utils/iconTone';
 import { flattenCategoryTree } from '../../utils/categoryTree';
 import { buildFaviconProxyUrl, isCorsSafeIconUrl, isFaviconServiceUrl, resolveIconUrl } from '../../utils/iconUrl';
 import {
-  MAX_LINK_ROUTES,
   sanitizeLinkRoutes
 } from '../../utils/linkRoutes';
 import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
@@ -111,8 +111,6 @@ const LinkModal: React.FC<LinkModalProps> = ({
 
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
-  const [routes, setRoutes] = useState<LinkRoute[]>([]);
-  const [showRoutesEditor, setShowRoutesEditor] = useState(false);
   const [description, setDescription] = useState('');
   const [note, setNote] = useState('');
   const [tagsText, setTagsText] = useState('');
@@ -154,6 +152,8 @@ const LinkModal: React.FC<LinkModalProps> = ({
   iconRef.current = icon;
 
   const { notify } = useDialog();
+  const { routes, setRoutes, showRoutesEditor, setShowRoutesEditor,
+    handleAddRouteRow, handleUpdateRouteRow, handleRemoveRouteRow } = useLinkRoutes();
 
   const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
@@ -424,26 +424,6 @@ const LinkModal: React.FC<LinkModalProps> = ({
       ...customIcons
     ]);
     notify(t('linkModal.favoritedIcon', { name: itemName }), 'success');
-  };
-
-  const handleAddRouteRow = (presetName = '') => {
-    if (routes.length >= MAX_LINK_ROUTES) {
-      notify(t('linkModal.maxRoutes', { max: MAX_LINK_ROUTES }), 'warning');
-      return;
-    }
-    setShowRoutesEditor(true);
-    setRoutes((prev) => [
-      ...prev,
-      { id: generateId(), name: presetName, url: '' }
-    ]);
-  };
-
-  const handleUpdateRouteRow = (routeId: string, field: 'name' | 'url', value: string) => {
-    setRoutes((prev) => prev.map((r) => (r.id === routeId ? { ...r, [field]: value } : r)));
-  };
-
-  const handleRemoveRouteRow = (routeId: string) => {
-    setRoutes((prev) => prev.filter((r) => r.id !== routeId));
   };
 
   const handleSave = (e: React.FormEvent) => {

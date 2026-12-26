@@ -1,3 +1,4 @@
+import { useBatchMoveMenu } from '../../hooks/useBatchMoveMenu';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -61,6 +62,7 @@ const STREAM_JUMP_SETTLE_MS = 1500;
 
 interface LinkSectionsProps {
   linksCount: number;
+  searching?: boolean;
   displayedLinks: LinkItem[];
   allVisibleLinks?: LinkItem[];
   streamSections?: StreamCategorySection[];
@@ -131,6 +133,7 @@ interface LinkSectionsProps {
 
 const LinkSections: React.FC<LinkSectionsProps> = ({
   linksCount,
+  searching,
   displayedLinks,
   allVisibleLinks,
   streamSections: propStreamSections,
@@ -231,10 +234,8 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
   const metricsCacheRef = React.useRef({ clientHeight: 0, scrollHeight: 0 });
   const setBackToTopVisibleRef = React.useRef<((visible: boolean) => void) | null>(null);
   const lastShowBackToTopRef = React.useRef(false);
-  const moveMenuButtonRef = React.useRef<HTMLButtonElement | null>(null);
-  const moveMenuCloseTimeoutRef = React.useRef<number | null>(null);
-  const [moveMenuOpen, setMoveMenuOpen] = React.useState(false);
-  const [moveMenuPosition, setMoveMenuPosition] = React.useState<{ top?: number; bottom?: number; left: number }>({ top: 0, left: 0 });
+  const { moveMenuButtonRef, moveMenuOpen, moveMenuPosition, openMoveMenu,
+    scheduleCloseMoveMenu, cancelCloseMoveMenu, handleBatchMoveSelect } = useBatchMoveMenu(categories.length, isBatchEditMode, onBatchMove);
   const [privatePassword, setPrivatePassword] = React.useState('');
   const [privateUnlockError, setPrivateUnlockError] = React.useState<string | null>(null);
   const [isPrivateUnlocking, setIsPrivateUnlocking] = React.useState(false);
@@ -617,79 +618,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     }
     return categories.find((c) => c.id === selectedCategory) || null;
   }, [categories, isPrivateCategory, selectedCategory, t]);
-
-  const updateMoveMenuPosition = React.useCallback(() => {
-    if (typeof window === 'undefined') return;
-    const trigger = moveMenuButtonRef.current;
-    if (!trigger) return;
-    const rect = trigger.getBoundingClientRect();
-    const menuWidth = 176;
-    const padding = 8;
-    const left = Math.max(
-      padding,
-      Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - padding)
-    );
-    const estimatedHeight = Math.min(256, Math.max(88, categories.length * 40 + 8));
-    const spaceBelow = window.innerHeight - rect.bottom;
-    if (spaceBelow < estimatedHeight + 16 && rect.top > estimatedHeight + 16) {
-      setMoveMenuPosition({
-        bottom: Math.max(padding, window.innerHeight - rect.top + 8),
-        left
-      });
-    } else {
-      setMoveMenuPosition({
-        top: rect.bottom + 8,
-        left
-      });
-    }
-  }, [categories.length]);
-
-  const openMoveMenu = React.useCallback(() => {
-    if (moveMenuCloseTimeoutRef.current) {
-      window.clearTimeout(moveMenuCloseTimeoutRef.current);
-      moveMenuCloseTimeoutRef.current = null;
-    }
-    updateMoveMenuPosition();
-    setMoveMenuOpen(true);
-  }, [updateMoveMenuPosition]);
-
-  const scheduleCloseMoveMenu = React.useCallback(() => {
-    if (moveMenuCloseTimeoutRef.current) {
-      window.clearTimeout(moveMenuCloseTimeoutRef.current);
-    }
-    moveMenuCloseTimeoutRef.current = window.setTimeout(() => {
-      setMoveMenuOpen(false);
-    }, 120);
-  }, []);
-
-  const cancelCloseMoveMenu = React.useCallback(() => {
-    if (moveMenuCloseTimeoutRef.current) {
-      window.clearTimeout(moveMenuCloseTimeoutRef.current);
-      moveMenuCloseTimeoutRef.current = null;
-    }
-  }, []);
-
-  const handleBatchMoveSelect = React.useCallback((targetCategoryId: string) => {
-    onBatchMove(targetCategoryId);
-    setMoveMenuOpen(false);
-  }, [onBatchMove]);
-
-  React.useEffect(() => {
-    if (!moveMenuOpen) return;
-    const handleReposition = () => updateMoveMenuPosition();
-    window.addEventListener('resize', handleReposition);
-    window.addEventListener('scroll', handleReposition, true);
-    return () => {
-      window.removeEventListener('resize', handleReposition);
-      window.removeEventListener('scroll', handleReposition, true);
-    };
-  }, [moveMenuOpen, updateMoveMenuPosition]);
-
-  React.useEffect(() => {
-    if (!isBatchEditMode) {
-      setMoveMenuOpen(false);
-    }
-  }, [isBatchEditMode]);
 
   const isAnySorting = isSortingPinned || isSortingMode !== null;
 
@@ -1309,7 +1237,9 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
                 </div>
               </div>
             ) : (
-              displayedLinks.length === 0 ? (
+              searching ? (
+                <p role="status" className="py-20 text-center text-sm text-slate-500">{t('common.loading')}</p>
+              ) : displayedLinks.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-slate-400">
                   <div className="p-4 rounded-full bg-slate-100 dark:bg-slate-800 mb-4">
                     <Search size={32} className="opacity-40" />

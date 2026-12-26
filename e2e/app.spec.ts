@@ -1595,3 +1595,43 @@ test('mobile service dashboard keeps LAN bookmarks manual and scoped to workspac
   await expect(panel.getByText('Reading List')).toHaveCount(0);
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test('large library worker keeps the latest search and detects duplicates in the organizer', async ({page}) => {
+  await mockApi(page);
+  const links = Array.from({ length: 1200 }, (_, order) => ({
+    ...seedData.links[0], order, id: 'sample-' + order, title: 'Item' + order,
+    url: 'https://collection.example/' + (order === 1199 ? 0 : order)
+  }));
+  await seedLocalState(page, seedSettings, { ...seedData, links });
+  const workers: string[] = [];
+  page.on('worker', w => workers.push(w.url()));
+  await page.goto('/');
+  const search = page.getByLabel('搜索站内链接或全网内容');
+  await search.fill('Item1198');
+  await search.fill('Item1197');
+  await expect(page.locator('#ynav-main-scroll a[data-visit-id="sample-1197"]')).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll a[data-visit-id="sample-1198"]')).toHaveCount(0);
+  await search.fill('');
+  await page.getByRole('button', { name: '书签整理中心' }).click();
+  const modal = page.getByRole('dialog', { name: '书签整理中心' });
+  await expect(modal.getByRole('button', { name: /逐组检查重复/ })).toBeVisible();
+  expect(workers.filter(url => url.includes('bookmarks.worker')).length).toBeGreaterThanOrEqual(2);
+});
+
+test('large JSON imports use a background worker and stop at preview', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.goto('/');
+  await expect(page.locator('#ynav-main-scroll').getByText('React Docs')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('dialog', { name: '命令面板' }).getByText('导入书签或 JSON', {exact:true}).click();
+  const modal = page.getByRole('dialog', {name:'导入书签'});
+  const worker = page.waitForEvent('worker', w => w.url().includes('bookmarks.worker'));
+  const json = JSON.stringify({categories:seedData.categories,links:[{...seedData.links[0],id:'new',url:'https://fresh.example/'}]});
+  await modal.locator('input[type=file][accept*="json"]').setInputFiles({
+    name:'backup.json', mimeType:'application/json', buffer:Buffer.from(json.padEnd(270000))
+  });
+  await worker;
+  await expect(modal.getByText('新增链接', {exact:true})).toBeVisible();
+  await expect(page.locator('#ynav-main-scroll a[href^="https://fresh.example"]')).toHaveCount(0);
+});
