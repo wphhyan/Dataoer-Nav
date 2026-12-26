@@ -23,7 +23,7 @@ import {
   Check,
   CheckCircle,
   MoveHorizontal,
-  MoreHorizontal,
+  MoreHorizontal, FolderSearch,
   RotateCcw
 } from 'lucide-react';
 import { CardStyle, ExternalSearchSource, SearchMode } from '../../types';
@@ -100,6 +100,7 @@ interface MainHeaderProps {
   onSaveCategorySorting: () => void;
   onCancelCategorySorting: () => void;
   onAddLink: () => void;
+  onOpenSmart: () => void;
   onOpenOrganizer?: () => void;
   onOpenSettings: () => void;
   onOpenCommandPalette: () => void;
@@ -149,7 +150,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onSaveCategorySorting,
   onCancelCategorySorting,
   onAddLink,
-  onOpenOrganizer,
+  onOpenSmart, onOpenOrganizer,
   onOpenSettings,
   onOpenCommandPalette
 }) => {
@@ -866,6 +867,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               )}
             </div>
 
+            {!privateView && <button type="button" onClick={onOpenSmart} aria-label={t('smart.title')}
+              title={t('smart.title')} className="rounded-lg p-1.5 text-slate-400 hover:text-accent">
+              <FolderSearch size={16} />
+            </button>}
             {/* Bookmark Organizer */}
             {!readOnly && onOpenOrganizer && (
               <button
@@ -931,6 +936,10 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                           <span className="truncate">{routeButtonLabel}</span>
                         </button>
                       )}
+                      {!privateView && <button type="button" className="mobile-more-item"
+                        onClick={() => { setMobileMenuView('closed'); onOpenSmart(); }}>
+                        <FolderSearch size={16} />{t('smart.title')}
+                      </button>}
                       {!readOnly && onOpenOrganizer && (
                         <button
                           type="button"

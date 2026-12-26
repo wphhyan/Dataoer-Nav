@@ -491,10 +491,18 @@ test('recent visits persist locally, show more than three entries, clean deleted
   // Stale deleted ID and hidden link ID are auto-cleaned from local storage
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]'))).toEqual([]);
 
+  // Even an unlocked hidden bookmark must stay out of smart folders and visit counts.
+  await page.getByRole('button', { name: '智能导航' }).click();
+  const smart = page.getByRole('dialog', { name: '智能导航' });
+  await expect(smart.getByRole('link')).toHaveCount(5);
+  await expect(smart.getByText('Hidden Secret Link')).toHaveCount(0);
+  await smart.getByRole('button', { name: '关闭', exact: true }).click();
+
   // Clicking a revealed hidden link never records it
   await page.locator('#ynav-main-scroll a[href="https://recent.example/hidden"]').dispatchEvent('click', { button: 0 });
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]'))).toEqual([]);
 
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ynav_visit_counts') || '{}'))).toEqual({});
   for (const index of [0, 1, 2, 3, 4]) {
     await page.locator(`#ynav-main-scroll a[data-visit-id="recent-${index}"]`).dispatchEvent('click', { button: 0 });
   }
@@ -511,10 +519,12 @@ test('recent visits persist locally, show more than three entries, clean deleted
   await page.getByRole('button', { name: '最近访问', exact: true }).last().click();
   await expect(page.locator('.quick-rows-recent a[data-visit-id]')).toHaveCount(5);
   await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ynav_last_visits') || '{}')).length)).toBe(5);
+  await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ynav_visit_counts') || '{}')).length)).toBe(5);
   await page.getByRole('button', { name: '清空最近访问' }).click();
   await page.getByRole('button', { name: '清空记录' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ynav_recent_links'))).toBe('[]');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ynav_last_visits'))).toBeNull();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ynav_visit_counts'))).toBeNull();
 });
 
 test('large card collections mount progressively and preserve category navigation and search', async ({ page }) => {
@@ -1475,4 +1485,64 @@ test('mobile long press opens copy menu and horizontal swipe switches workspace'
   await touch('touchend',110);
   await expect(page.getByRole('combobox',{name:'手机工作区'})).toHaveValue('frontend');
   await expect(page.locator('#ynav-main-scroll').getByText('Reading List')).toHaveCount(0);
+});
+
+test('smart navigation saves rules, moves keyboard selection and clears history', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'en' });
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'Smart navigation' });
+  await open.click();
+  const panel = page.getByRole('dialog', { name: 'Smart navigation' });
+  const input = panel.getByRole('searchbox');
+  await input.fill('@Development');
+  await expect(panel.getByRole('link')).toHaveCount(2);
+  await input.press('ArrowDown');
+  await expect(panel.locator('a[aria-current=true]')).toContainText('Vite Guide');
+  await panel.getByRole('button', { name: 'Save smart folder' }).click();
+  await input.press('Escape');
+  await expect(panel).toBeHidden();
+  await open.click();
+  await panel.getByRole('button', { name: '@Development', exact: true }).click();
+  await expect(input).toHaveValue('@Development');
+  await input.fill('domain:react.dev');
+  await expect(panel.getByRole('link')).toHaveCount(1);
+  await page.context().route('https://react.dev/**', route => route.fulfill({ body: 'test' }));
+  const popup = page.waitForEvent('popup');
+  await input.press('Enter');
+  await (await popup).close();
+  await input.fill('');
+  await expect(panel.getByText('History', { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Clear', exact: true }).click();
+  await panel.getByRole('button', { name: 'Most visited' }).click();
+  await expect(panel.getByRole('link')).toHaveCount(1);
+  await expect(panel.getByRole('link')).toContainText('React Docs');
+  await expect(panel.getByText('×1')).toBeVisible();
+});
+
+test('smart folders stay inside the active workspace on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.goto('/');
+  const workspace = page.locator('.mobile-dock').getByRole('combobox');
+  await workspace.selectOption('frontend');
+  const open = async () => {
+    await page.getByRole('button', { name: '更多操作' }).click();
+    await page.getByRole('button', { name: '智能导航' }).click();
+  };
+  await open();
+  const panel = page.getByRole('dialog', { name: '智能导航' });
+  await expect(panel.getByRole('link')).toHaveCount(2);
+  await expect(panel.getByText('Reading List')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: '待整理' })).toHaveCount(0);
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel.getByRole('searchbox').fill('domain:vite.dev');
+  await panel.getByRole('button', { name: '保存为智能收藏夹' }).click();
+  await expect(panel.getByRole('button', { name: 'domain:vite.dev', exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: '关闭', exact: true }).click();
+  await workspace.selectOption('all');
+  await open();
+  await expect(panel.getByRole('link')).toHaveCount(3);
+  await expect(panel.getByRole('button', { name: 'domain:vite.dev', exact: true })).toHaveCount(0);
 });

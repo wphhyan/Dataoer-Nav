@@ -1,5 +1,6 @@
 import React from 'react';
-import { LAST_VISITS_KEY, RECENT_LINKS_KEY } from '../utils/constants';
+import { visitCount } from '../utils/smartNavigation';
+import { VISIT_COUNTS_KEY, LAST_VISITS_KEY, RECENT_LINKS_KEY } from '../utils/constants';
 import { safeGetJsonStorage, safeRemoveStorage, safeSetJsonStorage } from '../utils/storage';
 
 // Keep visits independent of whether the dashboard panel is displayed.
@@ -32,6 +33,8 @@ export function useRecentVisits(trackableIds: Set<string> | null, disabled: bool
       if (!trackableIds?.has(id)) return;
       const visits = safeGetJsonStorage<Record<string, number>>(LAST_VISITS_KEY, {});
       safeSetJsonStorage(LAST_VISITS_KEY, { ...visits, [id]: Date.now() });
+      const counts = safeGetJsonStorage<Record<string, number>>(VISIT_COUNTS_KEY, {});
+      safeSetJsonStorage(VISIT_COUNTS_KEY, { ...counts, [id]: visitCount(counts, id) + 1 });
       updateRecent(id);
     };
     document.addEventListener('click', record);
@@ -47,12 +50,16 @@ export function useRecentVisits(trackableIds: Set<string> | null, disabled: bool
     const visits = safeGetJsonStorage<Record<string, number>>(LAST_VISITS_KEY, {});
     const retained = Object.entries(visits ?? {}).filter(([id]) => trackableIds.has(id));
     if (retained.length !== Object.keys(visits ?? {}).length) safeSetJsonStorage(LAST_VISITS_KEY, Object.fromEntries(retained));
+    const counts = safeGetJsonStorage<Record<string, number>>(VISIT_COUNTS_KEY, {});
+    const valid = Object.entries(counts ?? {}).filter(([id]) => trackableIds.has(id) && visitCount(counts, id));
+    if (valid.length !== Object.keys(counts ?? {}).length) safeSetJsonStorage(VISIT_COUNTS_KEY, Object.fromEntries(valid));
     const current = recentRef.current;
     const cleaned = current.filter(id => trackableIds.has(id));
     if (cleaned.length !== current.length) saveRecent(cleaned);
   }, [disabled, trackableIds, saveRecent]);
 
   const clearVisits = () => {
+    safeRemoveStorage(VISIT_COUNTS_KEY);
     safeRemoveStorage(LAST_VISITS_KEY);
     saveRecent([]);
   };

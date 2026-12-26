@@ -1,3 +1,4 @@
+import { parseSmartQuery, smartResults } from './utils/smartNavigation';
 import { captureCategory, LAST_CAPTURE_CATEGORY } from './utils/capture';
 import { paletteFor } from './utils/appearance';
 import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback, useDeferredValue } from 'react';
@@ -8,6 +9,7 @@ import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySour
 // Lazy load modal components for better code splitting
 const LinkModal = lazy(() => import('./components/modals/LinkModal'));
 const CategoryManagerModal = lazy(() => import('./components/modals/CategoryManagerModal'));
+const SmartNavigation = lazy(() => import('./components/modals/SmartNavigation'));
 const BookmarkOrganizerModal = lazy(() => import('./components/modals/BookmarkOrganizerModal'));
 const ImportModal = lazy(() => import('./components/modals/ImportModal'));
 const ExportModal = lazy(() => import('./components/modals/ExportModal'));
@@ -55,7 +57,7 @@ import {
   GITHUB_REPO_URL,
   ONBOARDING_DONE_KEY,
   PRIVATE_CATEGORY_ID,
-  RECENT_LINKS_KEY
+  RECENT_LINKS_KEY, LAST_VISITS_KEY, VISIT_COUNTS_KEY
 } from './utils/constants';
 import { SortPreset } from './utils/sorting';
 import { getCategoryScopeIds, getChildCategories, groupLinksBySubcategory, isTopLevelCategory } from './utils/categoryTree';
@@ -83,7 +85,7 @@ function App() {
     updateData,
     addLink,
     addLinks,
-    updateLink,
+    updateLink, togglePin,
     trashLinks,
     applyOrganizerLinks,
     recycleBin,
@@ -111,7 +113,7 @@ function App() {
     lastError: healthError,
     runCheck: runHealthCheck,
     toggleIgnore: toggleHealthIgnore,
-    isIgnored: isHealthIgnored,
+    isIgnored: isHealthIgnored, ignoredIds,
     clearResults: clearHealthResults
   } = useHealthCheck();
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -119,6 +121,7 @@ function App() {
   const [pinyinReady, setPinyinReady] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [commandPaletteStartHelp, setCommandPaletteStartHelp] = useState(false);
+  const [smartBatch, setSmartBatch] = useState<Set<string> | null>(null);
   const [aiBatchOpen, setAiBatchOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [onboardingDone, setOnboardingDone] = useState(() => safeGetStorage(ONBOARDING_DONE_KEY) === '1');
@@ -402,7 +405,22 @@ function App() {
     return tagFilteredLinks;
   }, [tagFilteredLinks, selectedCategory, categories]);
 
+  const [smartOpen, setSmartOpen] = useState(false);
+  const smartContext = useMemo(() => ({
+    categories: visibleCategories.filter(c => !hiddenCategoryIds.has(c.id) && c.id !== PRIVATE_CATEGORY_ID),
+    health: healthResults,
+    ignored: new Set(ignoredIds),
+    pinyin: pinyinReady, includeTags: showTags
+  }), [visibleCategories, hiddenCategoryIds, healthResults, ignoredIds, pinyinReady, showTags]);
+
   const displayedLinks = useMemo(() => {
+    if (parseSmartQuery(resultSearchQuery).filters.length) {
+      return smartResults(scopedLinks.filter(l => trackableRecentIds?.has(l.id)), resultSearchQuery, {
+        ...smartContext,
+        visits: safeGetJsonStorage(LAST_VISITS_KEY, {}) ?? {},
+        counts: safeGetJsonStorage(VISIT_COUNTS_KEY, {}) ?? {}
+      });
+    }
     if (parsedSearch.groups.length) {
       return searchLinks(scopedLinks, parsedSearch, { pinyin: pinyinReady, includeTags: showTags });
     }
@@ -412,7 +430,7 @@ function App() {
       const bOrder = b.order !== undefined ? b.order : b.createdAt;
       return aOrder - bOrder;
     });
-  }, [scopedLinks, parsedSearch, pinyinReady, showTags]);
+  }, [scopedLinks, parsedSearch, pinyinReady, showTags, smartContext, resultSearchQuery, trackableRecentIds]);
 
   const activeDisplayedLinks = isPrivateView ? displayedPrivateLinks : displayedLinks;
 
@@ -1270,6 +1288,15 @@ function App() {
           />
         )}
 
+        {smartOpen && !isPrivateView && (
+          <SmartNavigation key={activeWorkspaceId} workspace={activeWorkspaceId} route={resolvedRoute.routeName}
+            links={visibleLinks.filter(l => trackableRecentIds?.has(l.id))}
+            {...smartContext} readOnly={isReadOnly} config={aiConfig}
+            initialQuery={searchMode === 'internal' ? searchQuery : ''}
+            onClose={() => setSmartOpen(false)} onEdit={handleLinkEdit}
+            onPin={id => { if (!isReadOnly && ensureEditable(t('organizer.pin'))) togglePin(id); }}
+            onOrganize={ids => { setSmartBatch(new Set(ids)); handleOpenAIBatch(); }} />
+        )}
         {isOrganizerOpen && (
           <BookmarkOrganizerModal
             isOpen={isOrganizerOpen}
@@ -1531,6 +1558,7 @@ function App() {
             onSaveCategorySorting={saveSorting}
             onCancelCategorySorting={cancelSorting}
             onAddLink={handleAddLinkRequest}
+            onOpenSmart={() => setSmartOpen(true)}
             onOpenOrganizer={handleOpenOrganizer}
             onOpenSettings={handleOpenSettings}
             onOpenCommandPalette={handleOpenCommandPalette}
@@ -1718,10 +1746,10 @@ function App() {
         {aiBatchOpen && (
           <AIBatchOrganizeModal
             isOpen={aiBatchOpen}
-            onClose={() => setAiBatchOpen(false)}
+            onClose={() => { setAiBatchOpen(false); setSmartBatch(null); }}
             config={aiConfig}
-            links={visibleLinks}
-            categories={visibleCategories}
+            links={smartBatch ? visibleLinks.filter(l => smartBatch.has(l.id) && trackableRecentIds?.has(l.id)) : visibleLinks}
+            categories={smartBatch ? smartContext.categories : visibleCategories}
             onApply={handleApplyOrganize}
             closeOnBackdrop={closeOnBackdrop}
             showTags={showTags}

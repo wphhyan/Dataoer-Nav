@@ -141,3 +141,5 @@ export const getDeviceId = (): string => {
 export const getDeviceInfo = (): DeviceInfo | null => {
     return safeGetJsonStorage<DeviceInfo | null>(DEVICE_INFO_KEY, null);
 };
+
+export const VISIT_COUNTS_KEY = 'ynav_visit_counts';

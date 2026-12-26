@@ -644,3 +644,12 @@ export const fetchAvailableModels = async (config: AIConfig): Promise<string[]> 
     const result = await fetchAvailableModelsDetailed(config);
     return result.models;
 };
+
+export async function suggestSearchRule(query: string, config: AIConfig): Promise<string> {
+    if (config.provider !== 'openai' || !isAIConfigReady(config) || !config.model.trim()) return '';
+    return requestOpenAIChat(config,
+        'Convert the user request to bookmark filters. Return only space-separated filters, no prose. ' +
+        'Allowed: #tag @category domain:example.com added:7d is:pinned is:dead is:untagged is:inactive ' +
+        'is:duplicate is:frequent. Preserve original language for names. Days must be positive integers. ' +
+        'Inactive means no visits for 90 days. If unsupported return an empty string.', query);
+}
