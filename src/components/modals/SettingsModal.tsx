@@ -17,6 +17,7 @@ const ExtensionsTab = lazy(() => import('./settings/ExtensionsTab'));
 
 const VISUAL_PREVIEW_KEYS = new Set<keyof SiteSettings>([
   'cardStyle',
+  'mobileColumns',
   'accentColor',
   'grayScale',
   'backgroundImage',
@@ -169,6 +170,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     if (Object.keys(patch).some(key => VISUAL_PREVIEW_KEYS.has(key as keyof SiteSettings)) && onPreviewSiteSettings) {
       onPreviewSiteSettings({
         cardStyle: next.cardStyle,
+        mobileColumns: next.mobileColumns,
         accentColor: next.accentColor,
         grayScale: next.grayScale,
         backgroundImage: next.backgroundImage,

@@ -22,7 +22,7 @@ const StreamBackToTopButton: React.FC<{
     <button
       type="button"
       onClick={onBackToTop}
-      className="fixed bottom-16 right-4 z-30 h-9 w-9 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 flex items-center justify-center transition-colors duration-150"
+      className="desktop-back-top fixed bottom-16 right-4 z-30 h-9 w-9 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md text-slate-600 dark:text-slate-300 hover:text-accent hover:border-accent/50 flex items-center justify-center transition-colors duration-150"
       title={t('sidebar.backToTop')}
       aria-label={t('sidebar.backToTop')}
     >

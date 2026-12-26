@@ -1,3 +1,4 @@
+import { mobileColumns } from '../utils/mobile';
 import { useState, useEffect, useCallback } from 'react';
 import { AIConfig, CardStyle, NavigationLayout, SiteSettings, SiteWidgets, Workspace } from '../types';
 import {
@@ -224,6 +225,7 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         navTitle: typeof incoming.navTitle === 'string' && incoming.navTitle.trim() ? incoming.navTitle : DEFAULT_SITE_SETTINGS.navTitle,
         favicon: typeof incoming.favicon === 'string' ? incoming.favicon : DEFAULT_SITE_SETTINGS.favicon,
         cardStyle,
+        mobileColumns: mobileColumns(incoming.mobileColumns),
         language: incoming.language === 'en' ? 'en' : 'zh',
         workspaces: normalizeWorkspaces(incoming.workspaces),
         widgets: normalizeWidgets(incoming.widgets),
@@ -232,7 +234,7 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
         siteMode: incoming.siteMode === 'webmaster' ? 'webmaster' : 'personal',
         accentColor: typeof incoming.accentColor === 'string' && incoming.accentColor.trim() ? incoming.accentColor : DEFAULT_SITE_SETTINGS.accentColor,
         grayScale: incoming.grayScale === 'zinc' || incoming.grayScale === 'neutral' ? incoming.grayScale : 'slate',
-        closeOnBackdrop: incoming.closeOnBackdrop ?? DEFAULT_SITE_SETTINGS.closeOnBackdrop,
+        closeOnBackdrop: incoming.closeOnBackdrop === true,
         backgroundImage: typeof incoming.backgroundImage === 'string' ? incoming.backgroundImage : DEFAULT_SITE_SETTINGS.backgroundImage,
         backgroundImageEnabled: incoming.backgroundImageEnabled ?? DEFAULT_SITE_SETTINGS.backgroundImageEnabled,
         backgroundBlur: clampNumber(incoming.backgroundBlur, 0, 32, DEFAULT_SITE_SETTINGS.backgroundBlur ?? 0),

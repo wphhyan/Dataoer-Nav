@@ -1393,3 +1393,86 @@ test('bookmark organizer supports position jump, multi-step undo/redo, and batch
   await page.reload();
   await expect.poll(recycleIds).toEqual(['l3']);
 });
+
+test('mobile dock, workspace switching, phone columns and full-screen settings', async ({ page }) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, mobileColumns: 1 } as typeof seedSettings);
+  await page.goto('/');
+  const dock = page.locator('.mobile-dock');
+  await expect(dock).toBeVisible();
+  await expect(page.locator('main.nav-surface')).toHaveAttribute('data-mobile-columns','1');
+  await dock.getByRole('combobox').selectOption('frontend');
+  await expect(page.locator('#ynav-main-scroll').getByText('Reading List')).toHaveCount(0);
+  await dock.getByRole('button',{name:'快速添加书签'}).click();
+  const editor = page.getByRole('dialog',{name:'添加新链接'});
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button',{name:'取消',exact:true}).click();
+  await page.getByRole('button',{name:'更多操作'}).click();
+  await page.getByRole('button',{name:'系统设置'}).last().click();
+  const dialog=page.getByRole('dialog',{name:'设置'});
+  await dialog.getByRole('button',{name:'外观',exact:true}).click();
+  await dialog.getByRole('combobox',{name:'手机每行卡片数'}).selectOption('3');
+  await expect(page.locator('main.nav-surface')).toHaveAttribute('data-mobile-columns','3');
+  await expect(dialog).toHaveCSS('width','390px');
+  await dialog.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(page.locator('main.nav-surface')).toHaveAttribute('data-mobile-columns','1');
+});
+
+test('extension prefill clears address bar and remembers only confirmed public category', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page);
+  const capture = '/#nav_capture=1&add_url=https%3A%2F%2Fexample.org%2Farticle&add_title=NewArticle';
+  await page.goto(capture);
+  const dialog = page.getByRole('dialog', { name:'添加新链接' });
+  await expect(dialog.getByPlaceholder('网站标题')).toHaveValue('NewArticle');
+  expect(new URL(page.url()).hash).toBe('');
+  await dialog.locator('select').filter({has:page.locator('option[value="reading"]')}).selectOption('reading');
+  await dialog.getByRole('button',{name:'保存链接'}).click();
+  await expect.poll(() => page.evaluate(()=>localStorage.getItem('ynav_last_capture_category'))).toBe('reading');
+  await page.goto('about:blank');
+  await page.goto(capture);
+  await expect(dialog.locator('select').filter({has:page.locator('option[value="reading"]')})).toHaveValue('reading');
+});
+
+test('click outside a dialog only closes it after explicit opt-in', async ({page}) => {
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.goto('/');
+  const open = () => page.getByRole('button',{name:'系统设置'}).first().click();
+  const dialog = page.getByRole('dialog',{name:'设置'});
+  await open();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(3,3);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button',{name:'点击弹窗外部关闭'}).click();
+  await dialog.getByRole('button',{name:'保存设置'}).click();
+  await open();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(3,3);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('mobile long press opens copy menu and horizontal swipe switches workspace', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page);
+  await page.setViewportSize({ width:390, height:844 });
+  await page.goto('/');
+  const link = page.locator('#ynav-main-scroll a[data-visit-id="react-docs"]');
+  await expect(link).toBeVisible();
+  const touch = (type: string, x: number) => link.evaluate((a, args) => {
+    const point = new Touch({ identifier:1, target:a, clientX:args.x, clientY:360 });
+    a.dispatchEvent(new TouchEvent(args.type, { bubbles:true, cancelable:true,
+      changedTouches:[point], touches:args.type === 'touchend' ? [] : [point] }));
+  }, { type, x });
+  await touch('touchstart',240);
+  await expect(page.getByRole('button',{name:'复制链接', exact:true})).toBeVisible();
+  await touch('touchend',240);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'复制链接',exact:true})).toHaveCount(0);
+  await touch('touchstart',260);
+  await touch('touchmove',130);
+  await touch('touchend',110);
+  await expect(page.getByRole('combobox',{name:'手机工作区'})).toHaveValue('frontend');
+  await expect(page.locator('#ynav-main-scroll').getByText('Reading List')).toHaveCount(0);
+});

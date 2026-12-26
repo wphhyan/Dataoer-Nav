@@ -1,0 +1,50 @@
+{
+  "name": {
+    "message": "Dataoer Nav Quick Save"
+  },
+  "description": {
+    "message": "Send a page to your navigation site or copy a Markdown link."
+  },
+  "capture": {
+    "message": "Save to selected site"
+  },
+  "copy": {
+    "message": "Copy Markdown link"
+  },
+  "hint": {
+    "message": "Sites stay on this device. Review the cleaned URL below before saving."
+  },
+  "active": {
+    "message": "Selected site"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "site": {
+    "message": "Add navigation site"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "saved": {
+    "message": "Saved and selected"
+  },
+  "failed": {
+    "message": "Action failed. Try again."
+  },
+  "unsupported": {
+    "message": "Open a web page to save it."
+  },
+  "invalid": {
+    "message": "Enter a valid HTTP or HTTPS URL without credentials."
+  },
+  "confirm": {
+    "message": "Remove this site from the local list?"
+  },
+  "copied": {
+    "message": "Copied"
+  },
+  "nickname": {
+    "message": "Site nickname (optional)"
+  }
+}

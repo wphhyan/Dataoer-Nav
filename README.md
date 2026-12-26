@@ -118,7 +118,7 @@ flowchart LR
     ```
 
 * **采集入口与数据安全网**
-  * 支持批量粘贴 URL、页面拖拽导入书签 HTML / JSON、PWA Web Share Target 与 `extension/` 下的 MV3 浏览器扩展（扩展仅保存你填写的站点地址与当前页网址/标题）。
+  * 支持批量粘贴 URL、页面拖拽导入书签 HTML / JSON、PWA Web Share Target 与 `extension/` 下的 MV3 浏览器扩展（支持多站点、快捷键收藏和右键复制 Markdown，[安装与权限说明](extension/README.md)）。
   * 删除公开链接进入 30 天回收站并支持 toast 撤销；同步冲突提供差异摘要、两侧对比、合并与自动备份；导出支持 JSON 与浏览器书签 HTML。
   * 链接巡检通过站长密码鉴权的 `POST /api/v1/health-check` 手动触发，只返回状态不写 KV；使用逐跳重定向校验与私网/回环拦截，并限制 URL 数量、超时与并发。
   * PWA 缓存应用壳与静态资源、排除 `/api/*` 与 `/favicon/*`；同步 outbox 持久化最新待推送快照，断网恢复后自动同步，临时失败按 5 秒起步指数退避并遵守 `Retry-After`。同步请求最多等待 15 秒，鉴权失败和版本冲突暂停自动推送，重复发送同一设备的同一次变更不会再次增加云端版本。

@@ -88,6 +88,7 @@ export interface SiteSettings {
   navTitle: string;
   favicon: string;
   cardStyle: CardStyle;
+  mobileColumns?: 0 | 1 | 2 | 3;
   language?: 'zh' | 'en';
   workspaces?: Workspace[];
   widgets?: SiteWidgets;

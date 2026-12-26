@@ -459,3 +459,66 @@
     .preset-sample { grid-row:span 2; height:50px; margin:0; }
     .palette-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
+
+/* Phone controls share a row with sync status, outside the scrolling cards. */
+.mobile-refresh { display: none; }
+@media (max-width: 767px) {
+    .nav-surface[data-mobile-columns="1"] { --mobile-card-grid: minmax(0,1fr); }
+    .nav-surface[data-mobile-columns="2"] { --mobile-card-grid: repeat(2,minmax(0,1fr)); }
+    .nav-surface[data-mobile-columns="3"] { --mobile-card-grid: repeat(3,minmax(0,1fr)); }
+    .nav-surface[data-mobile-columns="3"] .nav-card:not([data-card-style="compact"]) { padding:8px; }
+    .nav-surface[data-mobile-columns="3"] .nav-card:not([data-card-style="compact"]) > a {
+        flex-direction:column; align-items:center; gap:5px; text-align:center;
+    }
+    .nav-surface[data-mobile-columns="3"] .nav-card h3 { max-width:100%; font-size:12px; }
+    .nav-surface[data-mobile-columns="3"] .nav-card > a > div { max-width:100%; }
+    .nav-card, .nav-card a { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+    .desktop-back-top { display:none; }
+    .mobile-dock {
+        left: max(10px,env(safe-area-inset-left)); right:max(10px,env(safe-area-inset-right));
+        bottom:max(8px,env(safe-area-inset-bottom)); margin:auto; max-width:460px;
+        display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 8px;
+        border:1px solid #dedee4; background:#fffffff5; border-radius:19px; box-shadow:0 5px 22px #1414251a;
+    }
+    .dark .mobile-dock { background:#202022f5; border-color:#414147; }
+    .mobile-dock button, .mobile-dock select {
+        display:flex; align-items:center; justify-content:center; min-width:44px; height:44px;
+        border:0; padding:0 8px; background:transparent; box-shadow:none; border-radius:13px;
+    }
+    .mobile-dock select { max-width:30vw; font-size:13px; text-overflow:ellipsis; }
+    .dark .mobile-dock select { color-scheme:dark; }
+    .mobile-dock button.dock-add { background:#202022; color:white; }
+    .dark .mobile-dock button.dock-add { background:#f8fafc; color:#202022; }
+    .mobile-dock button:active { opacity:.65; }
+    .mobile-dock ~ main { padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+    .mobile-dock ~ main .nav-main-scroll { padding-bottom:12px; }
+    .mobile-dock > div:not(:has(select)) { display:contents; }
+    .mobile-dock > button > span { display:flex; position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .nav-header { padding-top:env(safe-area-inset-top); }
+    .bookmark-menu { max-height:calc(100dvh - 24px); overflow-y:auto; overscroll-behavior:contain; }
+    .bookmark-menu button { min-height:42px; }
+}
+@media (max-width: 640px), (max-height: 500px) and (orientation: landscape) {
+    [role="dialog"].nav-settings {
+        position:fixed; inset:0; width:100%; max-width:none; height:100dvh; max-height:none; border:0;
+        border-radius:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .nav-settings .settings-content { overscroll-behavior:contain; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    .nav-settings .settings-body { flex-direction:row; }
+    .nav-settings .settings-navigation { display:flex; flex-direction:column; width:148px; overflow-y:auto; }
+    .nav-settings .settings-navigation button { white-space:nowrap; padding:8px; gap:6px; }
+    .nav-settings .modal-heading, .nav-settings .modal-footer { padding:8px 14px; }
+    .nav-hero .quick-links { max-height:72px; overflow-y:auto; }
+    .nav-hero { padding-block:4px; }
+    .nav-hero .nav-meta { display:none; }
+    .nav-header { padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right)); }
+}
+
+@media (max-width:767px) {
+    .bookmark-menu .group:focus-within > div.absolute { visibility:visible; opacity:1; }
+    .bookmark-menu .group > div.absolute { display:none; }
+    .bookmark-menu .group:focus-within > div.absolute { position:static; display:block; margin:0; max-width:100%; }
+    .mobile-dock > button > svg { width:20px; height:20px; }
+}

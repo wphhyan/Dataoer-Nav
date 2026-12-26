@@ -1,23 +1,33 @@
 <!doctype html>
-<html lang="zh-CN">
+<html>
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>保存到 Dataoer Nav</title>
-  <link rel="stylesheet" href="popup.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dataoer Nav</title>
+  <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <main class="popup">
-    <h1>保存到 Dataoer Nav</h1>
-    <p class="hint">先填写你自己的 Dataoer Nav 地址，仅保存在本机浏览器扩展存储中。</p>
-    <label for="site-url">站点地址</label>
-    <div class="row">
-      <input id="site-url" type="url" placeholder="https://your-nav.example.com" autocomplete="off" />
-      <button id="save-site" type="button">保存</button>
+    <h1 data-msg="name"></h1>
+    <p class="hint" data-msg="hint"></p>
+    <div id="saved" hidden>
+      <label for="sites" data-msg="active"></label>
+      <div class="row">
+        <select id="sites"></select>
+        <button id="remove" data-msg="remove"></button>
+      </div>
     </div>
-    <button id="save-current" type="button" class="primary" disabled>保存当前页面</button>
+    <label for="site-url" data-msg="site"></label>
+    <input id="nickname" maxlength="30" autocomplete="off" />
+    <div class="row">
+      <input id="site-url" type="url" placeholder="https://your-nav.example.com" autocomplete="off">
+      <button id="save-site" data-msg="save"></button>
+    </div>
+    <p class="preview" id="preview"></p>
+    <button id="save-current" class="primary" data-msg="capture" disabled></button>
+    <button id="copy" data-msg="copy" disabled></button>
     <p id="status" role="status" aria-live="polite"></p>
   </main>
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

@@ -98,3 +98,11 @@ button:disabled {
     color: #e2e8f0;
   }
 }
+
+.popup { max-width: 380px; margin: 0 auto; }
+select { flex:1; min-width:0; border-radius:8px; padding:6px; color:inherit; background:transparent; border:1px solid #94a3b8; }
+.preview { font-size:12px; line-height:1.5; overflow-wrap:anywhere; max-height:84px; overflow:auto; }
+#copy { width:100%; margin-top:8px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid #6387bc; outline-offset:2px; }
+
+#nickname { width:100%; box-sizing:border-box; margin:4px 0 6px; }

@@ -1,0 +1,50 @@
+{
+  "name": {
+    "message": "Dataoer Nav 快速收藏"
+  },
+  "description": {
+    "message": "将网页送到自己的导航站，或复制 Markdown 链接。"
+  },
+  "capture": {
+    "message": "收藏到当前站点"
+  },
+  "copy": {
+    "message": "复制 Markdown 链接"
+  },
+  "hint": {
+    "message": "站点地址只保存在本机。收藏前请核对下方已清理的网址。"
+  },
+  "active": {
+    "message": "当前站点"
+  },
+  "remove": {
+    "message": "移除"
+  },
+  "site": {
+    "message": "添加导航站地址"
+  },
+  "save": {
+    "message": "保存"
+  },
+  "saved": {
+    "message": "已保存并设为当前站点"
+  },
+  "failed": {
+    "message": "操作失败，请重试"
+  },
+  "unsupported": {
+    "message": "请在普通网页上使用收藏功能"
+  },
+  "invalid": {
+    "message": "请输入有效的 HTTP 或 HTTPS 地址，不要包含账号密码。"
+  },
+  "confirm": {
+    "message": "从本机列表移除该站点？"
+  },
+  "copied": {
+    "message": "已复制"
+  },
+  "nickname": {
+    "message": "站点别名（可选）"
+  }
+}

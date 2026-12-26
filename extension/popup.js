@@ -1,59 +1,64 @@
-const siteUrlInput = document.getElementById('site-url');
-const saveSiteButton = document.getElementById('save-site');
-const saveCurrentButton = document.getElementById('save-current');
-const statusNode = document.getElementById('status');
+import { cleanAddress, markdown, siteBase, storedSites, targetUrl } from './links.js';
 
-function normalizeSiteBase(rawValue) {
-  const parsed = new URL(rawValue.trim());
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('仅支持 http:// 或 https:// 地址');
-  }
-  const normalizedPath = parsed.pathname.replace(/\/+$/, '');
-  return `${parsed.origin}${normalizedPath}`;
+const el = id => document.getElementById(id);
+const msg = key => chrome.i18n.getMessage(key);
+document.documentElement.lang = chrome.i18n.getUILanguage();
+document.title = msg('name');
+document.querySelectorAll('[data-msg]').forEach(node => { node.textContent = msg(node.dataset.msg); });
+const status = key => { el('status').textContent = msg(key); };
+el('nickname').placeholder = msg('nickname');
+el('nickname').setAttribute('aria-label', msg('nickname'));
+let names = {};
+let sites = [];
+let tab;
+
+function render() {
+  el('saved').hidden = !sites.length;
+  el('sites').replaceChildren(...sites.map(site => new Option(names[site] ? names[site] + ' · ' + site : site, site)));
+  el('save-current').disabled = !sites.length || !tab;
+  el('copy').disabled = !tab;
 }
 
-function setStatus(message) {
-  statusNode.textContent = message;
-  statusNode.dataset.tone = message.startsWith('已') ? 'success' : 'info';
+async function update(next, nickname) {
+  const unique = [...new Set(next)];
+  const nextNames = Object.fromEntries(unique.filter(site => names[site]).map(site => [site, names[site]]));
+  if (nickname) nextNames[unique[0]] = nickname;
+  await chrome.storage.local.set({ sites: unique, siteUrl: unique[0] || '', names: nextNames });
+  names = nextNames;
+  sites = unique;
+  render();
 }
 
-async function loadSiteUrl() {
-  const stored = await chrome.storage.local.get('siteUrl');
-  const siteUrl = typeof stored.siteUrl === 'string' ? stored.siteUrl : '';
-  siteUrlInput.value = siteUrl;
-  saveCurrentButton.disabled = !siteUrl;
-}
-
-saveSiteButton.addEventListener('click', async () => {
+el('save-site').onclick = async () => {
   try {
-    const siteUrl = normalizeSiteBase(siteUrlInput.value);
-    await chrome.storage.local.set({ siteUrl });
-    siteUrlInput.value = siteUrl;
-    saveCurrentButton.disabled = false;
-    setStatus('已保存站点地址');
-  } catch {
-    saveCurrentButton.disabled = true;
-    setStatus('请填写有效的 http:// 或 https:// 站点地址');
-  }
-});
-
-saveCurrentButton.addEventListener('click', async () => {
+    const site = siteBase(el('site-url').value);
+    await update([site, ...sites], el('nickname').value.trim());
+    el('nickname').value = '';
+    el('site-url').value = '';
+    status('saved');
+  } catch { status('invalid'); }
+};
+el('sites').onchange = () => update([el('sites').value, ...sites]).catch(() => { render(); status('failed'); });
+el('remove').onclick = () => {
+  if (confirm(msg('confirm') + ' ' + sites[0])) update(sites.slice(1)).catch(() => status('failed'));
+};
+el('save-current').onclick = async () => {
   try {
-    const siteUrl = normalizeSiteBase(siteUrlInput.value);
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    const currentTab = tabs[0];
-    if (!currentTab?.url || !/^https?:\/\//i.test(currentTab.url)) {
-      setStatus('当前标签页不是可保存的网页');
-      return;
-    }
-    const target = new URL(`${siteUrl}/`);
-    target.searchParams.set('add_url', currentTab.url);
-    target.searchParams.set('add_title', currentTab.title || '');
-    await chrome.tabs.create({ url: target.toString() });
+    await chrome.tabs.create({ url: targetUrl(sites[0], tab) });
     window.close();
-  } catch {
-    setStatus('无法打开保存页面，请检查站点地址');
-  }
-});
+  } catch { status('failed'); }
+};
+el('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(markdown(tab)); status('copied'); }
+  catch { status('failed'); }
+};
 
-void loadSiteUrl();
+try {
+  const saved = await chrome.storage.local.get(['siteUrl', 'sites', 'names']);
+  sites = storedSites(saved);
+  names = saved.names || {};
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  el('preview').textContent = cleanAddress(current.url);
+  tab = current;
+} catch { status('unsupported'); }
+render();

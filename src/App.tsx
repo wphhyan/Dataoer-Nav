@@ -1,6 +1,8 @@
+import { captureCategory, LAST_CAPTURE_CATEGORY } from './utils/capture';
 import { paletteFor } from './utils/appearance';
 import React, { useMemo, useEffect, useState, useRef, lazy, Suspense, useCallback, useDeferredValue } from 'react';
-import { Upload } from 'lucide-react';
+import { useMobileGestures } from './hooks/useMobileGestures';
+import { Upload, Plus, ArrowUp } from 'lucide-react';
 import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySource } from './types';
 
 // Lazy load modal components for better code splitting
@@ -155,6 +157,7 @@ function App() {
     if (!previewSiteSettings) return siteSettings;
     return {
       ...siteSettings,
+      ...(previewSiteSettings.mobileColumns !== undefined ? { mobileColumns: previewSiteSettings.mobileColumns } : {}),
       ...(previewSiteSettings.cardStyle !== undefined ? { cardStyle: previewSiteSettings.cardStyle } : {}),
       ...(previewSiteSettings.accentColor !== undefined ? { accentColor: previewSiteSettings.accentColor } : {}),
       ...(previewSiteSettings.grayScale !== undefined ? { grayScale: previewSiteSettings.grayScale } : {}),
@@ -791,9 +794,15 @@ function App() {
     notify(translate('importModal.importSuccess', undefined, { count: newLinks.length }), 'success');
   };
 
+  const extensionDraft = useRef<Partial<LinkItem> | undefined>(undefined);
   const handleAddLink = (data: Omit<LinkItem, 'id' | 'createdAt'>) => {
     if (!ensureEditable(translate('actions.add'))) return;
     addLink(data);
+    if (prefillLink && extensionDraft.current === prefillLink && !data.hidden &&
+        captureCategory(visibleCategories, hiddenCategoryIds, data.categoryId) === data.categoryId) {
+      safeSetStorage(LAST_CAPTURE_CATEGORY, data.categoryId);
+    }
+    extensionDraft.current = undefined;
     setPrefillLink(undefined);
   };
 
@@ -898,6 +907,9 @@ function App() {
       requestStreamScroll('all');
     }
   }, [isStreamMode, streamAnchorStore, requestStreamScroll, setSelectedCategory]);
+
+  const mobileActions = !isPrivateView && !isBatchEditMode && !isSortingPinned && !isSortingCategory && !isSortingMode;
+  useMobileGestures(mobileActions && !sidebarOpen, workspaces, activeWorkspaceId, handleSelectWorkspace);
 
   const handleOpenHelp = useCallback(() => setHelpOpen(true), []);
 
@@ -1060,7 +1072,10 @@ function App() {
 
   // === Bookmarklet / Web Share Target URL Handler ===
   useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const fromExtension = fragment.get('nav_capture') === '1' && fragment.has('add_url');
+    if (fromExtension && (!isLoaded || !initialCloudCheckDone || needsUnlock || syncConflictOpen)) return;
+    const urlParams = fromExtension ? fragment : new URLSearchParams(window.location.search);
     const directAddUrl = urlParams.get('add_url') || urlParams.get('share_url') || '';
     const shareText = urlParams.get('share_text') || '';
     const sharedUrl = directAddUrl || extractUrlsFromText(shareText)[0] || '';
@@ -1073,6 +1088,17 @@ function App() {
       const safeAddUrl = normalizeSafeHttpUrl(sharedUrl);
       if (!safeAddUrl) {
         notify(translate('app.noShareableUrl'), 'warning');
+        return;
+      }
+      if (fromExtension) {
+        const categoryId = captureCategory(visibleCategories, hiddenCategoryIds, safeGetStorage(LAST_CAPTURE_CATEGORY));
+        if (!categoryId) {
+          notify(translate('mobile.noCategory'), 'warning');
+          return;
+        }
+        const draft = { title: addTitle.slice(0, 300), url: safeAddUrl, categoryId };
+        extensionDraft.current = draft;
+        openAddLinkModal(categoryId, draft);
         return;
       }
       if (selectedCategory === PRIVATE_CATEGORY_ID) {
@@ -1098,6 +1124,7 @@ function App() {
       });
     }
   }, [
+    isLoaded, initialCloudCheckDone, needsUnlock, syncConflictOpen, visibleCategories, hiddenCategoryIds,
     ensureEditable,
     openAddLinkModal,
     categories,
@@ -1397,7 +1424,7 @@ function App() {
       </Suspense>
 
       {/* Sync Status Indicator - Fixed bottom right */}
-      <div className="fixed bottom-4 right-4 z-30">
+      <div className={`fixed bottom-4 right-4 z-30 ${mobileActions && !sidebarOpen ? 'mobile-dock' : 'hidden md:block'}`}>
         <SyncStatusIndicator
           status={isReadOnly && (syncStatus === 'error' || syncStatus === 'pending') ? 'idle' : syncStatus}
           errorMessage={syncError}
@@ -1408,6 +1435,14 @@ function App() {
           }}
           onManualPull={currentConflict ? () => setSyncConflictOpen(true) : handleManualPull}
         />
+        {mobileActions && !sidebarOpen && <div className="md:hidden flex items-center gap-2">
+          {workspaces.length > 0 && <select aria-label={t('mobile.workspace')} value={activeWorkspaceId} onChange={e => handleSelectWorkspace(e.target.value)}>
+            <option value="all">{t('sidebar.allSites')}</option>
+            {workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>}
+          {!isReadOnly && <button type="button" className="dock-add" aria-label={t('mobile.add')} onClick={handleAddLinkRequest}><Plus size={20}/></button>}
+          <button type="button" aria-label={t('sidebar.backToTop')} onClick={() => document.getElementById('ynav-main-scroll')?.scrollTo({top: 0, behavior: 'instant'})}><ArrowUp size={19}/></button>
+        </div>}
       </div>
 
       {/* Sidebar Mobile Overlay */}
@@ -1420,6 +1455,7 @@ function App() {
 
       {/* Main Content */}
       <main
+        data-mobile-columns={effectiveSiteSettings.mobileColumns || undefined}
         data-palette={paletteFor(effectiveSiteSettings.accentColor)}
         className={`nav-surface flex-1 flex flex-col h-full overflow-hidden relative ${toneClasses.bg}`}
         onWheel={(event: React.WheelEvent<HTMLElement>) => {

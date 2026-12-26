@@ -216,7 +216,7 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
     && (isStreamView ? linksCount >= PROGRESSIVE_GRID_THRESHOLD : displayedLinks.length >= PROGRESSIVE_GRID_THRESHOLD);
   const gridClassName = '';
   const gridStyle = React.useMemo<React.CSSProperties>(
-    () => ({ gridTemplateColumns: getCardGridTemplateColumns(siteCardStyle) }),
+    () => ({ gridTemplateColumns: `var(--mobile-card-grid, ${getCardGridTemplateColumns(siteCardStyle)})` }),
     [siteCardStyle]
   );
   const gridGapClassName = isCompactView ? 'gap-2.5 sm:gap-3' : 'gap-3';
@@ -1398,18 +1398,6 @@ const LinkSections: React.FC<LinkSectionsProps> = ({
       {/* Stream Mode: Back to Top Button */}
       {isStreamView && (
         <StreamBackToTopButton visibleRef={setBackToTopVisibleRef} onBackToTop={handleBackToTop} />
-      )}
-      {/* Mobile floating add button */}
-      {!readOnly && !isPrivateCategory && !isBatchEditMode && (
-        <button
-          type="button"
-          onClick={onAddLink}
-          aria-label={t('header.addLink')}
-          title={t('header.addLink')}
-          className="md:hidden fixed bottom-20 right-4 z-30 h-12 w-12 rounded-full bg-accent text-white shadow-lg shadow-accent/30 flex items-center justify-center active:scale-95 transition-transform"
-        >
-          <Plus size={22} />
-        </button>
       )}
       {moveMenuOpen && typeof document !== 'undefined' && createPortal(
         <div

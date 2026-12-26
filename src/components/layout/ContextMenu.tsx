@@ -215,7 +215,7 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
   return (
     <div
       ref={setFloatingRef}
-      className="z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl shadow-xl py-1.5 min-w-[180px] backdrop-blur-sm bg-white/95 dark:bg-slate-900/95"
+      className="bookmark-menu z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl shadow-xl py-1.5 min-w-[180px] backdrop-blur-sm bg-white/95 dark:bg-slate-900/95"
       style={floatingStyles}
     >
       {menuItems.map((item, index) => (

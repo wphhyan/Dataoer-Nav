@@ -1,14 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "Dataoer Nav 快速保存",
-  "version": "1.0.0",
-  "description": "把当前浏览器标签页保存到自建的 Dataoer Nav。",
-  "permissions": [
-    "activeTab",
-    "storage"
-  ],
-  "action": {
-    "default_title": "保存到 Dataoer Nav",
-    "default_popup": "popup.html"
-  }
+  "name": "__MSG_name__",
+  "default_locale": "zh_CN",
+  "version": "1.1.0",
+  "minimum_chrome_version": "116",
+  "description": "__MSG_description__",
+  "permissions": ["activeTab", "storage", "contextMenus", "offscreen", "clipboardWrite"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "commands": {
+    "capture": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "__MSG_capture__"
+    }
+  },
+  "action": { "default_title": "__MSG_name__", "default_popup": "popup.html" }
 }

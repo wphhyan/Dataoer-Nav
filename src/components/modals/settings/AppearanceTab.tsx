@@ -92,7 +92,8 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, original, apply
     }, []);
 
     const effectiveWidth = getEffectiveRenderedWidth(contentMaxWidth, availableWidth);
-    const estimatedCols = effectiveWidth !== null ? estimateGridColumns(effectiveWidth, settings.cardStyle, contentMaxWidth) : null;
+    const estimatedCols = settings.mobileColumns && typeof window !== 'undefined' && window.innerWidth < 768
+        ? settings.mobileColumns : effectiveWidth !== null ? estimateGridColumns(effectiveWidth, settings.cardStyle, contentMaxWidth) : null;
     const rawBg = settings.backgroundImage?.trim() || '';
     const safePreviewBg = rawBg && isSafeBookmarkIconUrl(rawBg) ? rawBg.replace(/["\\\r\n]/g, '') : '';
 
@@ -208,6 +209,14 @@ const AppearanceTab: React.FC<AppearanceTabProps> = ({ settings, original, apply
 
             <div className="h-px bg-slate-100 dark:bg-slate-800" />
 
+            <label className="flex items-center justify-between gap-3 text-sm">
+                {t('mobile.columns')}
+                <select value={settings.mobileColumns ?? 0} onChange={event => onChange('mobileColumns', Number(event.target.value))}
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2">
+                    <option value="0">{t('mobile.auto')}</option>
+                    {[1, 2, 3].map(count => <option key={count} value={count}>{t('mobile.count', { count })}</option>)}
+                </select>
+            </label>
             {/* Link Tags Visibility */}
             <div>
                 <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">

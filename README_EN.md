@@ -104,7 +104,7 @@ flowchart LR
   * `⌘K` / `Ctrl+K` command palette plus `/`, `N`, `1–9`, `?`, `Esc` shortcuts.
   * Native `fetch` AI integration for **OpenAI-compatible APIs** (including Ollama / LM Studio local presets) with preview-before-apply batch organization.
 * **Workspaces, Optional Widgets, i18n & Open API**
-  * Up to 12 sidebar workspaces, optional note/countdown/weather widgets, full Chinese / English UI, first-run wizard, read-only share links (7/30/90 days or permanent), scoped API tokens (`GET /api/v1/feed`), MV3 browser extension (`extension/`), 30-day recycle bin, link health checker, and resilient PWA + persistent sync outbox.
+  * Up to 12 sidebar workspaces, optional note/countdown/weather widgets, full Chinese / English UI, first-run wizard, read-only share links (7/30/90 days or permanent), scoped API tokens (`GET /api/v1/feed`), [MV3 browser extension](extension/README.md) with multi-site capture, keyboard shortcut and Markdown copy, 30-day recycle bin, link health checker, and resilient PWA + persistent sync outbox.
 
 ## 🚀 Quick Start & Deployment
 

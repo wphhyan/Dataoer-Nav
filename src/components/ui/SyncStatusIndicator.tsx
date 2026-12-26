@@ -158,8 +158,8 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
         }
     };
 
-    // 不显示时返回空
-    if (!visible) return null;
+    // Keep a refresh action available in the mobile dock.
+    if (!visible) return <button className="mobile-refresh" type="button" aria-label={t('syncIndicator.refreshTitle')} onClick={onManualPull}><RefreshCw size={17}/></button>;
 
     const config = getStatusConfig();
     const Icon = config.icon;
@@ -183,6 +183,7 @@ const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({
         ${isExiting ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'}
         ${className}
       `}
+            aria-label={config.label + (status === 'error' && errorMessage ? ' ' + errorMessage : '')}
             disabled={status === 'syncing'}
             title={status === 'error'
                 ? t('syncIndicator.retryTitle', { message: errorMessage || t('syncIndicator.error') })
