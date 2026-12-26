@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import { Category, LinkItem } from '../../types';
 import { useI18n } from '../../i18n';
-import { PRIVATE_CATEGORY_ID, RECENT_LINKS_KEY } from '../../utils/constants';
+import { LAST_VISITS_KEY, PRIVATE_CATEGORY_ID, RECENT_LINKS_KEY } from '../../utils/constants';
 import { safeGetJsonStorage } from '../../utils/storage';
 import {
   SortPreset,
@@ -47,7 +47,10 @@ import {
   sortCategoryLinksByPreset
 } from '../../utils/sorting';
 import { useDialog } from '../ui/DialogProvider';
-import { normalizeTags } from '../../utils/tags';
+import { filterKeys, filterOrganizer, planMove, type OrganizerFilter } from '../../utils/organizer';
+import { HEALTH_IGNORED_KEY, HEALTH_RESULTS_KEY, pruneHealthResults } from '../../utils/healthCheck';
+import DuplicateReview from './DuplicateReview';
+import OrganizerTags from './OrganizerTags';
 import { getDuplicateLinkGroups, mergeDuplicateLinksByGroups } from '../../utils/linkMerge';
 import { recordChangeLog } from '../../utils/changeLog';
 import AutoSortMenu from '../ui/AutoSortMenu';
@@ -58,21 +61,14 @@ interface BookmarkOrganizerModalProps {
   links: LinkItem[];
   categories: Category[];
   initialCategoryId?: string;
+  hiddenCategories: ReadonlySet<string>;
+  canRevealHidden: boolean;
   onUpdateLinks: (previous: LinkItem[], next: LinkItem[]) => boolean;
   closeOnBackdrop?: boolean;
 }
 
 const MAX_HISTORY_STEPS = 30;
 const ORGANIZER_PAGE_SIZE = 100;
-
-const getHostname = (url: string): string => {
-  try {
-    const withProto = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    return new URL(withProto).hostname.replace(/^www\./i, '');
-  } catch {
-    return url;
-  }
-};
 
 interface OrganizerRowProps {
   link: LinkItem;
@@ -206,14 +202,13 @@ const SortableOrganizerRow: React.FC<OrganizerRowProps> = ({
         </button>
       )}
 
-      {/* Title & hostname */}
+      {/* Title, URL and tags */}
       <div className="min-w-0 flex-1 flex items-center gap-2">
-        <span className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">
-          {link.title}
-        </span>
-        <span className="hidden sm:inline text-xs text-slate-400 dark:text-slate-500 truncate max-w-[180px]">
-          {getHostname(link.url)}
-        </span>
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{link.title}</div>
+          <div className="truncate text-[11px] text-slate-500 dark:text-slate-400" title={link.url}>{link.url}</div>
+          {!!link.tags?.length && <div className="truncate text-[11px] text-accent">{link.tags.map(tag => '#' + tag).join('  ')}</div>}
+        </div>
       </div>
 
       {/* Category badge / quick move */}
@@ -282,6 +277,8 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   links,
   categories,
   initialCategoryId,
+  hiddenCategories,
+  canRevealHidden,
   onUpdateLinks,
   closeOnBackdrop = true
 }) => {
@@ -291,8 +288,8 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   const currentHistory = historyLinksRef.current === links;
 
   const publicCategories = useMemo(
-    () => categories.filter((c) => c.id !== PRIVATE_CATEGORY_ID),
-    [categories]
+    () => categories.filter(c => c.id !== PRIVATE_CATEGORY_ID && (canRevealHidden || !hiddenCategories.has(c.id))),
+    [categories, canRevealHidden, hiddenCategories]
   );
 
   const defaultCategoryId = useMemo(() => {
@@ -310,7 +307,14 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(defaultCategoryId);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [batchTagInput, setBatchTagInput] = useState('');
+  const [filter, setFilter] = useState<OrganizerFilter>('all');
+  const [review, setReview] = useState(false);
+  const [health] = useState(() => pruneHealthResults(safeGetJsonStorage(HEALTH_RESULTS_KEY, {})));
+  const [ignored] = useState(() => {
+    const raw = safeGetJsonStorage<unknown>(HEALTH_IGNORED_KEY, []);
+    return new Set<string>(Array.isArray(raw) ? raw : []);
+  });
+  const [visits] = useState(() => safeGetJsonStorage<Record<string, number>>(LAST_VISITS_KEY, {}) ?? {});
   const [batchTargetCategory, setBatchTargetCategory] = useState<string>(
     publicCategories[0]?.id || ''
   );
@@ -337,11 +341,12 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
     return map;
   }, [publicCategories]);
 
-  const visibleLinks = useMemo(() => {
+  const scopedLinks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return links
       .filter((link) => {
         if (link.categoryId === PRIVATE_CATEGORY_ID) return false;
+        if (!canRevealHidden && (link.hidden || hiddenCategories.has(link.categoryId))) return false;
         if (selectedCategoryId !== 'all' && link.categoryId !== selectedCategoryId) return false;
         if (!q) return true;
         return (
@@ -352,7 +357,21 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
       })
       .slice()
       .sort((a, b) => getLinkOrderValue(a) - getLinkOrderValue(b));
-  }, [links, selectedCategoryId, searchQuery]);
+  }, [links, selectedCategoryId, searchQuery, canRevealHidden, hiddenCategories]);
+
+  const visibleLinks = useMemo(() => filterOrganizer(scopedLinks, filter, health, ignored, visits),
+    [scopedLinks, filter, health, ignored, visits]);
+  const selected = useMemo(() => new Set(visibleLinks.filter(link => selectedIds.has(link.id)).map(link => link.id)),
+    [visibleLinks, selectedIds]);
+  const move = useMemo(() => selected.size ? planMove(links, selected, batchTargetCategory, hiddenCategories) : null,
+    [links, selected, batchTargetCategory, hiddenCategories]);
+  useEffect(() => {
+    if (selected.size !== selectedIds.size) setSelectedIds(selected);
+  }, [selected, selectedIds]);
+  useEffect(() => {
+    setReview(false);
+    setRenderLimit(ORGANIZER_PAGE_SIZE);
+  }, [filter, searchQuery, selectedCategoryId]);
 
   const visibleIds = useMemo(() => visibleLinks.map((l) => l.id), [visibleLinks]);
   const duplicateGroups = useMemo(() => getDuplicateLinkGroups(visibleLinks), [visibleLinks]);
@@ -366,7 +385,9 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   );
   const renderedIds = useMemo(() => renderedLinks.map((l) => l.id), [renderedLinks]);
   const hasMoreToRender = visibleLinks.length > renderedLinks.length;
-  const canReorder = visibleLinks.length > 1;
+  const grouped = filter === 'exact' || filter === 'similar' || filter === 'domain';
+  const canReorder = !grouped && visibleLinks.length > 1;
+  const reviewing = review && duplicateGroups.length > 0;
 
   const commitChange = useCallback(
     (nextLinks: LinkItem[]) => {
@@ -400,6 +421,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.getElementById('ynav-confirm-title')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -487,12 +509,10 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
 
   const handleMoveSingleCategory = useCallback(
     (linkId: string, targetCategoryId: string) => {
-      const next = links.map((l) =>
-        l.id === linkId ? { ...l, categoryId: targetCategoryId } : l
-      );
-      commitChange(next);
+      const plan = planMove(links, new Set([linkId]), targetCategoryId, hiddenCategories);
+      if (plan.changed) commitChange(plan.next);
     },
-    [links, commitChange]
+    [links, hiddenCategories, commitChange]
   );
 
   const toggleSelect = useCallback((id: string) => {
@@ -515,36 +535,20 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
     }
   };
 
-  const handleBatchMove = () => {
-    if (!batchTargetCategory || selectedIds.size === 0) return;
-    const next = links.map((l) =>
-      selectedIds.has(l.id) ? { ...l, categoryId: batchTargetCategory } : l
-    );
-    commitChange(next);
+  const applyBatch = (next: LinkItem[]) => {
+    if (!commitChange(next)) return false;
     setSelectedIds(new Set());
+    return true;
   };
 
-  const handleBatchTags = () => {
-    const changes = normalizeTags(batchTagInput);
-    if (!changes.length || !selectedIds.size) return;
-    const selected = new Set(visibleIds.filter(id => selectedIds.has(id)));
-    const next = links.map(link => {
-      if (!selected.has(link.id)) return link;
-      return { ...link, tags: normalizeTags([...(link.tags ?? []), ...changes]) };
-    });
-    if (commitChange(next)) {
-      setBatchTagInput('');
-      setSelectedIds(new Set());
-    }
+  const handleBatchMove = () => {
+    if (move?.changed && categoryNameMap.has(batchTargetCategory)) applyBatch(move.next);
   };
 
   const handleBatchPin = (pinned: boolean) => {
-    if (selectedIds.size === 0) return;
-    const next = links.map((l) =>
-      selectedIds.has(l.id) ? { ...l, pinned } : l
-    );
-    commitChange(next);
-    setSelectedIds(new Set());
+    if (!visibleLinks.some(link => selected.has(link.id) && Boolean(link.pinned) !== pinned)) return;
+    applyBatch(links.map(link => selected.has(link.id) && Boolean(link.pinned) !== pinned
+      ? { ...link, pinned, pinnedOrder: undefined } : link));
   };
 
   const handleBatchDelete = async () => {
@@ -561,10 +565,10 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
     setSelectedIds(new Set());
   };
 
-  const handleMergeDuplicates = () => {
-    if (duplicateGroups.length === 0) return;
-    const { links: next, mergedCount } = mergeDuplicateLinksByGroups(links, duplicateGroups);
+  const handleMergeDuplicates = (group: LinkItem[]) => {
+    const { links: next, mergedCount } = mergeDuplicateLinksByGroups(links, [group], hiddenCategories);
     if (mergedCount > 0 && commitChange(next)) {
+      if (duplicateGroups.length === 1) setReview(false);
       recordChangeLog({ action: 'merge', summary: '', count: mergedCount });
       setSelectedIds(new Set());
     }
@@ -647,6 +651,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
           <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
             <input
               type="checkbox"
+              disabled={reviewing}
               checked={allVisibleSelected}
               onChange={handleToggleSelectAll}
               className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-accent focus:ring-accent/30"
@@ -671,6 +676,11 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
             ))}
           </select>
 
+          <select value={filter} aria-label={t('organizer.filter')}
+            className="max-w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            onChange={e => { setFilter(e.target.value as OrganizerFilter); setSelectedIds(new Set()); }}>
+            {filterKeys.map(key => <option key={key} value={key}>{t(`organizer.filter.${key}`)}</option>)}
+          </select>
           <div className="relative flex-1 min-w-[160px]">
             <Search
               size={13}
@@ -691,7 +701,7 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
           {duplicateExtraCount > 0 && (
             <button
               type="button"
-              onClick={handleMergeDuplicates}
+              onClick={() => { setReview(!reviewing); setSelectedIds(new Set()); }}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25 transition-colors"
               title={t('organizer.mergeDuplicates', { count: duplicateExtraCount })}
             >
@@ -700,12 +710,17 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
             </button>
           )}
 
-          {canReorder && <AutoSortMenu onSelect={handleAutoSort} />}
+          {canReorder && !reviewing && <AutoSortMenu onSelect={handleAutoSort} />}
+          {(filter === 'inactive' || filter === 'dead' || filter === 'timeout' || grouped) &&
+            <p className="w-full text-xs text-slate-500 dark:text-slate-400">{t(filter === 'inactive' ? 'organizer.visitHint' : grouped ? 'organizer.matchHint' : 'organizer.healthHint')}</p>}
         </div>
 
         {/* Compact list */}
         <div className="flex-1 overflow-y-auto px-5 py-3 space-y-1.5">
-          {visibleLinks.length === 0 ? (
+          {reviewing ? (
+            <DuplicateReview groups={duplicateGroups} categories={categoryNameMap} hidden={hiddenCategories}
+              onClose={() => setReview(false)} onMerge={handleMergeDuplicates} />
+          ) : visibleLinks.length === 0 ? (
             <div className="py-12 text-center text-sm text-slate-400 dark:text-slate-500">
               {t('organizer.empty')}
             </div>
@@ -772,11 +787,11 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
         </div>
 
         {/* Batch action footer */}
-        {selectedIds.size > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90">
+        {!reviewing && selected.size > 0 && (
+          <div className="flex flex-wrap max-h-[36vh] overflow-y-auto items-center justify-between gap-2 px-5 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90">
             <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
               <span className="font-semibold text-accent">
-                {t('organizer.selectedCount', { count: selectedIds.size })}
+                {t('organizer.selectedCount', { count: selected.size })}
               </span>
               <button
                 type="button"
@@ -802,32 +817,12 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
               </select>
               <button
                 type="button"
+                disabled={!move?.changed || !categoryNameMap.has(batchTargetCategory)}
                 onClick={handleBatchMove}
                 className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-accent/15 text-accent hover:bg-accent/25 transition-colors"
               >
                 <FolderInput size={12} />
                 <span>{t('organizer.moveSelected')}</span>
-              </button>
-              <input
-                value={batchTagInput}
-                onChange={event => setBatchTagInput(event.target.value)}
-                onKeyDown={event => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    handleBatchTags();
-                  }
-                }}
-                placeholder={t('organizer.batchTagsPlaceholder')}
-                aria-label={t('organizer.batchTagsPlaceholder')}
-                className="w-32 px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-              />
-              <button
-                type="button"
-                onClick={handleBatchTags}
-                disabled={!normalizeTags(batchTagInput).length}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-violet-500/15 text-violet-600 dark:text-violet-400 disabled:opacity-50"
-              >
-                <span>{t('organizer.addTags')}</span>
               </button>
               <button
                 type="button"
@@ -854,6 +849,11 @@ const BookmarkOrganizerModal: React.FC<BookmarkOrganizerModalProps> = ({
                 <span>{t('common.delete')}</span>
               </button>
             </div>
+            {move && move.changed > 0 && <p className="w-full text-xs text-slate-500 dark:text-slate-400">
+              {t('organizer.movePreview', { count: move.changed, target: categoryNameMap.get(batchTargetCategory) ?? '', skipped: selected.size - move.changed })}
+              {move.protectedCount > 0 && t('organizer.moveProtected', { count: move.protectedCount })}
+            </p>}
+            <OrganizerTags links={links} ids={selected} apply={applyBatch} />
           </div>
         )}
       </div>

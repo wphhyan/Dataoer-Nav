@@ -23,7 +23,7 @@ const normalizeTagKey = (tag: string) => tag.trim().toLowerCase();
  * - 合并所有重复项的 tags（大小写不敏感去重）、routes（按 name+url 去重）、pinned 状态与最早 createdAt
  * - description / note 若主项为空则自动补全首个非空值
  */
-export function mergeDuplicateLinkGroup(primary: LinkItem, duplicates: LinkItem[]): LinkItem {
+export function mergeDuplicateLinkGroup(primary: LinkItem, duplicates: LinkItem[], hiddenCategories?: ReadonlySet<string>): LinkItem {
   const others = duplicates.filter((item) => item.id !== primary.id);
   if (others.length === 0) return primary;
 
@@ -72,6 +72,7 @@ export function mergeDuplicateLinkGroup(primary: LinkItem, duplicates: LinkItem[
 
   return {
     ...primary,
+    hidden: [primary, ...others].some(link => link.hidden || hiddenCategories?.has(link.categoryId)) || undefined,
     title: firstNonEmpty((i) => i.title) || primary.title,
     description: firstNonEmpty((i) => i.description),
     note: firstNonEmpty((i) => i.note),
@@ -85,7 +86,8 @@ export function mergeDuplicateLinkGroup(primary: LinkItem, duplicates: LinkItem[
 
 export function mergeDuplicateLinksByGroups(
   allLinks: LinkItem[],
-  groups: LinkItem[][]
+  groups: LinkItem[][],
+  hiddenCategories?: ReadonlySet<string>
 ): { links: LinkItem[]; mergedCount: number } {
   const removeIds = new Set<string>();
   const replacements = new Map<string, LinkItem>();
@@ -93,7 +95,7 @@ export function mergeDuplicateLinksByGroups(
   for (const group of groups) {
     if (group.length < 2) continue;
     const [primary, ...rest] = group;
-    const merged = mergeDuplicateLinkGroup(primary, rest);
+    const merged = mergeDuplicateLinkGroup(primary, rest, hiddenCategories);
     replacements.set(primary.id, merged);
     for (const dup of rest) {
       removeIds.add(dup.id);

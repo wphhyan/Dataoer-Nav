@@ -5,8 +5,8 @@ import { useI18n } from '../../i18n';
 import { useDialog } from '../ui/DialogProvider';
 import { resolveLinkActiveUrl } from '../../utils/linkRoutes';
 import { getSafeHref } from '../../utils/urlSafety';
-import { RECENT_LINKS_KEY } from '../../utils/constants';
-import { safeGetJsonStorage, safeSetJsonStorage } from '../../utils/storage';
+import { LAST_VISITS_KEY, RECENT_LINKS_KEY } from '../../utils/constants';
+import { safeGetJsonStorage, safeRemoveStorage, safeSetJsonStorage } from '../../utils/storage';
 import LazyIcon from '../ui/LazyIcon';
 
 const loadSortableQuickList = () => import('./SortableQuickList');
@@ -69,6 +69,10 @@ export default function QuickLinks({
       const id = anchor.dataset.visitId;
       if (!id) return;
       if (trackableIds && !trackableIds.has(id)) return;
+      if (trackableIds?.has(id)) {
+        const visits = safeGetJsonStorage<Record<string, number>>(LAST_VISITS_KEY, {});
+        safeSetJsonStorage(LAST_VISITS_KEY, { ...visits, [id]: Date.now() });
+      }
       updateRecent(id);
     };
     document.addEventListener('click', record);
@@ -96,6 +100,9 @@ export default function QuickLinks({
 
   React.useEffect(() => {
     if (disabled || !trackableIds) return;
+    const visits = safeGetJsonStorage<Record<string, number>>(LAST_VISITS_KEY, {});
+    const retained = Object.entries(visits ?? {}).filter(([id]) => trackableIds.has(id));
+    if (retained.length !== Object.keys(visits ?? {}).length) safeSetJsonStorage(LAST_VISITS_KEY, Object.fromEntries(retained));
     const current = recentRef.current;
     const cleaned = current.filter(id => trackableIds.has(id));
     if (cleaned.length !== current.length) saveRecent(cleaned);
@@ -109,6 +116,7 @@ export default function QuickLinks({
       cancelText: t('common.cancel'),
     });
     if (!shouldClear) return;
+    safeRemoveStorage(LAST_VISITS_KEY);
     saveRecent([]);
   };
 

@@ -307,7 +307,7 @@ function App() {
     if (!isLoaded) return null;
     return new Set(
       links
-        .filter(l => !l.hidden && !hiddenCategoryIds.has(l.categoryId))
+        .filter(l => l.categoryId !== PRIVATE_CATEGORY_ID && !l.hidden && !hiddenCategoryIds.has(l.categoryId))
         .map(l => l.id)
     );
   }, [isLoaded, links, hiddenCategoryIds]);
@@ -1245,6 +1245,8 @@ function App() {
         {isOrganizerOpen && (
           <BookmarkOrganizerModal
             isOpen={isOrganizerOpen}
+            hiddenCategories={hiddenCategoryIds}
+            canRevealHidden={canRevealHidden}
             onClose={() => setIsOrganizerOpen(false)}
             links={links}
             categories={categories}

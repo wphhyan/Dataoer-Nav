@@ -20,6 +20,7 @@ export const LAST_SYNC_KEY = 'ynav_last_sync';
 export const WEBMASTER_UNLOCKED_KEY = 'ynav_webmaster_unlocked';
 export const ONBOARDING_DONE_KEY = 'ynav_onboarding_done';
 export const ACTIVE_WORKSPACE_KEY = 'ynav_active_workspace';
+export const LAST_VISITS_KEY = 'ynav_last_visits';
 export const RECENT_LINKS_KEY = 'ynav_recent_links';
 export const WEATHER_CACHE_KEY = 'ynav_weather_cache';
 

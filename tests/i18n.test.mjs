@@ -11,6 +11,7 @@ const ZH_FILE = path.join(I18N_DIR, 'zh.ts');
 const EN_FILE = path.join(I18N_DIR, 'en.ts');
 const CJK_RE = /[\u4e00-\u9fff]/;
 
+const { filterKeys } = await loadTsModule('src/utils/organizer.ts');
 const { translate, setLanguage, getLanguage, ensureLanguageLoaded } = await loadTsModule('src/i18n/index.ts');
 
 const readDictionary = (filePath) => {
@@ -77,7 +78,9 @@ test('all static t()/translate() keys referenced in src exist in both dictionari
 
 test('dynamic settings keys resolve in both languages', () => {
     const { zh, en } = readMessages();
+
     const dynamicKeys = [
+        ...filterKeys.map(key => 'organizer.filter.' + key),
         ...['bookmark', 'category', 'localChanged', 'onlyLocal', 'onlyRemote'].map(k => `syncConflict.${k}`),
         ...['title', 'url', 'categoryId', 'description', 'note', 'icon', 'iconTone', 'hidden', 'pinned',
             'tags', 'routes', 'order', 'pinnedOrder', 'name', 'parentId'].map(k => `syncConflict.field.${k}`),

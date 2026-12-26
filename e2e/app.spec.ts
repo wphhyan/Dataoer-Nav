@@ -510,9 +510,11 @@ test('recent visits persist locally, show more than three entries, clean deleted
   await page.reload();
   await page.getByRole('button', { name: '最近访问', exact: true }).last().click();
   await expect(page.locator('.quick-rows-recent a[data-visit-id]')).toHaveCount(5);
+  await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ynav_last_visits') || '{}')).length)).toBe(5);
   await page.getByRole('button', { name: '清空最近访问' }).click();
   await page.getByRole('button', { name: '清空记录' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('ynav_recent_links'))).toBe('[]');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('ynav_last_visits'))).toBeNull();
 });
 
 test('large card collections mount progressively and preserve category navigation and search', async ({ page }) => {
@@ -705,6 +707,7 @@ test('recent visits never record private vault links', async ({ page }) => {
   const privateCard = page.locator('#ynav-main-scroll a[href="https://recent.example/private"]');
   await expect(privateCard).toBeVisible();
   await privateCard.dispatchEvent('click', { button: 0 });
+  await expect.poll(() => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ynav_last_visits') || '{}')))).toEqual(['public-recent']);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recent_links') || '[]'))).toEqual(['public-recent']);
 });
 
@@ -1202,6 +1205,33 @@ test('single-category parent with children exposes inline sort controls and comm
   expect(firstCatText).toContain('开发工具');
 });
 
+test('organizer reviews one exact group, keeps the chosen bookmark and supports undo', async ({ page }) => {
+  await mockApi(page);
+  const links = ['First', 'Second', 'Third', 'Fourth', 'Anchor'].map((title, order) => ({
+    ...seedData.links[0], id: 'review-' + order, title, order,
+    url: 'https://example.org/' + (order === 4 ? 'a#part' : order < 2 ? 'a' : 'b')
+  }));
+  await seedLocalState(page, { ...seedSettings, navigationLayout: 'stream' }, { ...seedData, links });
+  await page.goto('/');
+  await page.getByRole('button', { name: '书签整理中心' }).click();
+  const dialog = page.getByRole('dialog', { name: '书签整理中心' });
+  await dialog.getByLabel('筛选条件').selectOption('exact');
+  const rows = dialog.locator('[data-organizer-row]');
+  await expect(rows).toHaveCount(4);
+  await dialog.getByRole('button', { name: /逐组检查重复/ }).click();
+  await dialog.getByRole('radio', { name: /Second/ }).check();
+  await expect(dialog.getByText(/合并预览 · Second/)).toBeVisible();
+  await dialog.getByRole('button', { name: '确认合并本组' }).click();
+  await dialog.getByRole('button', { name: '返回列表' }).click();
+  await expect(rows).toHaveCount(2);
+  await dialog.getByLabel('筛选条件').selectOption('all');
+  await expect(rows).toHaveCount(4);
+  await expect(dialog.locator('[data-organizer-row="review-0"]')).toHaveCount(0);
+  await expect(dialog.locator('[data-organizer-row="review-1"]')).toBeVisible();
+  await dialog.getByRole('button', { name: /撤销/ }).click();
+  await expect(rows).toHaveCount(5);
+});
+
 test('bookmark organizer supports position jump, multi-step undo/redo, and batch category move', async ({ page }) => {
   const categories = [
     { id: 'dev', name: '开发工具', icon: 'Code' },
@@ -1273,10 +1303,23 @@ test('bookmark organizer supports position jump, multi-step undo/redo, and batch
   });
   expect(await rowIds()).toEqual(['l3', 'l1', 'l2']);
 
+  for (const id of ['l1', 'l2']) {
+    await dialog.locator(`[data-organizer-row="${id}"] input[type="checkbox"]`).check();
+  }
+  await dialog.getByLabel('标签操作').selectOption('rename');
+  await dialog.getByLabel('原标签，用逗号分隔').fill('work, priority');
+  await dialog.getByLabel('目标标签').fill('important');
+  await expect(dialog.getByText('修改 2 条，未变化 0 条，超限跳过 0 条')).toBeVisible();
+  await dialog.getByRole('button', { name: '应用', exact: true }).click();
+  await expect.poll(readStoredTags).toMatchObject({ l1: ['important'], l2: ['important'] });
+  await dialog.getByRole('button', { name: /撤销/ }).click();
+  await expect.poll(readStoredTags).toMatchObject({ l1: ['work', 'priority'], l2: ['work', 'priority'] });
+
   // Move l1 to 'news'
   await dialog.locator('[data-organizer-row="l2"] input[type="checkbox"]').uncheck();
   await dialog.locator('[data-organizer-row="l1"] input[type="checkbox"]').check();
   await dialog.locator('select[aria-label="批量移动目标分类"]').selectOption('news');
+  await expect(dialog.getByText(/将移动 1 条至「资讯阅读」/)).toBeVisible();
   await dialog.getByRole('button', { name: '移动到分类' }).click();
   expect(await rowIds()).toEqual(['l3', 'l2']);
 
