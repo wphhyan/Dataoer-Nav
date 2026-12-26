@@ -83,7 +83,7 @@ const RecycleBinCard: React.FC<RecycleBinCardProps> = ({
                 </div>
             ) : (
                 <div className="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1 scrollbar-stable">
-                    {entries.slice(0, 30).map(entry => (
+                    {entries.map(entry => (
                         <div
                             key={entry.id}
                             className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2"
@@ -120,11 +120,6 @@ const RecycleBinCard: React.FC<RecycleBinCardProps> = ({
                             )}
                         </div>
                     ))}
-                    {entries.length > 30 && (
-                        <div className="text-center text-[10px] text-slate-400">
-                            {t('settings.data.recycleLimit', { total: entries.length })}
-                        </div>
-                    )}
                 </div>
             )}
         </div>

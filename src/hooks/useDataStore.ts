@@ -385,14 +385,10 @@ export const useDataStore = () => {
     /** 软删除：把链接移入回收站（保留 30 天，可恢复），返回本次新增的回收站条目 */
     const trashLinks = useCallback((ids: string[]): RecycleBinEntry[] => {
         const idSet = new Set(ids);
-        const removed = links.filter(link => idSet.has(link.id));
-        if (removed.length === 0) return [];
-        const previousIds = new Set(recycleBin.map(entry => entry.id));
-        const nextBin = appendToRecycleBin(recycleBin, removed);
-        persistRecycleBin(nextBin);
-        updateData(links.filter(link => !idSet.has(link.id)), categories);
-        return nextBin.filter(entry => !previousIds.has(entry.id));
-    }, [links, categories, recycleBin, persistRecycleBin, updateData]);
+        const next = links.filter(link => !idSet.has(link.id));
+        if (next.length === links.length || !applyOrganizerLinks(links, next)) return [];
+        return recycleBinRef.current.filter(entry => idSet.has(entry.link.id));
+    }, [links, applyOrganizerLinks]);
 
     const deleteLink = useCallback((id: string) => {
         trashLinks([id]);
@@ -573,13 +569,18 @@ export const useDataStore = () => {
         // 兜底：导入的数据本身若含三级 / 自指 / 失效父级，一并修正，保证只存在两级
         const normalizedCategories = normalizeCategoryParents(mergedCategories);
 
+        const usedLinkIds = new Set([...links.map(link => link.id), ...recycleBinRef.current.map(entry => entry.link.id)]);
         const sanitizedLinks = newLinks.reduce<LinkItem[]>((acc, link) => {
             const safeUrl = normalizeSafeHttpUrl(link.url);
             if (!safeUrl) return acc;
             const routes = sanitizeLinkRoutes(link.routes);
             const tags = normalizeTags(link.tags);
+            let id = typeof link.id === 'string' ? link.id.trim() : '';
+            while (!id || usedLinkIds.has(id)) id = generateId();
+            usedLinkIds.add(id);
             acc.push({
                 ...link,
+                id,
                 url: safeUrl,
                 ...(tags.length > 0 ? { tags } : { tags: undefined }),
                 ...(routes ? { routes } : { routes: undefined })

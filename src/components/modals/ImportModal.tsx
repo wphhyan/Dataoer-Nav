@@ -8,7 +8,7 @@ import { useDialog } from '../ui/DialogProvider';
 import { normalizeSafeHttpUrl } from '../../utils/urlSafety';
 import { planCategoryImport } from '../../utils/exportData';
 import { sanitizeLinkRoutes } from '../../utils/linkRoutes';
-import { normalizeUrlForCompare } from '../../utils/linkHelpers';
+import { bookmarkUrlKey } from '../../utils/linkMerge';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useI18n } from '../../i18n';
 
@@ -27,7 +27,6 @@ interface ImportModalProps {
 
 interface ParsedImportLink extends LinkItem {
     folderPath?: string[];
-    isDuplicate?: boolean;
 }
 
 interface FolderOption {
@@ -124,15 +123,17 @@ const ImportModal: React.FC<ImportModalProps> = ({
         return parsedLinks.filter(link => selectedFolderKeys.has(getFolderKey(link.folderPath)));
     }, [folderOptions.length, importType, parsedLinks, selectedFolderKeys]);
 
-    const uniqueNewLinks = useMemo(
-        () => selectedLinks.filter(link => !link.isDuplicate),
-        [selectedLinks]
-    );
+    const uniqueNewLinks = useMemo(() => {
+        const seen = new Set(existingLinks.map(link => bookmarkUrlKey(link.url)));
+        return selectedLinks.filter(link => {
+            const key = bookmarkUrlKey(link.url);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+    }, [existingLinks, selectedLinks]);
 
-    const duplicateCount = useMemo(
-        () => selectedLinks.filter(link => link.isDuplicate).length,
-        [selectedLinks]
-    );
+    const duplicateCount = selectedLinks.length - uniqueNewLinks.length;
 
     const selectedCategoryIds = useMemo(() => {
         return new Set(uniqueNewLinks.map(link => link.categoryId));
@@ -189,6 +190,14 @@ const ImportModal: React.FC<ImportModalProps> = ({
             throw new Error('Invalid backup file format');
         }
 
+        const ids = new Set<string>();
+        for (const category of data.categories) {
+            if (typeof category?.id !== 'string' || !category.id.trim() || ids.has(category.id)
+                || typeof category.name !== 'string' || !category.name.trim()) {
+                throw new Error('Invalid or duplicate category');
+            }
+            ids.add(category.id);
+        }
         const sanitizedLinks = (data.links as ParsedImportLink[]).reduce<ParsedImportLink[]>((acc, item) => {
             const safeUrl = normalizeSafeHttpUrl(item?.url);
             if (!safeUrl) return acc;
@@ -240,18 +249,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                 result = await parseJsonBackup(selectedFile);
             }
 
-            // 2. Diff Logic
-            const existingUrls = new Set(existingLinks.map(l => normalizeUrlForCompare(l.url))); // Normalize URLs for stable dedupe
-
-            const parsedWithDuplicates = result.links.map(link => {
-                const normalizedUrl = normalizeUrlForCompare(link.url);
-                return {
-                    ...link,
-                    isDuplicate: existingUrls.has(normalizedUrl)
-                };
-            });
-
-            setParsedLinks(parsedWithDuplicates);
+            setParsedLinks(result.links);
             setParsedCategories(result.categories);
             setParsedSearchConfig(result.searchConfig || null);
             setParsedAIConfig(result.aiConfig || null);
@@ -346,7 +344,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
     if (!isOpen) return null;
 
     const executeImport = () => {
-        const linksToImport = uniqueNewLinks.map(({ isDuplicate, folderPath, ...link }) => link);
+        const linksToImport = uniqueNewLinks.map(({ folderPath, ...link }) => link);
         let finalLinks = [...linksToImport];
         let finalCategories: Category[] = [];
 

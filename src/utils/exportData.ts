@@ -1,3 +1,5 @@
+import { generateId } from './id';
+import { PRIVATE_CATEGORY_ID } from './constants';
 import { Category, LinkItem } from '../types';
 import { getChildCategories, getTopLevelCategories, isTopLevelCategory } from './categoryTree';
 import { sanitizeLinkRoutes } from './linkRoutes';
@@ -131,6 +133,21 @@ export function planCategoryImport(
   incomingCategories: Category[],
   incomingLinks: LinkItem[]
 ): { categoriesToAdd: Category[]; remappedLinks: LinkItem[] } {
+  const occupied = new Set([...existingCategories.map(c => c.id), PRIVATE_CATEGORY_ID, 'all']);
+  const replacements = new Map<string, string>();
+  const reserved = new Set([...occupied, ...incomingCategories.map(c => c.id)]);
+  for (const category of incomingCategories) {
+    if (!occupied.has(category.id)) continue;
+    let id = generateId();
+    while (reserved.has(id)) id = generateId();
+    reserved.add(id);
+    replacements.set(category.id, id);
+  }
+  const remap = (id: string) => replacements.get(id) ?? id;
+  incomingCategories = incomingCategories.map(c => ({
+    ...c, id: remap(c.id), ...(c.parentId ? { parentId: remap(c.parentId) } : {})
+  }));
+  incomingLinks = incomingLinks.map(link => ({ ...link, categoryId: remap(link.categoryId) }));
   const idMap = new Map<string, string>();
   const categoriesToAdd: Category[] = [];
 

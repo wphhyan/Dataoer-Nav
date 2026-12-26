@@ -1,9 +1,12 @@
 import { LinkItem, LinkRoute } from '../types';
 
+// Exact identity for automatic deduplication. Preserve fragments, query and trailing slash.
+export const bookmarkUrlKey = (url: string) => url.trim();
+
 export function getDuplicateLinkGroups(links: LinkItem[]): LinkItem[][] {
   const byUrl = new Map<string, LinkItem[]>();
   for (const link of links) {
-    const key = link.url.trim();
+    const key = bookmarkUrlKey(link.url);
     if (!key) continue;
     const group = byUrl.get(key);
     if (group) group.push(link);
