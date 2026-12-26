@@ -254,7 +254,7 @@ export const normalizeSiteSettings = (raw?: Partial<SiteSettings> | null): SiteS
 export function useConfig() {
     // AI Config
     const [aiConfig, setAiConfig] = useState<AIConfig>(() => (
-        normalizeAIConfig(safeGetJsonStorage<Partial<AIConfig> | null>(AI_CONFIG_KEY, null))
+        normalizeAIConfig(safeGetJsonStorage<Partial<AIConfig> | null>(AI_CONFIG_KEY, null) ?? { keepApiKeyLocal: true })
     ));
 
     // 旧版 Gemini 配置一经识别就立刻把清理后的结果写回本地，避免旧密钥继续留在 localStorage。
@@ -286,15 +286,13 @@ export function useConfig() {
     const restoreAIConfig = useCallback((config: AIConfig) => {
         setAiConfig(prev => {
             const normalizedIncoming = normalizeAIConfig(config);
-            const preserveLocalKey = Boolean(
-                (prev.keepApiKeyLocal || normalizedIncoming.keepApiKeyLocal)
-                && !normalizedIncoming.apiKey.trim()
-                && prev.apiKey.trim()
-            );
-            const next: AIConfig = preserveLocalKey
+            const sameEndpoint = prev.baseUrl.trim() === normalizedIncoming.baseUrl.trim();
+            // A remote configuration must never opt this device into sharing its local key.
+            if (prev.keepApiKeyLocal && prev.apiKey && !sameEndpoint) return prev;
+            const next: AIConfig = prev.keepApiKeyLocal || normalizedIncoming.keepApiKeyLocal
                 ? {
                     ...normalizedIncoming,
-                    apiKey: prev.apiKey,
+                    apiKey: sameEndpoint ? prev.apiKey : '',
                     keepApiKeyLocal: true
                 }
                 : normalizedIncoming;

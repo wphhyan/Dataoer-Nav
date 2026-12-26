@@ -70,6 +70,8 @@ const ImportModal: React.FC<ImportModalProps> = ({
     // Staging Data
     const [parsedLinks, setParsedLinks] = useState<ParsedImportLink[]>([]);
     const [parsedCategories, setParsedCategories] = useState<Category[]>([]);
+    const [includeSearch, setIncludeSearch] = useState(false);
+    const [includeAI, setIncludeAI] = useState(false);
     const [parsedSearchConfig, setParsedSearchConfig] = useState<SearchConfig | null>(null);
     const [parsedAIConfig, setParsedAIConfig] = useState<AIConfig | null>(null);
 
@@ -249,6 +251,8 @@ const ImportModal: React.FC<ImportModalProps> = ({
                 result = await parseJsonBackup(selectedFile);
             }
 
+            setIncludeSearch(false);
+            setIncludeAI(false);
             setParsedLinks(result.links);
             setParsedCategories(result.categories);
             setParsedSearchConfig(result.searchConfig || null);
@@ -265,7 +269,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
         } finally {
             setAnalyzing(false);
         }
-    }, [existingLinks, notify, t]);
+    }, [notify, t]);
 
     const handleDroppedFile = useCallback((droppedFile: File | undefined | null) => {
         if (!droppedFile) return;
@@ -366,13 +370,16 @@ const ImportModal: React.FC<ImportModalProps> = ({
         onImport(finalLinks, finalCategories);
 
         // Import search config if available
-        if (parsedSearchConfig && onImportSearchConfig) {
+        if (includeSearch && parsedSearchConfig && onImportSearchConfig) {
             onImportSearchConfig(parsedSearchConfig);
         }
 
         // Import AI config if available
-        if (parsedAIConfig && onImportAIConfig) {
-            onImportAIConfig(parsedAIConfig);
+        if (includeAI && parsedAIConfig && onImportAIConfig) {
+            onImportAIConfig({
+                provider: 'openai', baseUrl: parsedAIConfig.baseUrl, model: parsedAIConfig.model,
+                apiKey: '', keepApiKeyLocal: true
+            });
         }
 
         handleClose();
@@ -506,6 +513,18 @@ const ImportModal: React.FC<ImportModalProps> = ({
                                 </div>
                             </NumberFlowGroup>
 
+                            {newLinksCount > 0 && (parsedAIConfig || parsedSearchConfig) && (
+                                <fieldset className="space-y-2 text-sm dark:text-slate-200">
+                                    {parsedSearchConfig && <label className="flex items-center gap-2">
+                                        <input type="checkbox" checked={includeSearch} onChange={e => setIncludeSearch(e.target.checked)} />
+                                        {t('importModal.includeSearch')}
+                                    </label>}
+                                    {parsedAIConfig && <label className="flex items-center gap-2 break-all">
+                                        <input type="checkbox" checked={includeAI} onChange={e => setIncludeAI(e.target.checked)} />
+                                        {t('importModal.includeAI')} {String(parsedAIConfig.baseUrl || '')}
+                                    </label>}
+                                </fieldset>
+                            )}
                             {newLinksCount === 0 && (
                                 <div className="flex items-center gap-2 p-3 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 rounded-lg text-sm">
                                     <AlertCircle size={16} />

@@ -1,3 +1,4 @@
+import { validatePublicTargetUrl } from './http';
 import {
     API_TOKEN_PREFIX,
     ApiTokenRecord,
@@ -287,9 +288,28 @@ export function buildPublicMeta(meta: Partial<SyncMetadata> | undefined | null):
 }
 
 export function buildPublicSiteSettings(settings: WorkerSiteSettings | undefined): WorkerSiteSettings | undefined {
-    if (!settings || typeof settings !== 'object') return settings;
-    const { widgets: _widgets, ...rest } = settings;
-    return rest;
+    if (!settings || typeof settings !== 'object') return undefined;
+    const { siteMode, title, navTitle, favicon, cardStyle, language, navigationLayout,
+        contentMaxWidth, accentColor, grayScale, closeOnBackdrop, dashboardHeaderVersion,
+        showGreeting, showClock, showClockSeconds, showHitokoto, showTags } = settings;
+    return { siteMode, title, navTitle, favicon: publicIcon(favicon), cardStyle, language,
+        navigationLayout, contentMaxWidth, accentColor, grayScale, closeOnBackdrop,
+        dashboardHeaderVersion, showGreeting, showClock, showClockSeconds, showHitokoto, showTags };
+}
+
+function publicUrl(value: string | undefined): boolean {
+    if (!value) return false;
+    const url = validatePublicTargetUrl(value, { allowHttp: true });
+    return !!url && !url.hostname.toLowerCase().replace(/\.$/, '').endsWith('.ts.net');
+}
+
+function publicIcon(icon?: string): string | undefined {
+    if (!icon) return undefined;
+    if (icon.startsWith('/favicon/')) {
+        return publicUrl('https://' + icon.slice('/favicon/'.length)) ? icon : undefined;
+    }
+    if (icon.startsWith('data:image/') || /^[a-zA-Z0-9_-]+$/.test(icon)) return icon;
+    return publicUrl(icon) ? icon : undefined;
 }
 
 /**
@@ -311,37 +331,29 @@ export function isCategoryOrAncestorHidden(
 }
 
 export function buildSafeData(data: YNavSyncData, includeHidden: boolean): YNavSyncData {
-    if (includeHidden) {
-        return {
-            links: data.links,
-            categories: data.categories,
-            searchConfig: data.searchConfig,
-            siteSettings: buildPublicSiteSettings(data.siteSettings),
-            schemaVersion: data.schemaVersion,
-            privateVault: undefined,
-            aiConfig: undefined,
-            meta: buildPublicMeta(data.meta)
-        };
-    }
-
     const allCategories = data.categories || [];
     const categoryById = new Map<string, WorkerCategory>();
     allCategories.forEach((cat) => {
         if (cat?.id) categoryById.set(cat.id, cat);
     });
 
-    const visibleCategories = allCategories.filter((c) => !isCategoryOrAncestorHidden(c, categoryById));
+    const visibleCategories = allCategories.filter((c) => includeHidden || !isCategoryOrAncestorHidden(c, categoryById));
     const visibleCategoryIds = new Set(visibleCategories.map((c) => c.id));
     const visibleLinks = (data.links || []).filter((l) => {
-        if (l?.hidden) return false;
+        if ((!includeHidden && l?.hidden) || !publicUrl(l?.url)) return false;
         if (l?.categoryId && !visibleCategoryIds.has(l.categoryId)) return false;
         return true;
     });
 
     return {
-        links: visibleLinks,
-        categories: visibleCategories,
-        searchConfig: data.searchConfig,
+        links: visibleLinks.map(({ id, title, url, icon, iconTone, description, tags,
+            pinned, hidden, categoryId, createdAt, order, pinnedOrder }) => ({
+            id, title, url, icon: publicIcon(icon), iconTone, description, tags,
+            pinned, hidden, categoryId, createdAt, order, pinnedOrder
+        })),
+        categories: visibleCategories.map(({ id, name, icon, parentId, hidden }) => ({
+            id, name, icon, parentId, hidden
+        })),
         siteSettings: buildPublicSiteSettings(data.siteSettings),
         schemaVersion: data.schemaVersion,
         privateVault: undefined,

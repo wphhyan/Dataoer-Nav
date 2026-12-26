@@ -150,7 +150,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [isPeekingPreview]);
 
   const handleChange = (key: keyof AIConfig, value: string | boolean) => {
-    setLocalConfig(prev => ({ ...prev, [key]: value }));
+    setLocalConfig(prev => {
+      if (key === 'baseUrl' && typeof value === 'string' && prev.baseUrl.trim() !== value.trim()) {
+        return { ...prev, baseUrl: value, apiKey: '' };
+      }
+      return { ...prev, [key]: value };
+    });
   };
 
   const handleSiteChange = (key: keyof SiteSettings, value: any) => {

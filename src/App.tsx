@@ -1266,7 +1266,7 @@ function App() {
             categories={categories}
             onImport={handleImportConfirm}
             onImportSearchConfig={restoreSearchConfig}
-            onImportAIConfig={restoreAIConfig}
+            onImportAIConfig={config => saveAIConfig(config)}
             closeOnBackdrop={closeOnBackdrop}
             initialFile={pendingImportFile}
             onFileConsumed={() => setPendingImportFile(null)}

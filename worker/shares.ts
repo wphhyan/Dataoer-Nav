@@ -167,7 +167,7 @@ export async function handlePublicShare(request: Request, env: Env, url: URL): P
     if (!data) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '云端暂无数据' }, 404);
     }
-    return jsonResponse(buildSharePayload(data, share), 200);
+    return jsonResponse(buildSharePayload(buildSafeData(data, false), share), 200);
 }
 
 export async function handleApiTokens(request: Request, env: Env): Promise<Response> {
@@ -408,7 +408,6 @@ export async function handleApiFeed(request: Request, env: Env): Promise<Respons
                 link.title,
                 link.url,
                 link.description,
-                link.note,
                 ...(Array.isArray(link.tags) ? link.tags : [])
             ].filter(Boolean).join(' ').toLowerCase();
             return haystack.includes(query);
@@ -419,7 +418,7 @@ export async function handleApiFeed(request: Request, env: Env): Promise<Respons
         success: true,
         apiVersion: SYNC_API_VERSION,
         generatedAt: Date.now(),
-        site: pickPublicSiteSettings(data.siteSettings),
+        site: pickPublicSiteSettings(safeData.siteSettings),
         categories,
         links,
         meta: buildPublicMeta(data.meta)
