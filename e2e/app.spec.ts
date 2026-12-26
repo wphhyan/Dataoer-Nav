@@ -1546,3 +1546,52 @@ test('smart folders stay inside the active workspace on a narrow screen', async 
   await expect(panel.getByRole('link')).toHaveCount(3);
   await expect(panel.getByRole('button', { name: 'domain:vite.dev', exact: true })).toHaveCount(0);
 });
+
+test('service dashboard checks only the chosen default URL and remembers local expiry dates', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page, { ...seedSettings, language: 'en' });
+  const checks: unknown[] = [];
+  await page.route('**/api/v1/health-check', route => {
+    checks.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true, results: [
+      { id: 'react-docs', state: 'ok', httpStatus: 200, latencyMs: 42 }
+    ] } });
+  });
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'Self-hosted services' });
+  const panel = page.getByRole('dialog', { name: 'Self-hosted services' });
+  await open.click();
+  await panel.getByRole('combobox').selectOption('react-docs');
+  await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  await panel.getByLabel('Expiry date').fill('2020-01-01');
+  await expect(panel.getByText(/Expired .* days ago/)).toBeVisible();
+  expect(checks).toEqual([]);
+  await panel.getByRole('button', { name: 'Check default URL' }).click();
+  await expect(panel.getByText(/200 .*42 ms/)).toBeVisible();
+  expect(checks).toEqual([{items:[{id:'react-docs',url:'https://react.dev'}]}]);
+  await page.reload();
+  await expect(open).toContainText('1');
+  await open.click();
+  await panel.getByRole('button', { name: 'Due or overdue 1' }).click();
+  await expect(panel.getByLabel('Expiry date')).toHaveValue('2020-01-01');
+  await panel.getByRole('button', { name: 'Remove from services' }).click();
+  await expect(panel.getByRole('link')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('#ynav-main-scroll a[data-visit-id="react-docs"]').first()).toBeVisible();
+});
+
+test('mobile service dashboard keeps LAN bookmarks manual and scoped to workspace', async ({ page }) => {
+  await page.setViewportSize({width:320,height:640});
+  await mockApi(page);
+  const links = seedData.links.map(l => ({ ...l, url: 'http://nas.lan:5000/' + l.id }));
+  await seedLocalState(page, seedSettings, { ...seedData, links });
+  await page.goto('/');
+  await page.locator('.mobile-dock').getByRole('combobox').selectOption('frontend');
+  await page.getByRole('button', { name: '更多操作' }).click();
+  await page.getByRole('button', { name: '自建服务' }).click();
+  const panel = page.getByRole('dialog', { name: '自建服务' });
+  await expect(panel.getByRole('link')).toHaveCount(2);
+  await expect(panel.getByRole('button', {name:'巡检默认地址'})).toHaveCount(0);
+  await expect(panel.getByText('Reading List')).toHaveCount(0);
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

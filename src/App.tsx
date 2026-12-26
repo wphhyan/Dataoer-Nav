@@ -1,3 +1,4 @@
+import { dayKey, parseDates, SERVICE_KEY, serviceRows } from './utils/services';
 import { parseSmartQuery, smartResults } from './utils/smartNavigation';
 import { captureCategory, LAST_CAPTURE_CATEGORY } from './utils/capture';
 import { paletteFor } from './utils/appearance';
@@ -9,6 +10,7 @@ import { LinkItem, Category, SiteSettings, CustomIconItem, CustomIconLibrarySour
 // Lazy load modal components for better code splitting
 const LinkModal = lazy(() => import('./components/modals/LinkModal'));
 const CategoryManagerModal = lazy(() => import('./components/modals/CategoryManagerModal'));
+const ServicesModal = lazy(() => import('./components/modals/ServicesModal'));
 const SmartNavigation = lazy(() => import('./components/modals/SmartNavigation'));
 const BookmarkOrganizerModal = lazy(() => import('./components/modals/BookmarkOrganizerModal'));
 const ImportModal = lazy(() => import('./components/modals/ImportModal'));
@@ -65,7 +67,7 @@ import { collectAvailableRouteNames, resolveEffectiveRouteName } from './utils/l
 import { buildStreamSections, collectStreamVisualLinkIds } from './utils/streamLayout';
 import { createStreamAnchorStore } from './utils/streamAnchorStore';
 import { applyContentMaxWidthCssVar } from './utils/pageWidth';
-import { safeGetJsonStorage, safeGetStorage, safeSetStorage } from './utils/storage';
+import { safeGetJsonStorage, safeGetStorage, safeSetStorage, safeSetJsonStorage } from './utils/storage';
 import { isSafeBookmarkIconUrl, normalizeSafeHttpUrl } from './utils/urlSafety';
 import { collectAllTags, filterLinksByTags } from './utils/tags';
 import { ensurePinyinLoaded, searchLinks, parseSearchQuery, queryNeedsPinyin } from './utils/search';
@@ -405,6 +407,26 @@ function App() {
     return tagFilteredLinks;
   }, [tagFilteredLinks, selectedCategory, categories]);
 
+  const [servicesOpen, setServicesOpen] = useState(false);
+  const [dates, setDates] = useState(() => parseDates(safeGetJsonStorage(SERVICE_KEY, {})));
+  const [today, setToday] = useState(() => dayKey());
+  useEffect(() => {
+    const tick = () => setToday(dayKey());
+    const sync = (e: StorageEvent) => {
+      if (!e.key || e.key === SERVICE_KEY) setDates(parseDates(safeGetJsonStorage(SERVICE_KEY, {})));
+    };
+    const timer = window.setInterval(tick, 60000);
+    window.addEventListener('focus', tick);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+  const serviceLinks = useMemo(() => isReadOnly || isPrivateView ? [] :
+    visibleLinks.filter(l => trackableRecentIds?.has(l.id)), [isReadOnly, isPrivateView, visibleLinks, trackableRecentIds]);
+  const services = useMemo(() => serviceRows(serviceLinks, dates, today), [serviceLinks, dates, today]);
   const [smartOpen, setSmartOpen] = useState(false);
   const smartContext = useMemo(() => ({
     categories: visibleCategories.filter(c => !hiddenCategoryIds.has(c.id) && c.id !== PRIVATE_CATEGORY_ID),
@@ -1288,6 +1310,16 @@ function App() {
           />
         )}
 
+        {servicesOpen && !isPrivateView && !isReadOnly && (
+          <ServicesModal key={activeWorkspaceId} rows={services} links={serviceLinks} dates={dates}
+            health={healthResults} ignored={smartContext.ignored} busy={isHealthChecking} error={healthError}
+            onCheck={handleRunHealthForLinks} onClose={() => setServicesOpen(false)}
+            onSave={next => {
+              if (!safeSetJsonStorage(SERVICE_KEY, next)) return false;
+              setDates(next);
+              return true;
+            }} />
+        )}
         {smartOpen && !isPrivateView && (
           <SmartNavigation key={activeWorkspaceId} workspace={activeWorkspaceId} route={resolvedRoute.routeName}
             links={visibleLinks.filter(l => trackableRecentIds?.has(l.id))}
@@ -1558,6 +1590,8 @@ function App() {
             onSaveCategorySorting={saveSorting}
             onCancelCategorySorting={cancelSorting}
             onAddLink={handleAddLinkRequest}
+            onOpenServices={() => setServicesOpen(true)}
+            servicesDue={services.filter(row => row.remaining <= 30).length}
             onOpenSmart={() => setSmartOpen(true)}
             onOpenOrganizer={handleOpenOrganizer}
             onOpenSettings={handleOpenSettings}

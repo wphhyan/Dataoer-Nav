@@ -98,6 +98,7 @@ flowchart LR
 * **Adaptive Navigation & Mobile Polish**
   * Adjustable page/card width, dark mode, pinned quick links, and locally persisted recent visits (up to 20 items, scrollable, clearable, never synced, and excluding hidden/private links).
   * Compact mobile header (`Menu · Title · Search · Add · More`) preserves room for long site names and moves theme, route switcher, sort, and settings into the overflow menu; toggling mobile search preserves the selected internal/external mode.
+* **Self-hosted services**. Open the toolbar or mobile More menu to manage workspace services and check default public URLs. Service selections and expiry dates stay on this device with 30 days of notice. See [scheduled NAS backups](docs/NAS.md#english).
 * **Search, Command Palette & AI Helpers**
   * Smart navigation saves dynamic rules per workspace, e.g. `@Development domain:github.com added:7d`, `is:duplicate` and `is:inactive`. Enable tags for `#AI` and `is:untagged`. Local counts start with this version and reset with recent visits. Opening a result saves up to ten recent queries locally. Clear them separately. Click ✨ to send query text to the configured AI service.
   * 🏷️ **Link tags are off by default** and can be enabled anytime under **Settings → Appearance → Show link tags** (up to 20 tags/link, AND/OR filters; existing tags are preserved when hidden).

@@ -23,7 +23,7 @@ import {
   Check,
   CheckCircle,
   MoveHorizontal,
-  MoreHorizontal, FolderSearch,
+  MoreHorizontal, FolderSearch, Server,
   RotateCcw
 } from 'lucide-react';
 import { CardStyle, ExternalSearchSource, SearchMode } from '../../types';
@@ -100,6 +100,8 @@ interface MainHeaderProps {
   onSaveCategorySorting: () => void;
   onCancelCategorySorting: () => void;
   onAddLink: () => void;
+  onOpenServices: () => void;
+  servicesDue: number;
   onOpenSmart: () => void;
   onOpenOrganizer?: () => void;
   onOpenSettings: () => void;
@@ -150,7 +152,7 @@ const MainHeader: React.FC<MainHeaderProps> = ({
   onSaveCategorySorting,
   onCancelCategorySorting,
   onAddLink,
-  onOpenSmart, onOpenOrganizer,
+  onOpenServices, servicesDue, onOpenSmart, onOpenOrganizer,
   onOpenSettings,
   onOpenCommandPalette
 }) => {
@@ -867,6 +869,12 @@ const MainHeader: React.FC<MainHeaderProps> = ({
               )}
             </div>
 
+            {!privateView && !readOnly && <button type="button" onClick={onOpenServices}
+              className="relative rounded-lg p-1.5 text-slate-400 hover:text-accent"
+              aria-label={t('services.title')} title={t('services.title') + ' · ' + t('services.due',{ count: servicesDue })}>
+              <Server size={16}/>
+              {servicesDue > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-amber-500 px-1 text-[10px] text-black">{servicesDue}</span>}
+            </button>}
             {!privateView && <button type="button" onClick={onOpenSmart} aria-label={t('smart.title')}
               title={t('smart.title')} className="rounded-lg p-1.5 text-slate-400 hover:text-accent">
               <FolderSearch size={16} />
@@ -936,6 +944,11 @@ const MainHeader: React.FC<MainHeaderProps> = ({
                           <span className="truncate">{routeButtonLabel}</span>
                         </button>
                       )}
+                      {!privateView && !readOnly && <button type="button" className="mobile-more-item"
+                        aria-label={t('services.title')} onClick={() => { setMobileMenuView('closed'); onOpenServices(); }}>
+                        <Server size={16}/>{t('services.title')}
+                        {servicesDue > 0 && <span className="text-amber-600">{servicesDue}</span>}
+                      </button>}
                       {!privateView && <button type="button" className="mobile-more-item"
                         onClick={() => { setMobileMenuView('closed'); onOpenSmart(); }}>
                         <FolderSearch size={16} />{t('smart.title')}
