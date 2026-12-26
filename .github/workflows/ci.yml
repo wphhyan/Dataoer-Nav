@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -11,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -41,3 +42,67 @@ jobs:
 
       - name: Run Playwright E2E
         run: npm run test:e2e
+
+  deploy:
+    name: Deploy nav and verify production
+    needs: check
+    if: github.repository == 'wphhyan/Dataoer-Nav' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check deployment configuration
+        id: config
+        env:
+          READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.WRANGLER_LOCAL_TOML != '' && secrets.SITE_URL != '' }}
+        run: |
+          if [[ "$READY" != true ]]; then
+            echo "::warning::Deployment skipped because production secrets are missing"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+          fi
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: steps.config.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build production assets
+        if: steps.config.outputs.ready == 'true'
+        run: npm ci && npm run build
+      - name: Validate production configuration
+        if: steps.config.outputs.ready == 'true'
+        env:
+          CONFIG: ${{ secrets.WRANGLER_LOCAL_TOML }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          umask 077
+          printf '%s' "$CONFIG" > wrangler.local.toml
+          python3 - <<'PYCONFIG'
+          import os, tomllib
+          from urllib.parse import urlsplit
+          with open("wrangler.local.toml", "rb") as f:
+              config = tomllib.load(f)
+          url = urlsplit(os.environ["SITE_URL"])
+          if config.get("name") != "nav" or url.scheme != "https" or not url.hostname:
+              raise SystemExit("Invalid production target")
+          PYCONFIG
+          npm run deploy:check > /dev/null 2>&1
+      - name: Publish Worker and assets
+        if: steps.config.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./node_modules/.bin/wrangler deploy --config wrangler.local.toml --name nav > /dev/null 2>&1
+      - name: Verify live version and asset hash
+        if: steps.config.outputs.ready == 'true'
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          for delay in 0 10 20 30; do
+            sleep "$delay"
+            if node scripts/verify.mjs > /dev/null 2>&1; then exit 0; fi
+          done
+          echo "::error::Live verification failed after deployment"
+          exit 1
