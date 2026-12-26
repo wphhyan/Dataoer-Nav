@@ -1,3 +1,5 @@
+import BackupLinkPicker from './BackupLinkPicker';
+import type { BackupLabel, LinkItem as BackupLink } from '../../../../types';
 import React, { useState, useCallback } from 'react';
 import { RefreshCw, Clock, Cpu, CloudUpload, CloudDownload, Trash2 } from 'lucide-react';
 import { BackupItem, formatBackupTime, formatDeviceLabel } from './types';
@@ -9,7 +11,8 @@ interface BackupListCardProps {
     backupError: string | null;
     canWrite: boolean;
     isAdmin: boolean;
-    onCreateBackup: () => Promise<boolean>;
+    onCreateBackup: (label?: BackupLabel) => Promise<boolean>;
+    onRecoverLink: (link: BackupLink) => boolean;
     onRestoreBackup: (backupKey: string) => Promise<boolean>;
     onDeleteBackup: (backupKey: string) => Promise<boolean>;
     onRefreshBackups: () => Promise<void>;
@@ -21,6 +24,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
     backupError,
     canWrite,
     isAdmin,
+    onRecoverLink,
     onCreateBackup,
     onRestoreBackup,
     onDeleteBackup,
@@ -32,20 +36,27 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
     const [restoringKey, setRestoringKey] = useState<string | null>(null);
     const [deletingKey, setDeletingKey] = useState<string | null>(null);
 
+    const [name, setName] = useState('');
+    const [note, setNote] = useState('');
+    const [picker, setPicker] = useState<string>();
+    const busy = isCreatingBackup || !!restoringKey || !!deletingKey;
+
     const handleCreateBackup = useCallback(async () => {
         setIsCreatingBackup(true);
         setCreateError(null);
         try {
-            const success = await onCreateBackup();
+            const success = await onCreateBackup({ name: name.trim(), note: note.trim() });
             if (!success) {
                 setCreateError(t('settings.data.createBackupFailed'));
                 return;
             }
+            setName('');
+            setNote('');
             await onRefreshBackups();
         } finally {
             setIsCreatingBackup(false);
         }
-    }, [onRefreshBackups, onCreateBackup, t]);
+    }, [onRefreshBackups, onCreateBackup, t, name, note]);
 
     const handleRestoreBackup = useCallback(async (backupKey: string) => {
         setRestoringKey(backupKey);
@@ -79,7 +90,7 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                     <button
                         type="button"
                         onClick={handleCreateBackup}
-                        disabled={isCreatingBackup || !isAdmin}
+                        disabled={busy || !isAdmin}
                         className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-200 disabled:opacity-60"
                     >
                         <CloudUpload size={12} className={isCreatingBackup ? 'animate-spin' : ''} />
@@ -96,6 +107,18 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                     </button>
                 </div>
             </div>
+
+            {isAdmin && <details className="mb-3 text-xs text-slate-600 dark:text-slate-300">
+                <summary className="cursor-pointer break-all">{t('settings.data.backupLabel')}{name.trim() && ' · ' + name.trim()}</summary>
+                <div className="mt-2 grid gap-2">
+                    <input maxLength={40} disabled={busy} value={name} onChange={e => setName(e.target.value)}
+                        aria-label={t('settings.data.backupName')} placeholder={t('settings.data.backupName')}
+                        className="min-w-0 w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 dark:border-slate-600" />
+                    <textarea maxLength={160} rows={2} disabled={busy} value={note} onChange={e => setNote(e.target.value)}
+                        aria-label={t('settings.data.backupNote')} placeholder={t('settings.data.backupNote')}
+                        className="min-w-0 w-full rounded-lg border border-slate-200 bg-transparent px-3 py-2 dark:border-slate-600" />
+                </div>
+            </details>}
 
             {!canWrite && (
                 <div className="text-xs text-slate-500 dark:text-slate-400">
@@ -129,7 +152,9 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                                 key={backup.key}
                                 className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 px-3 py-2"
                             >
-                                <div className="flex items-center justify-between gap-2">
+                                {backup.name && <p className="mb-1 break-all text-sm font-medium">{backup.name}</p>}
+                                {backup.note && <p className="mb-2 whitespace-pre-wrap break-words text-xs text-slate-500 dark:text-slate-400">{backup.note}</p>}
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
                                         <Clock size={12} />
                                         <span>{formatBackupTime(backup, language)}</span>
@@ -149,16 +174,16 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                                         <button
                                             type="button"
                                             onClick={() => handleRestoreBackup(backup.key)}
-                                            disabled={!!restoringKey || !!deletingKey || !isAdmin}
+                                            disabled={busy || !isAdmin}
                                             className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 disabled:opacity-60"
                                         >
                                             <CloudDownload size={12} className={restoringKey === backup.key ? 'animate-spin' : ''} />
-                                            {t('settings.data.restore')}
+                                            {t('cloudSync.previewAction')}
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => handleDeleteBackup(backup.key)}
-                                            disabled={!!restoringKey || !!deletingKey || !isAdmin}
+                                            disabled={busy || !isAdmin}
                                             className="flex items-center gap-1.5 text-xs text-red-700 dark:text-red-300 hover:text-red-900 dark:hover:text-red-200 disabled:opacity-60"
                                         >
                                             <Trash2 size={12} className={deletingKey === backup.key ? 'animate-spin' : ''} />
@@ -170,6 +195,12 @@ const BackupListCard: React.FC<BackupListCardProps> = ({
                                     <Cpu size={12} />
                                     <span className="break-all">{deviceLabel}</span>
                                 </div>
+                                {isAdmin && <button type="button" aria-expanded={picker === backup.key} disabled={busy}
+                                    className="mt-2 text-xs font-medium text-accent"
+                                    onClick={() => setPicker(picker === backup.key ? undefined : backup.key)}>
+                                    {t(picker === backup.key ? 'settings.data.closePicker' : 'settings.data.pickLink')}
+                                </button>}
+                                {isAdmin && picker === backup.key && <BackupLinkPicker backupKey={backup.key} disabled={busy} onRecover={onRecoverLink} />}
                                 {showDeviceId && (
                                     <div className="mt-1 pl-5 text-[10px] text-slate-500 dark:text-slate-400 break-all">
                                         {backup.deviceId}

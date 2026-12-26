@@ -1,3 +1,4 @@
+import { backupFingerprint, restorePreview } from './restorePreview';
 import {
     authenticateApiToken,
     authenticateViewPassword,
@@ -304,7 +305,7 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleBackup(request: Request, env: Env): Promise<Response> {
-    const parsedBody = await parseBoundedJsonBody<{ data?: unknown }>(request, SYNC_MAX_REQUEST_BODY_BYTES);
+    const parsedBody = await parseBoundedJsonBody<{ data?: unknown; name?: string; note?: string }>(request, SYNC_MAX_REQUEST_BODY_BYTES);
     if (parsedBody.status === 'too_large') {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '备份数据超过单次写入大小上限（10 MB）' }, 413);
     }
@@ -318,13 +319,25 @@ async function handleBackup(request: Request, env: Env): Promise<Response> {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: validated.error }, 400);
     }
     const backupPayload = validated.data;
+    const metadata = extractBackupMetadata(backupPayload);
+    for (const field of ['name', 'note'] as const) {
+        const value = body[field];
+        if (value === undefined) continue;
+        if (typeof value !== 'string' || value.length > (field === 'name' ? 40 : 160)) {
+            return jsonResponse({ success: false, error: 'Invalid backup label' }, 400);
+        }
+        if (value.trim()) metadata[field] = value.trim();
+    }
+    if (new TextEncoder().encode(JSON.stringify(metadata)).length > 1024) {
+        return jsonResponse({ success: false, error: 'Backup metadata too large' }, 400);
+    }
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').split('.')[0];
     const backupKey = `${KV_BACKUP_PREFIX}${timestamp}`;
 
     await env.YNAV_WORKER_KV.put(backupKey, JSON.stringify(backupPayload), {
         expirationTtl: BACKUP_TTL_SECONDS,
-        metadata: extractBackupMetadata(backupPayload)
+        metadata
     });
     await pruneOldBackups(env);
 
@@ -332,7 +345,7 @@ async function handleBackup(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleRestore(request: Request, env: Env): Promise<Response> {
-    const body = await parseJsonBody<{ backupKey?: string; deviceId?: string; expectedVersion?: number; expectedRevision?: string }>(request);
+    const body = await parseJsonBody<{ backupKey?: string; fingerprint?: string; deviceId?: string; expectedVersion?: number; expectedRevision?: string }>(request);
     if (!body) {
         return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: '请求体不是有效的 JSON' }, 400);
     }
@@ -359,6 +372,11 @@ async function handleRestore(request: Request, env: Env): Promise<Response> {
 
     const existingData = await loadCurrentData(env);
 
+    if (body.fingerprint !== undefined && (body.fingerprint !== await backupFingerprint(backupData)
+        || (existingData?.meta?.version ?? 0) !== body.expectedVersion
+        || (existingData?.meta?.revision ?? undefined) !== body.expectedRevision)) {
+        return jsonResponse({ success: false, error: 'Preview expired' }, 409);
+    }
     // 有云端数据时，恢复必须基于已知版本，避免覆盖更新。
     if (existingData) {
         const currentVersion = existingData.meta?.version ?? 0;
@@ -473,6 +491,8 @@ async function handleListBackups(env: Env): Promise<Response> {
 
         return {
             key: key.name,
+            name: keyMeta?.name,
+            note: keyMeta?.note,
             kind: key.name.startsWith(KV_RECOVERY_PREFIX) ? 'recovery' : getBackupTimestamp(key.name).startsWith('auto-') ? 'automatic' : undefined,
             apiVersion: getBackupApiVersion(key.name),
             timestamp: getBackupTimestamp(key.name),
@@ -546,11 +566,42 @@ export async function handleApiSync(request: Request, env: Env): Promise<Respons
                     canView: writeAuth.ok ? true : viewAuth.ok
                 });
             }
-            if (action === 'backups') {
+            if (action === 'backups' || action === 'previewBackup' || action === 'backupLinks') {
                 const writeAuth = await authenticateWritePassword(request, env);
                 if (!writeAuth.ok) {
                     if (writeAuth.rateLimited) return rateLimitResponse(writeAuth.retryAfterSeconds);
                     return jsonResponse({ success: false, apiVersion: SYNC_API_VERSION, error: 'Unauthorized' }, 401);
+                }
+                if (action === 'previewBackup' || action === 'backupLinks') {
+                    const key = url.searchParams.get('backupKey');
+                    if (!key || !isBackupKeyValid(key)) return jsonResponse({ success: false }, 400);
+                    const raw = await env.YNAV_WORKER_KV.get(key, 'json');
+                    if (!raw) return jsonResponse({ success: false }, 404);
+                    const target = validateSyncDataShape(raw);
+                    if (!target.ok) return jsonResponse({ success: false }, 400);
+                    if (action === 'backupLinks') {
+                        const { links, categories } = target.data;
+                        const groups = new Map(categories.map(c => [c.id, c]));
+                        const items = links.filter(link => link.categoryId !== '__private__').map(link => {
+                            const group = groups.get(link.categoryId ?? '');
+                            const parent = group?.parentId ? groups.get(group.parentId) : undefined;
+                            return {
+                                title: typeof link.title === 'string' ? link.title : '',
+                                url: link.url, categoryId: link.categoryId,
+                                description: link.description, note: link.note, tags: link.tags,
+                                icon: link.icon, iconTone: link.iconTone, routes: link.routes, pinned: link.pinned,
+                                hidden: Boolean(link.hidden || !group || group.hidden || (group.parentId && (!parent || parent.hidden)))
+                            };
+                        });
+                        return jsonResponse({ success: true, items });
+                    }
+                    const current = await loadCurrentData(env);
+                    try {
+                        const preview = restorePreview(current, target.data);
+                        return jsonResponse({ success: true, preview, fingerprint: await backupFingerprint(target.data) });
+                    } catch {
+                        return jsonResponse({ success: false }, 422);
+                    }
                 }
                 return await handleListBackups(env);
             }

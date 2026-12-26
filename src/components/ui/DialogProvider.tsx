@@ -157,7 +157,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               </div>
             </div>
 
-            <div className="px-6 py-5 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">
+            <div className="max-h-[50dvh] overflow-y-auto px-6 py-5 text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">
               {confirmState.options.message}
             </div>
 

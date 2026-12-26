@@ -45,6 +45,8 @@ jobs:
 
   deploy:
     name: Deploy nav and verify production
+    outputs:
+      verified: ${{ steps.verify.outcome }}
     needs: check
     if: github.repository == 'wphhyan/Dataoer-Nav' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -96,6 +98,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: ./node_modules/.bin/wrangler deploy --config wrangler.local.toml --name nav > /dev/null 2>&1
       - name: Verify live version and asset hash
+        id: verify
         if: steps.config.outputs.ready == 'true'
         env:
           SITE_URL: ${{ secrets.SITE_URL }}
@@ -106,3 +109,55 @@ jobs:
           done
           echo "::error::Live verification failed after deployment"
           exit 1
+
+  release:
+    name: Publish versioned GitHub Release
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.deploy.outputs.verified == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare notes only for a version increase
+        id: notes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -eo pipefail
+          previous=$(git show "$BEFORE:package.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
+          version=$(node -p "require('./package.json').version")
+          if [[ "$version" == "$previous" ]]; then exit 0; fi
+          if [[ "$(printf '%s\n' "$previous" "$version" | sort -V | tail -1)" != "$version" ]]; then exit 0; fi
+          node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - name: Create release at the verified commit
+        if: steps.notes.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.notes.outputs.tag }}
+        run: |
+          publish_release() {
+            local tag="$1" target="$2" notes="$3"
+            shift 3
+            if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+              if gh release view "$tag" > /dev/null; then return 0; fi
+              test "$(git rev-list -n 1 "refs/tags/$tag")" = "$target" || { echo "::error::Unexpected tag target for $tag"; exit 1; }
+            fi
+            gh release create "$tag" --target "$target" --title "Dataoer Nav $tag" --notes-file "$notes" "$@"
+          }
+          # Backfill the two previously deployed versions, without redeploying them.
+          if [[ "$TAG" == v0.11.0 ]]; then
+            for pair in v0.10.1:8aa29f3c98758a8c5a94520ae6401254885316e2 v0.10.2:2a61fa8c3d9812759aa07871a83dc7a5eef69b4f; do
+              tag=${pair%:*}
+              target=${pair#*:}
+              git merge-base --is-ancestor "$target" "$GITHUB_SHA"
+              node scripts/release-notes.mjs "$tag" > "$RUNNER_TEMP/$tag.md"
+              publish_release "$tag" "$target" "$RUNNER_TEMP/$tag.md" --latest=false
+            done
+          fi
+          publish_release "$TAG" "$GITHUB_SHA" "$RUNNER_TEMP/notes.md"

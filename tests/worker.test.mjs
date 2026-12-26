@@ -1645,3 +1645,76 @@ test('concurrent cloud writes keep one winner, daily backup and a recoverable re
     const v6 = recovery.find(backup => backup.version === 6);
     assert.equal((await env.YNAV_WORKER_KV.get(v6.key, 'json')).meta.revision, winner.meta.revision);
 });
+
+test('restore preview uses write password, returns only counts and rejects a changed target', async () => {
+    const key = 'ynav:backup:v1:2026-12-22T10-00-00Z';
+    const link = id => ({ id, title: id, url: 'https://example.com/' + id });
+    const current = { links: [link('old'), link('both')], categories: [], meta: { version: 3, revision: 'rev' } };
+    const backup = { links: [link('new'), { ...link('both'), note: 'private' }], categories: [{ id: 'a', name: 'A' }],
+        aiConfig: { apiKey: 'private' }, privateVault: 'private', meta: { version: 2 } };
+    const env = makeEnv({ kvEntries: {
+        'ynav:data:v1': { value: JSON.stringify(current) }, [key]: { value: JSON.stringify(backup) }
+    }});
+    const api = 'https://nav.example.com/api/v1/sync?action=';
+    const headers = { 'X-Sync-Password': 'sync-pass', 'Content-Type': 'application/json' };
+    const preview = (id, auth = headers) => worker.fetch(new Request(api + 'previewBackup&backupKey=' + encodeURIComponent(id), { headers: auth }), env, mockCtx);
+    assert.equal((await preview(key, {})).status, 401);
+    assert.equal((await preview('ynav:data:v1')).status, 400);
+    assert.equal((await preview(key + '-expired')).status, 404);
+    const response = await preview(key);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.json();
+    assert.equal(JSON.stringify(body).includes('private'), false);
+    assert.deepEqual(body.preview.links, { before: 2, after: 2, added: 1, removed: 1, changed: 1 });
+    assert.equal(body.preview.categories.added, 1);
+    assert.equal(body.preview.settingsChanged, true);
+    assert.equal(body.preview.vaultChanged, true);
+    assert.match(body.fingerprint, /^[a-f0-9]{64}$/);
+    const restore = () => worker.fetch(new Request(api + 'restore', { method: 'POST', headers,
+        body: JSON.stringify({ backupKey: key, expectedVersion: 3, expectedRevision: 'rev', fingerprint: body.fingerprint })
+    }), env, mockCtx);
+    await env.YNAV_WORKER_KV.put(key, JSON.stringify({ ...backup, links: [] }));
+    assert.equal((await restore()).status, 409);
+    assert.deepEqual(await env.YNAV_WORKER_KV.get('ynav:data:v1', 'json'), current);
+    await env.YNAV_WORKER_KV.put(key, JSON.stringify(backup));
+    assert.equal((await restore()).status, 200);
+});
+
+test('backup labels stay in metadata and single bookmark recovery excludes private data and settings', async () => {
+    const env = makeEnv();
+    const api = 'https://nav.example.com/api/v1/sync?action=';
+    const headers = { 'X-Sync-Password': 'sync-pass', 'Content-Type': 'application/json' };
+    const data = {
+        links: [
+            { id: 'old', title: 'One', url: 'https://example.com', categoryId: 'child', note: 'bookmark note', extra: 'secret' },
+            { id: 'private', title: 'secret', url: 'https://private.example', categoryId: '__private__' }
+        ],
+        categories: [{ id: 'parent', name: 'P', hidden: true }, { id: 'child', name: 'C', parentId: 'parent' }],
+        privateVault: 'secret', aiConfig: { apiKey: 'secret' }, meta: { version: 1 }
+    };
+    const save = label => worker.fetch(new Request(api + 'backup', {
+        method: 'POST', headers, body: JSON.stringify({ data, ...label })
+    }), env, mockCtx);
+    for (const label of [{ name: 'a'.repeat(41) }, { note: 'a'.repeat(161) }, { name: {} }, { note: false }]) {
+        assert.equal((await save(label)).status, 400);
+    }
+    const { backupKey } = await (await save({ name: '  Before import  ', note: '  已核对  ' })).json();
+    assert.deepEqual(await env.YNAV_WORKER_KV.get(backupKey, 'json'), data);
+    const list = await (await worker.fetch(new Request(api + 'backups', { headers }), env, mockCtx)).json();
+    assert.equal(list.backups.length, 1);
+    assert.equal(list.backups[0].name, 'Before import');
+    assert.equal(list.backups[0].note, '已核对');
+    const get = (key, auth) => worker.fetch(new Request(api + 'backupLinks&backupKey=' + encodeURIComponent(key), { headers: auth }), env, mockCtx);
+    assert.equal((await get(backupKey, {})).status, 401);
+    assert.equal((await get(backupKey, { 'X-View-Password': 'view-pass' })).status, 401);
+    assert.equal((await get('ynav:data:v1', headers)).status, 400);
+    const response = await get(backupKey, headers);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const body = await response.json();
+    assert.equal(body.items.length, 1);
+    assert.equal(body.items[0].hidden, true);
+    assert.equal(body.items[0].note, 'bookmark note');
+    assert.equal(body.items[0].id, undefined);
+    assert.equal(JSON.stringify(body).includes('secret'), false);
+    assert.equal(await env.YNAV_WORKER_KV.get('ynav:data:v1'), null);
+});

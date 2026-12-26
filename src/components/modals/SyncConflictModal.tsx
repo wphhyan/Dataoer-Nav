@@ -3,13 +3,14 @@
  *
  * 当检测到云端数据版本与本地不一致时弹出：
  * - 展示本地 / 云端版本信息与差异摘要（新增 / 删除 / 修改）
- * - 支持使用本地版本、使用云端版本、或合并两版（同 id 以本地为准）
+ * - 支持使用本地版本、使用云端版本、或合并两版（同 id 默认以本地为准）
  * - 解决前由 useCloudSync 自动把被覆盖的一侧存入云端备份
  */
 
 import React, { useMemo } from 'react';
 import { X, CloudOff, Smartphone, AlertTriangle, Clock, Link2, FolderOpen, Cpu, GitMerge } from 'lucide-react';
 import { SyncConflict } from '../../types';
+import ConflictDetails from './ConflictDetails';
 import { diffConflict } from '../../utils/syncDiff';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useI18n } from '../../i18n';
@@ -17,7 +18,7 @@ import { useI18n } from '../../i18n';
 interface SyncConflictModalProps {
     isOpen: boolean;
     conflict: SyncConflict | null;
-    onResolve: (choice: 'local' | 'remote' | 'merge') => Promise<void>;
+    onResolve: (choice: 'local' | 'remote' | 'merge', cloudFields?: ReadonlySet<string>) => Promise<void>;
     onClose: () => void;
     closeOnBackdrop?: boolean;
 }
@@ -32,10 +33,12 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
     const { t, language } = useI18n();
     const [busy, setBusy] = React.useState(false);
     const onClose = () => { if (!busy) close(); };
+    const [selected, setSelected] = React.useState<{ conflict: SyncConflict; keys: Set<string> }>();
+    const keys = selected && selected.conflict === conflict ? selected.keys : new Set<string>();
     const onResolve = async (choice: 'local' | 'remote' | 'merge') => {
         if (busy) return;
         setBusy(true);
-        try { await resolve(choice); } finally { setBusy(false); }
+        try { await resolve(choice, choice === 'merge' ? keys : undefined); } finally { setBusy(false); }
     };
     const dialogRef = useFocusTrap<HTMLDivElement>(isOpen && Boolean(conflict), onClose);
     const diff = useMemo(() => (conflict ? diffConflict(conflict) : null), [conflict]);
@@ -80,12 +83,6 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
     const localDeviceLabel = formatDeviceLabel(localDeviceId);
     const remoteDeviceLabel = formatDeviceLabel(remoteDeviceId);
     const isLocalNewer = (localTime || 0) > (remoteTime || 0);
-
-    const linkChangeList = diff ? [
-        ...diff.links.added.slice(0, 4).map(link => ({ id: `a-${link.id}`, tag: t('syncConflict.localAdded'), title: link.title })),
-        ...diff.links.removed.slice(0, 4).map(link => ({ id: `r-${link.id}`, tag: t('syncConflict.localRemoved'), title: link.title })),
-        ...diff.links.changed.slice(0, 4).map(item => ({ id: `c-${item.after.id}`, tag: t('syncConflict.localChanged'), title: item.after.title }))
-    ].slice(0, 8) : [];
 
     const hasAnyDiff = Boolean(diff && diff.totalChanges > 0);
 
@@ -155,23 +152,8 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                                     {t('syncConflict.identical')}
                                 </div>
                             )}
-                            {linkChangeList.length > 0 && (
-                                <ul className="mt-2 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
-                                    {linkChangeList.map(item => (
-                                        <li key={item.id} className="flex items-center gap-2 min-w-0">
-                                            <span className="shrink-0 px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px]">
-                                                {item.tag}
-                                            </span>
-                                            <span className="truncate">{item.title}</span>
-                                        </li>
-                                    ))}
-                                    {diff.totalChanges > linkChangeList.length && (
-                                        <li className="text-slate-400 dark:text-slate-500">
-                                            {t('syncConflict.moreChanges', { count: diff.totalChanges - linkChangeList.length })}
-                                        </li>
-                                    )}
-                                </ul>
-                            )}
+                            {hasAnyDiff && <ConflictDetails diff={diff} conflict={conflict} selected={keys}
+                                disabled={busy} onChange={next => setSelected({ conflict, keys: next })} />}
                         </div>
                     </div>
                 )}
@@ -180,11 +162,10 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                 <div className="p-5 grid grid-cols-2 gap-4">
                     {/* Local Version */}
                     <div
-                        className={`relative p-4 rounded-xl border-2 transition-all cursor-pointer hover:shadow-lg group ${isLocalNewer
+                        className={`relative p-4 rounded-xl border-2 transition-all group ${isLocalNewer
                                 ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
                                 : 'border-slate-200 dark:border-slate-600 hover:border-blue-400'
                             }`}
-                        onClick={() => onResolve('local')}
                     >
                         {isLocalNewer && (
                             <span className="absolute -top-2.5 left-4 px-2 py-0.5 text-xs font-medium bg-blue-500 text-white rounded-full">
@@ -229,11 +210,10 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
 
                     {/* Remote Version */}
                     <div
-                        className={`relative p-4 rounded-xl border-2 transition-all cursor-pointer hover:shadow-lg group ${!isLocalNewer
+                        className={`relative p-4 rounded-xl border-2 transition-all group ${!isLocalNewer
                                 ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
                                 : 'border-slate-200 dark:border-slate-600 hover:border-purple-400'
                             }`}
-                        onClick={() => onResolve('remote')}
                     >
                         {!isLocalNewer && (
                             <span className="absolute -top-2.5 left-4 px-2 py-0.5 text-xs font-medium bg-purple-500 text-white rounded-full">
@@ -285,7 +265,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                         className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors"
                     >
                         <GitMerge className="w-4 h-4" />
-                        {t('syncConflict.merge')}
+                        {keys.size ? t('syncConflict.mergeSelected', { count: keys.size }) : t('syncConflict.merge')}
                     </button>
                     <div className="p-3 rounded-lg bg-slate-100 dark:bg-slate-700/50 text-xs text-slate-500 dark:text-slate-400">
                         <strong>{t('syncConflict.tipLabel')}</strong>{t('syncConflict.tipBody')}

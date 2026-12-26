@@ -19,6 +19,7 @@ import {
     RECYCLE_BIN_MAX_ITEMS,
     appendToRecycleBin,
     pruneRecycleBin,
+    planRecycleRestore,
     removeRecycleEntry
 } from '../utils/recycleBin';
 
@@ -395,28 +396,15 @@ export const useDataStore = () => {
     }, [trashLinks]);
 
     const restoreRecycleEntries = useCallback((entryIds: string[]): number => {
-        const idSet = new Set(entryIds);
-        const entries = recycleBinRef.current.filter(item => idSet.has(item.id));
-        if (entries.length === 0) return 0;
-
-        persistRecycleBin(recycleBinRef.current.filter(item => !idSet.has(item.id)));
-        const currentLinks = linksRef.current;
         const currentCategories = categoriesRef.current;
-        const existingLinkIds = new Set(currentLinks.map(link => link.id));
-        const categoryIds = new Set(currentCategories.map(cat => cat.id));
-        const fallbackCategoryId = currentCategories.find(cat => cat.id === 'common')?.id
-            || currentCategories[0]?.id
-            || 'common';
-        const restoredLinks = entries
-            .filter(entry => !existingLinkIds.has(entry.link.id))
-            .map(entry => ({
-                ...entry.link,
-                categoryId: categoryIds.has(entry.link.categoryId) ? entry.link.categoryId : fallbackCategoryId
-            }));
-
-        if (restoredLinks.length > 0) {
-            updateData([...currentLinks, ...restoredLinks], currentCategories);
-        }
+        const { restored: restoredLinks, remaining, skipped } = planRecycleRestore(
+            recycleBinRef.current, entryIds, linksRef.current,
+            currentCategories.filter(c => c.id !== PRIVATE_CATEGORY_ID).map(c => c.id)
+        );
+        if (skipped) notify(translate('settings.data.keptEntries', undefined, { count: skipped }), 'warning');
+        if (!restoredLinks.length) return 0;
+        updateData([...linksRef.current, ...restoredLinks], currentCategories);
+        persistRecycleBin(remaining);
         notify(
             restoredLinks.length === 1
                 ? translate('dataStore.restoredOne', undefined, { title: restoredLinks[0].title })

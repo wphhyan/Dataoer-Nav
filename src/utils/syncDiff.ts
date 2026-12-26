@@ -3,7 +3,7 @@ import { Category, LinkItem, SyncConflict, YNavSyncData } from '../types';
 export interface ChangedItem<T> {
     before: T;
     after: T;
-    fields: string[];
+    fields: Array<keyof T & string>;
 }
 
 export interface CollectionDiff<T> {
@@ -45,7 +45,7 @@ function stableStringify(value: unknown): string {
 function diffCollections<T extends { id: string }>(
     local: T[] | undefined,
     remote: T[] | undefined,
-    fields: Array<keyof T>
+    fields: Array<keyof T & string>
 ): CollectionDiff<T> {
     const localList = Array.isArray(local) ? local : [];
     const remoteList = Array.isArray(remote) ? remote : [];
@@ -60,8 +60,8 @@ function diffCollections<T extends { id: string }>(
         const remoteItem = remoteMap.get(localItem.id);
         if (!remoteItem) continue;
         const changedFields = fields.filter(field => (
-            stableStringify((localItem as any)[field]) !== stableStringify((remoteItem as any)[field])
-        )) as string[];
+            stableStringify(localItem[field]) !== stableStringify(remoteItem[field])
+        ));
         if (changedFields.length > 0) {
             changed.push({ before: remoteItem, after: localItem, fields: changedFields });
         }
@@ -86,11 +86,29 @@ export function diffConflict(conflict: SyncConflict): SyncDiffSummary {
     return diffSyncData(conflict.localData, conflict.remoteData);
 }
 
-/**
- * 合并本地与云端：按 id 取并集，重复 id 以本地为准（本地优先），
- * 仅存在于云端的链接 / 分类补入结果。其余配置沿用本地。
- */
-export function mergeSyncData(localData: YNavSyncData, remoteData: YNavSyncData): YNavSyncData {
+// Selective merges may replace fields on both sides. Back up both before changing either.
+export async function backupConflict(
+    conflict: SyncConflict,
+    choice: 'local' | 'remote' | 'merge',
+    cloudFields: ReadonlySet<string> | undefined,
+    save: (data: Omit<YNavSyncData, 'meta'>) => Promise<boolean>,
+    isCurrent: () => boolean
+): Promise<boolean> {
+    const { localData, remoteData } = conflict;
+    const snapshots = choice === 'merge' && cloudFields?.size
+        ? [localData, remoteData]
+        : [choice === 'remote' ? localData : remoteData];
+    for (const snapshot of snapshots) {
+        const { meta: _meta, ...payload } = snapshot;
+        if (!await save(payload) || !isCurrent()) return false;
+    }
+    return true;
+}
+
+export const selectableFields = ['title', 'url', 'description', 'note', 'tags', 'routes'] as const;
+export const fieldKey = (id: string, field: string) => JSON.stringify([id, field]);
+
+export function mergeSyncData(localData: YNavSyncData, remoteData: YNavSyncData, cloudFields?: ReadonlySet<string>): YNavSyncData {
     const mergeById = <T extends { id: string }>(local: T[] | undefined, remote: T[] | undefined): T[] => {
         const result: T[] = [];
         const seen = new Set<string>();
@@ -106,9 +124,24 @@ export function mergeSyncData(localData: YNavSyncData, remoteData: YNavSyncData)
         return result;
     };
 
+    const links = mergeById(localData.links, remoteData.links);
+    if (cloudFields?.size) {
+        const remote = new Map(remoteData.links.map(item => [item.id, item]));
+        for (let i = 0; i < localData.links.length; i++) {
+            const local = links[i];
+            const other = remote.get(local.id);
+            if (!other) continue;
+            for (const field of selectableFields) {
+                if (!cloudFields.has(fieldKey(local.id, field))) continue;
+                if (links[i] === local) links[i] = { ...local };
+                if (other[field] === undefined) delete links[i][field];
+                else Object.assign(links[i], { [field]: other[field] });
+            }
+        }
+    }
     return {
         ...localData,
-        links: mergeById(localData.links, remoteData.links),
+        links,
         categories: mergeById(localData.categories, remoteData.categories),
         meta: {
             ...localData.meta,

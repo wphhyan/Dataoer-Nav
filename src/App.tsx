@@ -84,7 +84,6 @@ function App() {
     trashLinks,
     applyOrganizerLinks,
     recycleBin,
-    restoreFromRecycleBin,
     restoreRecycleEntries,
     deleteRecycleEntry,
     emptyRecycleBin,
@@ -1309,6 +1308,18 @@ function App() {
               setIsImportModalOpen(true);
             }}
             onOpenExport={() => setIsExportModalOpen(true)}
+            onRecoverLink={link => {
+              if (!ensureEditable(t('settings.data.copyLink'))) return false;
+              const target = categories.find(c => c.id === link.categoryId && c.id !== PRIVATE_CATEGORY_ID)
+                ?? categories.find(c => c.id === 'common')
+                ?? categories.find(c => c.id !== PRIVATE_CATEGORY_ID);
+              if (!target) {
+                notify(t('settings.data.noTarget'), 'warning');
+                return false;
+              }
+              addLink({ ...link, categoryId: target.id });
+              return true;
+            }}
             onCreateBackup={handleCreateBackup}
             onRestoreBackup={handleRestoreBackup}
             onDeleteBackup={handleDeleteBackup}
@@ -1330,7 +1341,9 @@ function App() {
             onRetryOutbox={handleRetryOutbox}
             onDiscardOutbox={() => { void handleDiscardOutbox(); }}
             recycleBin={recycleBin}
-            onRestoreRecycleEntry={restoreFromRecycleBin}
+            onRestoreRecycleEntry={ids => {
+              if (ensureEditable(t('settings.data.restoreLink'))) restoreRecycleEntries(ids);
+            }}
             onDeleteRecycleEntry={deleteRecycleEntry}
             onEmptyRecycleBin={emptyRecycleBin}
             webmasterUnlocked={webmasterUnlocked}

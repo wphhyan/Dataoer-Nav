@@ -55,6 +55,8 @@ export interface NetworkRouteRule {
   routeName: string;
 }
 
+export interface BackupLabel { name?: string; note?: string }
+
 export interface LinkItem {
   id: string;
   title: string;

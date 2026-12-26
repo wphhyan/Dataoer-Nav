@@ -450,3 +450,63 @@ test('IndexedDB restores a migrated bookmark snapshot and activity history survi
   await settingsDialog.getByText('操作历史', { exact: true }).click();
   await expect(settingsDialog.getByRole('listitem').filter({ hasText: /添加书签.*1/ })).toBeVisible();
 });
+
+test('selective merge keeps local title and chooses the cloud URL after backing up both versions', async ({ page }) => {
+  const server = await setupSync(page);
+  await page.goto('/');
+  await expect.poll(() => server.pulls()).toBe(1);
+  const url = 'https://example.com/updated';
+  server.restoreRemoteBackup([{ ...initialData.links[0], title: 'Cloud title', url }]);
+  await addLink(page, 'Local addition', 'local-only');
+  const dialog = page.getByRole('dialog', { name: /冲突/ });
+  await dialog.getByText(/查看逐项差异/).click({ timeout: 10000 });
+  await dialog.getByRole('checkbox', { name: 'Original link 的网址采用云端值' }).check();
+  await dialog.getByRole('button', { name: /合并两版，采用 1 个云端字段/ }).click();
+  await expect.poll(() => server.writes()).toBe(1);
+  expect(server.backups).toHaveLength(2);
+  expect(server.cloud().links.find(link => link.id === 'original')).toMatchObject({ title: 'Original link', url });
+  expect(hasCloudLink(server, 'Local addition')).toBe(true);
+});
+
+test('restore a single backup bookmark as a copy without replacing the cloud collection', async ({ page }) => {
+  const server = await setupSync(page);
+  const old = { ...initialData.links[0], title: 'Archive copy', url: 'https://example.com/archive' };
+  await page.route('**/sync?action=backups', route => route.fulfill({ json: {
+    success: true, backups: [{ key: 'ynav:backup:v1:example', name: 'Snapshot A', note: 'Before cleanup' }]
+  } }));
+  await page.route('**/sync?action=backupLinks*', route => route.fulfill({ json: { success: true, items: [old] } }));
+  await page.goto('/');
+  await expect.poll(() => server.pulls()).toBe(1);
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '设置' });
+  await dialog.getByRole('button', { name: '数据', exact: true }).click();
+  await expect(dialog.getByText('Before cleanup')).toBeVisible();
+  await dialog.getByRole('button', { name: '查找并恢复单条书签' }).click();
+  await dialog.getByRole('button', { name: '恢复为副本' }).click();
+  await expect.poll(() => hasCloudLink(server, 'Archive copy'), { timeout: 10000 }).toBe(true);
+  expect(hasCloudLink(server, 'Original link')).toBe(true);
+  expect(server.cloud().links.find(link => link.title === 'Archive copy')?.id).not.toBe('original');
+});
+
+test('recycle batch selection applies only to the visible results', async ({ page }) => {
+  const server = await setupSync(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('ynav_recycle_bin', JSON.stringify(['Jazz A', 'Jazz B', 'Pop'].map(title => ({
+      id: title, deletedAt: Date.now(),
+      link: { id: title, title, url: 'https://example.com/' + encodeURIComponent(title), categoryId: 'common', createdAt: 1 }
+    }))));
+  });
+  await page.goto('/');
+  await expect.poll(() => server.pulls()).toBe(1);
+  await page.getByRole('button', { name: '系统设置' }).first().click();
+  const dialog = page.getByRole('dialog', { name: '设置' });
+  await dialog.getByRole('button', { name: '数据', exact: true }).click();
+  await dialog.getByRole('checkbox', { name: '选择「Pop」' }).check();
+  await dialog.getByRole('searchbox', { name: '搜索标题、网址或标签' }).fill('jazz');
+  await dialog.getByRole('checkbox', { name: /全选结果（2）/ }).check();
+  await dialog.getByRole('button', { name: '恢复选中（2）' }).click();
+  await expect.poll(() => hasCloudLink(server, 'Jazz B'), { timeout: 10000 }).toBe(true);
+  expect(hasCloudLink(server, 'Jazz A')).toBe(true);
+  expect(hasCloudLink(server, 'Pop')).toBe(false);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ynav_recycle_bin') || '[]').map((entry: {id: string}) => entry.id))).toEqual(['Pop']);
+});

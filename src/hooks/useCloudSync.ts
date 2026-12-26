@@ -1,6 +1,8 @@
+import { backupConflict } from '../utils/syncDiff';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   AIConfig,
+  BackupLabel,
   Category,
   ExternalSearchSource,
   LinkItem,
@@ -15,6 +17,7 @@ import { DialogContextValue } from '../components/ui/DialogProvider';
 import { prepareAIConfigForCloudSync } from './useConfig';
 import { useSyncEngine, buildSyncData } from './useSyncEngine';
 import {
+  SYNC_API_ENDPOINT,
   SYNC_META_KEY,
   SYNC_PASSWORD_KEY,
   VIEW_PASSWORD_KEY,
@@ -24,7 +27,8 @@ import { safeGetJsonStorage, safeSetJsonStorage } from '../utils/storage';
 import { getStoredCredential, removeStoredCredential, setStoredCredential } from '../utils/credentialStorage';
 import { recordChangeLog } from '../utils/changeLog';
 import { translate } from '../i18n';
-import { getSyncRetryDelay, isRetryableSyncStatus } from '../utils/syncTransport';
+import { buildAuthHeaders } from '../utils/authHeaders';
+import { fetchSyncJson, getSyncRetryDelay, isRetryableSyncStatus } from '../utils/syncTransport';
 
 interface UseCloudSyncOptions {
   isLoaded: boolean;
@@ -407,13 +411,12 @@ export function useCloudSync({
   const resolvingRef = useRef(false);
   const activeConflict = useRef(currentConflict);
   activeConflict.current = currentConflict;
-  const handleResolveConflict = useCallback(async (choice: 'local' | 'remote' | 'merge') => {
+  const handleResolveConflict = useCallback(async (choice: 'local' | 'remote' | 'merge', cloudFields?: ReadonlySet<string>) => {
     if (!currentConflict || resolvingRef.current || !ensureEditable(translate('cloudSync.actionRetry'))) return;
     resolvingRef.current = true;
     try {
-      const overwritten = choice === 'remote' ? currentConflict.localData : currentConflict.remoteData;
-      const { meta: _meta, ...payload } = overwritten;
-      const backedUp = await createBackup(payload);
+      const backedUp = await backupConflict(currentConflict, choice, cloudFields, createBackup,
+        () => currentConflict === activeConflict.current);
       if (currentConflict !== activeConflict.current) return;
       if (!backedUp) {
         notify(translate('cloudSync.autoBackupFailed'), 'warning');
@@ -421,7 +424,7 @@ export function useCloudSync({
       }
       notify(translate('cloudSync.autoBackupDone'), 'info');
       if (choice !== 'remote') suppressNextAutoSyncRef.current = true;
-      resolveSyncConflict(choice);
+      resolveSyncConflict(choice, cloudFields);
       setSyncConflictOpen(false);
     } finally {
       resolvingRef.current = false;
@@ -435,9 +438,9 @@ export function useCloudSync({
     else await pushToCloud(buildCurrentSyncData());
   }, [buildCurrentSyncData, pushToCloud, ensureEditable, currentConflict, needsUnlock, initialPullAttempts, checkCloudData, getPendingOutbox, retryOutbox]);
 
-  const handleCreateBackup = useCallback(async () => {
+  const handleCreateBackup = useCallback(async (label?: BackupLabel) => {
     if (!ensureEditable(translate('cloudSync.actionCreateBackup'))) return false;
-    const success = await createBackup(buildCurrentSyncData());
+    const success = await createBackup(buildCurrentSyncData(), label);
     if (success) {
       notify(translate('cloudSync.backupCreated'), 'success');
     } else {
@@ -542,16 +545,48 @@ export function useCloudSync({
 
   const handleRestoreBackup = useCallback(async (backupKey: string) => {
     if (!ensureEditable(translate('cloudSync.actionRestoreBackup'))) return false;
+    if (currentConflict || getPendingOutbox()) {
+      notify(translate('syncEngine.restorePending'), 'warning');
+      return false;
+    }
+    const base = getLocalSyncMeta();
+    const snapshot = currentDataRef.current;
+    const result = await fetchSyncJson(
+      `${SYNC_API_ENDPOINT}?action=previewBackup&backupKey=${encodeURIComponent(backupKey)}`,
+      { headers: buildAuthHeaders({}), cache: 'no-store' }
+    ).catch(() => null);
+    const preview = result?.result?.preview;
+    const fingerprint = result?.result?.fingerprint;
+    if (!result?.response.ok || !result.result?.success || !preview?.links || !preview.categories
+        || typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) {
+      notify(translate('cloudSync.previewFailed'), 'error');
+      return false;
+    }
+    const stale = () => currentDataRef.current !== snapshot || getLocalSyncMeta() !== base
+      || preview.version !== (base?.version ?? 0) || preview.revision !== (base?.revision ?? null);
+    if (stale()) {
+      notify(translate('syncEngine.restoreVersionChanged'), 'warning');
+      return false;
+    }
     const confirmed = await confirm({
-      title: translate('cloudSync.restoreConfirmTitle'),
-      message: translate('cloudSync.restoreConfirmMessage'),
+      title: translate('cloudSync.previewTitle'),
+      message: [
+        translate('cloudSync.previewLinks', undefined, preview.links),
+        translate('cloudSync.previewCategories', undefined, preview.categories),
+        preview.settingsChanged && translate('cloudSync.previewSettings'),
+        preview.vaultChanged && translate('cloudSync.previewVault'),
+        translate('cloudSync.restoreConfirmMessage')
+      ].filter(Boolean).join('\n\n'),
       confirmText: translate('settings.data.restore'),
       cancelText: translate('common.cancel'),
       variant: 'danger'
     });
     if (!confirmed) return false;
-
-    const restoredData = await restoreBackup(backupKey);
+    if (stale()) {
+      notify(translate('syncEngine.restoreVersionChanged'), 'warning');
+      return false;
+    }
+    const restoredData = await restoreBackup(backupKey, fingerprint);
     if (!restoredData) return false;
     recordChangeLog({ action: 'restore', summary: '' });
     if (!getPendingOutbox()) {
@@ -559,7 +594,7 @@ export function useCloudSync({
       notify(translate('cloudSync.restoreSuccess'), 'success');
     }
     return true;
-  }, [ensureEditable, confirm, restoreBackup, getPendingOutbox, handleSyncComplete, notify]);
+  }, [ensureEditable, confirm, restoreBackup, getPendingOutbox, handleSyncComplete, notify, currentConflict, getLocalSyncMeta]);
 
   const handleDeleteBackup = useCallback(async (backupKey: string) => {
     if (!ensureEditable(translate('cloudSync.actionDeleteBackup'))) return false;

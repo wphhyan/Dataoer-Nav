@@ -3,6 +3,8 @@
  */
 
 export type BackupKeyMetadata = {
+    name?: string;
+    note?: string;
     deviceId?: string;
     updatedAt?: number;
     version?: number;

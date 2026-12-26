@@ -78,6 +78,9 @@ test('all static t()/translate() keys referenced in src exist in both dictionari
 test('dynamic settings keys resolve in both languages', () => {
     const { zh, en } = readMessages();
     const dynamicKeys = [
+        ...['bookmark', 'category', 'localChanged', 'onlyLocal', 'onlyRemote'].map(k => `syncConflict.${k}`),
+        ...['title', 'url', 'categoryId', 'description', 'note', 'icon', 'iconTone', 'hidden', 'pinned',
+            'tags', 'routes', 'order', 'pinnedOrder', 'name', 'parentId'].map(k => `syncConflict.field.${k}`),
         ...['hd-icons', 'dashboard-icons', 'selfhst', 'iconify'].flatMap((id) => [
             `settings.icons.builtin.${id}.name`,
             `settings.icons.builtin.${id}.description`

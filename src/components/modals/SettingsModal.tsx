@@ -1,3 +1,5 @@
+import type { BackupLabel } from '../../types';
+import type { BackupLink } from '../../utils/backupLinks';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { X, Save, Bot, Globe, Palette, Database, Shapes, Puzzle, Loader2 } from 'lucide-react';
 import { AIConfig, Category, LinkItem, SiteSettings, SyncStatus } from '../../types';
@@ -42,7 +44,8 @@ interface SettingsModalProps {
   onOpenAIBatchOrganize?: () => void;
   onOpenImport: () => void;
   onOpenExport: () => void;
-  onCreateBackup: () => Promise<boolean>;
+  onCreateBackup: (label?: BackupLabel) => Promise<boolean>;
+  onRecoverLink: (link: BackupLink) => boolean;
   onRestoreBackup: (backupKey: string) => Promise<boolean>;
   onDeleteBackup: (backupKey: string) => Promise<boolean>;
   onSyncPasswordChange: (password: string) => void;
@@ -63,7 +66,7 @@ interface SettingsModalProps {
   onRetryOutbox?: () => void | Promise<unknown>;
   onDiscardOutbox?: () => void;
   recycleBin?: RecycleBinEntry[];
-  onRestoreRecycleEntry?: (entryId: string) => void;
+  onRestoreRecycleEntry?: (entryIds: string[]) => void;
   onDeleteRecycleEntry?: (entryId: string) => void;
   onEmptyRecycleBin?: () => void;
   webmasterUnlocked?: boolean;
@@ -85,6 +88,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenAIBatchOrganize,
   onOpenImport,
   onOpenExport,
+  onRecoverLink,
   onCreateBackup,
   onRestoreBackup,
   onDeleteBackup,
@@ -282,6 +286,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 onOpenImport={onOpenImport}
                 onOpenExport={onOpenExport}
                 onClose={onClose}
+                onRecoverLink={onRecoverLink}
                 onCreateBackup={onCreateBackup}
                 onRestoreBackup={onRestoreBackup}
                 onDeleteBackup={onDeleteBackup}

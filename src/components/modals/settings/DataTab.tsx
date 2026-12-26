@@ -1,3 +1,5 @@
+import type { BackupLabel } from '../../../types';
+import type { BackupLink } from '../../../utils/backupLinks';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Database, Upload, Download, HardDrive } from 'lucide-react';
 import { SiteSettings, SyncStatus } from '../../../types';
@@ -25,7 +27,8 @@ interface DataTabProps {
     onOpenImport: () => void;
     onOpenExport: () => void;
     onClose: () => void;
-    onCreateBackup: () => Promise<boolean>;
+    onCreateBackup: (label?: BackupLabel) => Promise<boolean>;
+    onRecoverLink: (link: BackupLink) => boolean;
     onRestoreBackup: (backupKey: string) => Promise<boolean>;
     onDeleteBackup: (backupKey: string) => Promise<boolean>;
     onSyncPasswordChange: (password: string) => void;
@@ -46,7 +49,7 @@ interface DataTabProps {
     onRetryOutbox?: () => void | Promise<unknown>;
     onDiscardOutbox?: () => void;
     recycleBin?: RecycleBinEntry[];
-    onRestoreRecycleEntry?: (entryId: string) => void;
+    onRestoreRecycleEntry?: (entryIds: string[]) => void;
     onDeleteRecycleEntry?: (entryId: string) => void;
     onEmptyRecycleBin?: () => void;
     readOnly?: boolean;
@@ -60,6 +63,7 @@ const DataTab: React.FC<DataTabProps> = ({
     onOpenImport,
     onOpenExport,
     onClose,
+    onRecoverLink,
     onCreateBackup,
     onRestoreBackup,
     onDeleteBackup,
@@ -214,16 +218,16 @@ const DataTab: React.FC<DataTabProps> = ({
     const passwordRequired = authInfo?.passwordRequired ?? false;
     const canViewHidden = authInfo?.canView ?? false;
     const viewPasswordRequired = authInfo?.viewPasswordRequired ?? false;
-    const isAdmin = canWrite && (!isWebmaster || webmasterUnlocked);
+    const isAdmin = !readOnly && canWrite && (!isWebmaster || webmasterUnlocked);
 
     useEffect(() => {
-        if (!canWrite) {
+        if (!isAdmin) {
             setBackups([]);
             setBackupError(null);
             return;
         }
         fetchBackups();
-    }, [fetchBackups, canWrite]);
+    }, [fetchBackups, isAdmin]);
 
     useEffect(() => {
         fetchRemoteInfo();
@@ -299,11 +303,12 @@ const DataTab: React.FC<DataTabProps> = ({
                 />
 
                 <BackupListCard
-                    backups={backups}
+                    backups={isAdmin ? backups : []}
                     isLoadingBackups={isLoadingBackups}
                     backupError={backupError}
                     canWrite={canWrite}
                     isAdmin={isAdmin}
+                    onRecoverLink={onRecoverLink}
                     onCreateBackup={onCreateBackup}
                     onRestoreBackup={onRestoreBackup}
                     onDeleteBackup={onDeleteBackup}
@@ -315,7 +320,7 @@ const DataTab: React.FC<DataTabProps> = ({
                 <RecycleBinCard
                     entries={recycleBin ?? []}
                     readOnly={readOnly}
-                    onRestore={(entryId) => onRestoreRecycleEntry?.(entryId)}
+                    onRestore={(ids) => onRestoreRecycleEntry?.(ids)}
                     onDeleteEntry={(entryId) => onDeleteRecycleEntry?.(entryId)}
                     onEmpty={() => onEmptyRecycleBin?.()}
                 />

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { matchesBookmark } from '../../../../utils/backupLinks';
 import { ArchiveRestore, X } from 'lucide-react';
 import { RecycleBinEntry } from '../../../../utils/recycleBin';
 import { useDialog } from '../../../ui/DialogProvider';
@@ -7,7 +8,7 @@ import { useI18n } from '../../../../i18n';
 interface RecycleBinCardProps {
     entries: RecycleBinEntry[];
     readOnly?: boolean;
-    onRestore: (entryId: string) => void;
+    onRestore: (entryIds: string[]) => void;
     onDeleteEntry: (entryId: string) => void;
     onEmpty: () => void;
 }
@@ -21,6 +22,12 @@ const RecycleBinCard: React.FC<RecycleBinCardProps> = ({
 }) => {
     const { t } = useI18n();
     const { confirm, notify } = useDialog();
+
+    const [query, setQuery] = useState('');
+    const [selected, setSelected] = useState(new Set<string>());
+    const visible = entries.filter(entry => matchesBookmark(entry.link, query));
+    const chosen = visible.filter(entry => selected.has(entry.id)).map(entry => entry.id);
+    const allSelected = visible.length > 0 && visible.length === chosen.length;
 
     const handleEmpty = async () => {
         if (readOnly || entries.length === 0) return;
@@ -77,17 +84,42 @@ const RecycleBinCard: React.FC<RecycleBinCardProps> = ({
                 {t('settings.data.recycleHint')}
             </p>
 
-            {entries.length === 0 ? (
+            {entries.length > 0 && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                <input type="search" value={query} aria-label={t('settings.data.searchLinks')}
+                    placeholder={t('settings.data.searchLinks')}
+                    className="min-w-0 flex-1 basis-40 rounded-lg border border-slate-200 bg-transparent px-3 py-2 dark:border-slate-600"
+                    onChange={e => { setQuery(e.target.value); setSelected(new Set()); }} />
+                {!readOnly && visible.length > 0 && <>
+                    <label className="inline-flex items-center gap-1">
+                        <input type="checkbox" checked={allSelected}
+                            onChange={() => setSelected(new Set(allSelected ? [] : visible.map(entry => entry.id)))} />
+                        {t('settings.data.selectMatches', { count: visible.length })}
+                    </label>
+                    <button type="button" disabled={!chosen.length} className="rounded-lg bg-accent px-3 py-2 text-white disabled:opacity-40"
+                        onClick={() => { onRestore(chosen); setSelected(new Set()); }}>
+                        {t('settings.data.batchRestore', { count: chosen.length })}
+                    </button>
+                </>}
+            </div>}
+            {visible.length === 0 ? (
                 <div className="mt-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 px-3 py-4 text-center text-xs text-slate-400 dark:text-slate-500">
-                    {t('settings.data.recycleEmpty')}
+                    {t(entries.length ? 'settings.data.noMatches' : 'settings.data.recycleEmpty')}
                 </div>
             ) : (
                 <div className="mt-3 space-y-2 max-h-52 overflow-y-auto pr-1 scrollbar-stable">
-                    {entries.map(entry => (
+                    {visible.map(entry => (
                         <div
                             key={entry.id}
                             className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2"
                         >
+                            {!readOnly && <input type="checkbox" checked={selected.has(entry.id)}
+                                aria-label={t('settings.data.selectEntry', { name: entry.link.title || entry.link.url })}
+                                onChange={event => {
+                                    const next = new Set(selected);
+                                    if (event.target.checked) next.add(entry.id);
+                                    else next.delete(entry.id);
+                                    setSelected(next);
+                                }} />}
                             <div className="min-w-0 flex-1">
                                 <div className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">
                                     {entry.link.title || entry.link.url}
@@ -100,7 +132,7 @@ const RecycleBinCard: React.FC<RecycleBinCardProps> = ({
                                 <div className="flex shrink-0 items-center gap-1">
                                     <button
                                         type="button"
-                                        onClick={() => onRestore(entry.id)}
+                                        onClick={() => onRestore([entry.id])}
                                         className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-accent hover:bg-accent/10 transition-colors"
                                         title={t('settings.data.restoreLink')}
                                     >

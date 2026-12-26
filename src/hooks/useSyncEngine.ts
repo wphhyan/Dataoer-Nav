@@ -10,6 +10,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import {
+    BackupLabel,
     YNavSyncData,
     SyncStatus,
     SyncConflict,
@@ -110,12 +111,12 @@ interface UseSyncEngineReturn {
     pullFromCloud: () => Promise<YNavSyncData | null>;
     pushToCloud: (data: Omit<YNavSyncData, 'meta'>, force?: boolean, preSerializedData?: string) => Promise<boolean>;
     schedulePush: (data: Omit<YNavSyncData, 'meta'>, preSerializedData?: string) => void;
-    createBackup: (data: Omit<YNavSyncData, 'meta'>) => Promise<boolean>;
-    restoreBackup: (backupKey: string) => Promise<YNavSyncData | null>;
+    createBackup: (data: Omit<YNavSyncData, 'meta'>, label?: BackupLabel) => Promise<boolean>;
+    restoreBackup: (backupKey: string, fingerprint: string) => Promise<YNavSyncData | null>;
     deleteBackup: (backupKey: string) => Promise<boolean>;
 
     // 冲突解决
-    resolveConflict: (choice: 'local' | 'remote' | 'merge') => void;
+    resolveConflict: (choice: 'local' | 'remote' | 'merge', cloudFields?: ReadonlySet<string>) => void;
     reportConflict: (conflict: SyncConflict) => void;
     currentConflict: SyncConflict | null;
 
@@ -471,7 +472,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
 
     // 创建备份
     const createBackup = useCallback(async (
-        data: Omit<YNavSyncData, 'meta'>
+        data: Omit<YNavSyncData, 'meta'>, label?: BackupLabel
     ): Promise<boolean> => {
         setSyncStatus('syncing');
 
@@ -492,7 +493,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
             const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=backup`, {
                 method: 'POST',
                 headers: getAuthHeaders(),
-                body: JSON.stringify({ data: syncData })
+                body: JSON.stringify({ data: syncData, name: label?.name, note: label?.note })
             });
 
             if (!response.ok || !result?.success) {
@@ -517,7 +518,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
     }, [getLocalSyncMeta, onError]);
 
     // 从备份恢复（服务端会创建回滚点，并校验版本冲突）
-    const restoreBackup = useCallback(async (backupKey: string): Promise<YNavSyncData | null> => {
+    const restoreBackup = useCallback(async (backupKey: string, fingerprint: string): Promise<YNavSyncData | null> => {
         if (outboxRef.current || inFlightRef.current || restoringRef.current || conflictRef.current) {
             notify(translate('syncEngine.restorePending'), 'warning');
             return null;
@@ -528,7 +529,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
         const expectedVersion = base?.version;
 
         try {
-            const payload = { backupKey, deviceId: getDeviceId(), expectedVersion, expectedRevision: base?.revision };
+            const payload = { backupKey, fingerprint, deviceId: getDeviceId(), expectedVersion: expectedVersion ?? 0, expectedRevision: base?.revision };
             const { response, result } = await fetchSyncJson(`${SYNC_API_ENDPOINT}?action=restore`, {
                 method: 'POST',
                 headers: getAuthHeaders(),
@@ -599,7 +600,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
     }, [onError]);
 
     // 解决冲突
-    const resolveConflict = useCallback((choice: 'local' | 'remote' | 'merge') => {
+    const resolveConflict = useCallback((choice: 'local' | 'remote' | 'merge', cloudFields?: ReadonlySet<string>) => {
         if (!currentConflict) return;
 
         const conflictToResolve = currentConflict;
@@ -614,7 +615,7 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
             onSyncComplete?.({ ...payload, meta: conflictToResolve.remoteData.meta });
             void pushToCloud(payload);
         } else if (choice === 'merge') {
-            const merged = mergeSyncData(conflictToResolve.localData, conflictToResolve.remoteData);
+            const merged = mergeSyncData(conflictToResolve.localData, conflictToResolve.remoteData, cloudFields);
             const { meta: _meta, ...payload } = merged;
             onSyncComplete?.({ ...payload, meta: conflictToResolve.remoteData.meta });
             void pushToCloud(payload);

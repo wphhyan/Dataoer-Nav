@@ -47,3 +47,28 @@ export function appendToRecycleBin(
 export function removeRecycleEntry(entries: RecycleBinEntry[], entryId: string): RecycleBinEntry[] {
     return entries.filter(entry => entry.id !== entryId);
 }
+
+export function planRecycleRestore(
+    entries: RecycleBinEntry[], requested: string[], current: LinkItem[], categoryIds: string[]
+) {
+    const selected = new Set(requested);
+    const used = new Set(current.map(link => link.id));
+    const categories = new Set(categoryIds);
+    const fallback = categories.has('common') ? 'common' : categoryIds[0];
+    const restored: LinkItem[] = [];
+    const remaining: RecycleBinEntry[] = [];
+    let skipped = 0;
+    for (const entry of entries) {
+        const link = entry.link;
+        if (!selected.has(entry.id)) {
+            remaining.push(entry);
+        } else if (used.has(link.id) || !fallback || link.categoryId === '__private__') {
+            remaining.push(entry);
+            skipped++;
+        } else {
+            used.add(link.id);
+            restored.push(categories.has(link.categoryId) ? link : { ...link, categoryId: fallback, hidden: true });
+        }
+    }
+    return { restored, remaining, skipped };
+}

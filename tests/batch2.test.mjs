@@ -211,3 +211,61 @@ test('health check helpers validate results, prune stale entries and skip ignore
     ];
     assert.deepEqual(selectLinksForHealthCheck(links, ['2']).map(l => l.id), ['1']);
 });
+
+test('field merge preserves unselected data and supports explicit removal of a note', async () => {
+    const { fieldKey } = await loadTsModule('src/utils/syncDiff.ts');
+    const local = { links: [makeLink({ title: 'A', note: 'local', hidden: true })], categories: [], privateVault: 'A', meta: {} };
+    const remote = { links: [makeLink({ title: 'B', tags: ['cloud'], hidden: false })], categories: [], privateVault: 'B', meta: {} };
+    const saved = structuredClone([local, remote]);
+    const keys = new Set(['tags', 'note', 'hidden', 'id'].map(field => fieldKey('l1', field)));
+    const result = mergeSyncData(local, remote, keys);
+    assert.deepEqual(result.links, [makeLink({ title: 'A', tags: ['cloud'], hidden: true })]);
+    assert.equal(result.privateVault, 'A');
+    assert.deepEqual([local, remote], saved);
+});
+
+test('selective merge stops on either backup failure or a superseded conflict', async () => {
+    const { backupConflict, fieldKey } = await loadTsModule('src/utils/syncDiff.ts');
+    const conflict = { localData: { links: ['A'], meta: {} }, remoteData: { links: ['B'], meta: {} } };
+    for (const [failAt, current, expected, calls] of [[1,true,false,1],[2,true,false,2],[0,false,false,1],[0,true,true,2]]) {
+        const seen = [];
+        const result = await backupConflict(conflict, 'merge', new Set([fieldKey('l1', 'tags')]), async data => {
+            seen.push(data);
+            return seen.length !== failAt;
+        }, () => current);
+        assert.equal(result, expected);
+        assert.deepEqual(seen, [{links:['A']}, {links:['B']}].slice(0, calls));
+    }
+});
+
+test('historical links are sanitized and searched without copying private or identifying fields', async () => {
+    const { readBackupLink, matchesBookmark } = await loadTsModule('src/utils/backupLinks.ts');
+    const link = readBackupLink(makeLink({ tags: [' HiFi ', 'hifi'], hidden: true, icon: 'javascript:alert(1)',
+        routes: [{ url: 'javascript:alert(1)', name: 'invalid' }], secret: 'secret' }));
+    assert.equal(link.id, undefined);
+    assert.equal(link.createdAt, undefined);
+    assert.equal(link.icon, undefined);
+    assert.equal(link.routes, undefined);
+    assert.equal(link.hidden, true);
+    assert.equal(link.secret, undefined);
+    assert.deepEqual(link.tags, ['HiFi']);
+    for (const query of ['hIfi', ' 微信 ', 'WEIXIN.QQ', '']) assert.ok(matchesBookmark(link, query));
+    assert.equal(matchesBookmark(link, 'secret'), false);
+    assert.equal(readBackupLink(makeLink({ categoryId: '__private__' })), null);
+    assert.equal(readBackupLink(makeLink({ url: 'javascript:alert(1)' })), null);
+});
+
+test('batch restore keeps conflicts and non-selected entries, and protects orphaned links', async () => {
+    const { planRecycleRestore } = await loadTsModule('src/utils/recycleBin.ts');
+    const entries = ['first', 'existing', 'orphan', 'other'].map(id => ({
+        id, link: makeLink({ id, categoryId: id === 'orphan' ? 'missing' : 'common' })
+    }));
+    const ids = ['first', 'existing', 'orphan'];
+    const plan = planRecycleRestore(entries, ids, [makeLink({ id: 'existing' })], ['common']);
+    assert.deepEqual(plan.remaining.map(e => e.id), ['existing', 'other']);
+    assert.deepEqual(plan.restored.map(l => l.id), ['first', 'orphan']);
+    assert.equal(plan.restored[1].categoryId, 'common');
+    assert.equal(plan.restored[1].hidden, true);
+    assert.equal(plan.skipped, 1);
+    assert.deepEqual(planRecycleRestore(entries, ids, [], []).remaining, entries);
+});

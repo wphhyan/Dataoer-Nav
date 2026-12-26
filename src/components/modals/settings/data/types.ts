@@ -3,6 +3,8 @@ import { getLanguage, translate, type Language } from '../../../../i18n';
 
 export interface BackupItem {
     key: string;
+    name?: string;
+    note?: string;
     kind?: 'recovery' | 'automatic';
     timestamp?: string;
     expiration?: number;
