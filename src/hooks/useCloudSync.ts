@@ -404,28 +404,29 @@ export function useCloudSync({
     };
   }, []);
 
+  const resolvingRef = useRef(false);
+  const activeConflict = useRef(currentConflict);
+  activeConflict.current = currentConflict;
   const handleResolveConflict = useCallback(async (choice: 'local' | 'remote' | 'merge') => {
-    if (!currentConflict) return;
-    // 解决前自动把即将被覆盖的一侧存入云端备份，避免误选后无法找回
-    if (!isReadOnly) {
+    if (!currentConflict || resolvingRef.current || !ensureEditable(translate('cloudSync.actionRetry'))) return;
+    resolvingRef.current = true;
+    try {
       const overwritten = choice === 'remote' ? currentConflict.localData : currentConflict.remoteData;
       const { meta: _meta, ...payload } = overwritten;
       const backedUp = await createBackup(payload);
-      if (backedUp) {
-        notify(translate('cloudSync.autoBackupDone'), 'info');
-      } else {
+      if (currentConflict !== activeConflict.current) return;
+      if (!backedUp) {
         notify(translate('cloudSync.autoBackupFailed'), 'warning');
+        return;
       }
+      notify(translate('cloudSync.autoBackupDone'), 'info');
+      if (choice !== 'remote') suppressNextAutoSyncRef.current = true;
+      resolveSyncConflict(choice);
+      setSyncConflictOpen(false);
+    } finally {
+      resolvingRef.current = false;
     }
-    if (choice === 'local' && currentConflict) {
-      suppressNextAutoSyncRef.current = true;
-    }
-    if (choice === 'merge') {
-      suppressNextAutoSyncRef.current = true;
-    }
-    resolveSyncConflict(choice);
-    setSyncConflictOpen(false);
-  }, [currentConflict, isReadOnly, createBackup, notify, resolveSyncConflict]);
+  }, [currentConflict, ensureEditable, createBackup, notify, resolveSyncConflict]);
 
   const handleManualSync = useCallback(async () => {
     if (!ensureEditable(translate('cloudSync.actionRetry')) || currentConflict || needsUnlock) return;

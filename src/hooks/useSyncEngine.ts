@@ -500,21 +500,21 @@ export function useSyncEngine(options: UseSyncEngineOptions): UseSyncEngineRetur
                     ? translate('syncEngine.authRequired')
                     : (result?.error || translate('syncEngine.backupFailed'));
                 setLastError(message);
-                setSyncStatus('error');
+                setSyncStatus(conflictRef.current ? 'conflict' : 'error');
                 onError?.(message);
                 return false;
             }
 
             setLastError(null);
-            setSyncStatus('synced');
+            setSyncStatus(conflictRef.current ? 'conflict' : outboxRef.current ? 'pending' : 'synced');
             return true;
         } catch (error: any) {
             setLastError(getNetworkErrorMessage(error));
-            setSyncStatus('error');
+            setSyncStatus(conflictRef.current ? 'conflict' : 'error');
             onError?.(getNetworkErrorMessage(error));
             return false;
         }
-    }, [onError]);
+    }, [getLocalSyncMeta, onError]);
 
     // 从备份恢复（服务端会创建回滚点，并校验版本冲突）
     const restoreBackup = useCallback(async (backupKey: string): Promise<YNavSyncData | null> => {

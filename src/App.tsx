@@ -1390,7 +1390,7 @@ function App() {
             if (!ensureEditable(translate('actions.sync'))) return;
             handleManualSync();
           }}
-          onManualPull={handleManualPull}
+          onManualPull={currentConflict ? () => setSyncConflictOpen(true) : handleManualPull}
         />
       </div>
 

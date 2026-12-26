@@ -17,7 +17,7 @@ import { useI18n } from '../../i18n';
 interface SyncConflictModalProps {
     isOpen: boolean;
     conflict: SyncConflict | null;
-    onResolve: (choice: 'local' | 'remote' | 'merge') => void;
+    onResolve: (choice: 'local' | 'remote' | 'merge') => Promise<void>;
     onClose: () => void;
     closeOnBackdrop?: boolean;
 }
@@ -25,11 +25,18 @@ interface SyncConflictModalProps {
 const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
     isOpen,
     conflict,
-    onResolve,
-    onClose,
+    onResolve: resolve,
+    onClose: close,
     closeOnBackdrop = true
 }) => {
     const { t, language } = useI18n();
+    const [busy, setBusy] = React.useState(false);
+    const onClose = () => { if (!busy) close(); };
+    const onResolve = async (choice: 'local' | 'remote' | 'merge') => {
+        if (busy) return;
+        setBusy(true);
+        try { await resolve(choice); } finally { setBusy(false); }
+    };
     const dialogRef = useFocusTrap<HTMLDivElement>(isOpen && Boolean(conflict), onClose);
     const diff = useMemo(() => (conflict ? diffConflict(conflict) : null), [conflict]);
 
@@ -106,11 +113,11 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                             {t('syncConflict.title')}
                         </h3>
                         <p className="text-sm text-slate-600 dark:text-slate-400">
-                            {t('syncConflict.subtitle')}
+                            {busy ? t('syncConflict.backingUp') : t('syncConflict.subtitle')}
                         </p>
                     </div>
                     <button
-                        type="button"
+                        type="button" disabled={busy}
                         onClick={onClose}
                         aria-label={t('syncConflict.close')}
                         className="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors"
@@ -209,7 +216,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                         </div>
 
                         <button
-                            type="button"
+                            type="button" disabled={busy}
                             className="mt-4 w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors group-hover:ring-2 ring-blue-400 ring-offset-2 dark:ring-offset-slate-800"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -258,7 +265,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                         </div>
 
                         <button
-                            type="button"
+                            type="button" disabled={busy}
                             className="mt-4 w-full py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition-colors group-hover:ring-2 ring-purple-400 ring-offset-2 dark:ring-offset-slate-800"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -273,7 +280,7 @@ const SyncConflictModal: React.FC<SyncConflictModalProps> = ({
                 {/* Merge + Footer hint */}
                 <div className="px-5 pb-5 space-y-3">
                     <button
-                        type="button"
+                        type="button" disabled={busy}
                         onClick={() => onResolve('merge')}
                         className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:border-accent/50 hover:text-accent transition-colors"
                     >
