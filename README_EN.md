@@ -34,16 +34,17 @@ See [performance checks](docs/PERFORMANCE.md#english) for benchmark and initial 
 
 ## Preview
 
-Captured in Chromium using synthetic bookmarks on the v1.0.0 release candidate. Open Smart navigation and Self-hosted services from the desktop toolbar or the More options menu on mobile.
+These v1.0.0 previews use sample bookmarks. Open Smart navigation and Self-hosted services from the desktop toolbar or the More options menu on mobile.
 
-![Desktop home with pinned links](docs/screenshots/v100-home.jpg)
+| Desktop · Home and pinned links | Mobile · Smart navigation |
+| :---: | :---: |
+| [![Desktop home with pinned links][desktop-preview]][desktop-preview] | [![Mobile smart folders and search filters][mobile-preview]][mobile-preview] |
+| [Full-size desktop image][desktop-preview] · [Original](docs/screenshots/v100-home.jpg) | [Full-size mobile image][mobile-preview] · [Original](docs/screenshots/v100-mobile.jpg) |
 
-<details>
-<summary>Mobile smart navigation</summary>
+[desktop-preview]: https://cdn.jsdelivr.net/gh/wphhyan/Dataoer-Nav@v1.0.0/docs/screenshots/v100-home.jpg
+[mobile-preview]: https://cdn.jsdelivr.net/gh/wphhyan/Dataoer-Nav@v1.0.0/docs/screenshots/v100-mobile.jpg
 
-<img src="docs/screenshots/v100-mobile.jpg" width="390" alt="Mobile smart folders and search filters">
-
-</details>
+Previews are served by jsDelivr. The [screenshots folder](docs/screenshots/) contains the originals and archived v0.5.2 screenshots.
 
 Before upgrading, finish syncing and create a backup. See [release checks and rollback](docs/RELEASE.md) and [NAS backup instructions](docs/NAS.md#english).
 
