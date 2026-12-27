@@ -34,16 +34,13 @@ Dataoer Nav 是一个运行在 Cloudflare Workers Static Assets 与 Cloudflare K
 
 ## 界面预览
 
-v1.0.0 候选版，使用 Chromium 和模拟书签拍摄。桌面端可在顶部工具栏打开智能导航和自建服务，手机端请打开「更多操作」。
+以下为 v1.0.0 使用模拟书签的界面。桌面端可在顶部工具栏打开智能导航和自建服务，手机端请打开「更多操作」。
 
-![桌面首页与置顶书签](docs/screenshots/v100-home.jpg)
+[桌面端原图](docs/screenshots/v100-home.jpg) · [手机端原图](docs/screenshots/v100-mobile.jpg) · [全部截图（含 v0.5.2）](docs/screenshots/)
 
-<details>
-<summary>查看手机端智能导航</summary>
-
-<img src="docs/screenshots/v100-mobile.jpg" width="390" alt="手机端智能导航与动态筛选条件">
-
-</details>
+| 桌面端 · 首页与置顶书签 | 手机端 · 智能导航 |
+| :---: | :---: |
+| [![桌面首页与置顶书签](docs/screenshots/v100-home.jpg)](docs/screenshots/v100-home.jpg) | [![手机端智能导航与动态筛选条件](docs/screenshots/v100-mobile.jpg)](docs/screenshots/v100-mobile.jpg) |
 
 升级前请先确认同步完成并创建备份。参阅 [正式版检查与回退](docs/RELEASE.md) 和 [NAS 备份说明](docs/NAS.md)。
 

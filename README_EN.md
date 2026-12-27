@@ -34,16 +34,13 @@ See [performance checks](docs/PERFORMANCE.md#english) for benchmark and initial 
 
 ## Preview
 
-Captured in Chromium using synthetic bookmarks on the v1.0.0 release candidate. Open Smart navigation and Self-hosted services from the desktop toolbar or the More options menu on mobile.
+These v1.0.0 previews use sample bookmarks. Open Smart navigation and Self-hosted services from the desktop toolbar or the More options menu on mobile.
 
-![Desktop home with pinned links](docs/screenshots/v100-home.jpg)
+[Full-size desktop image](docs/screenshots/v100-home.jpg) · [Full-size mobile image](docs/screenshots/v100-mobile.jpg) · [All screenshots, including v0.5.2](docs/screenshots/)
 
-<details>
-<summary>Mobile smart navigation</summary>
-
-<img src="docs/screenshots/v100-mobile.jpg" width="390" alt="Mobile smart folders and search filters">
-
-</details>
+| Desktop · Home and pinned links | Mobile · Smart navigation |
+| :---: | :---: |
+| [![Desktop home with pinned links](docs/screenshots/v100-home.jpg)](docs/screenshots/v100-home.jpg) | [![Mobile smart folders and search filters](docs/screenshots/v100-mobile.jpg)](docs/screenshots/v100-mobile.jpg) |
 
 Before upgrading, finish syncing and create a backup. See [release checks and rollback](docs/RELEASE.md) and [NAS backup instructions](docs/NAS.md#english).
 
