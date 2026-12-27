@@ -189,3 +189,10 @@ test('bilingual README files cross-link each other and project AGENTS.md exists'
   assert.match(agentsDoc, /npm run deploy:check/);
   assert.match(agentsDoc, /npm run verify/);
 });
+
+test('doctor checks the Node minimum used by the locked Wrangler version', async () => {
+  const {supportsNode} = await import('../scripts/doctor.mjs');
+  assert.equal(supportsNode('22.18.0'),false);
+  assert.equal(supportsNode('22.19.0'),true);
+  assert.equal(supportsNode('24.0.0'),true);
+});

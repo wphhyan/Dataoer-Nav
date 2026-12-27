@@ -39,7 +39,7 @@ async function fixture(t) {
   await writeFile(env.NAV_PASSWORD_FILE, 'fixture-only\n');
   return env;
 }
-const data = { meta:{deviceId:'test'}, links: Array.from({length: 501}, (_,i)=>({id:String(i),url:'https://example.org/'+i})),
+const data = { meta:{deviceId:'test'}, links: Array.from({length: 501}, (_,i)=>({id:String(i),categoryId:'cat',title:'Tool '+i,url:'https://example.org/'+i})),
   categories:[{id:'cat', name:'Tools'}], privateVault:'ciphertext', aiConfig:{apiKey:'excluded'} };
 test('NAS snapshots use authenticated GET, keep over 500 entries, omit AI credentials and never replace earlier files', async t => {
   const env = await fixture(t);
@@ -71,4 +71,23 @@ test('NAS backup fails closed on HTTP, public fallback, no data or denied access
     await assert.rejects(backup(env,async()=>Response.json(body)));
   }
   await assert.rejects(readdir(env.NAV_BACKUP_DIR), {code:'ENOENT'});
+});
+
+test('NAS snapshot reopens through the app parser with private folders protected', async t => {
+  const {parseBackup} = await loadTsModule('src/utils/parseBackup.ts');
+  const env = await fixture(t);
+  const source = {...data, categories: [...data.categories, {id:'parent',name:'Hidden',hidden:true},
+    {id:'nested',name:'Services',parentId:'parent'}],
+    links:[...data.links,{id:'nas',title:'NAS',categoryId:'nested',url:'https://nas.example/',note:'local note',
+      routes:[{id:'route',name:'LAN',url:'http://nas.lan/'}]}]};
+  const saved = await backup(env,async url => Response.json(url.endsWith('whoami')
+    ? {success:true,canWrite:true} : {success:true,data:source}));
+  const parsed = parseBackup(await readFile(join(env.NAV_BACKUP_DIR,saved.name),'utf8'));
+  assert.equal(parsed.links.length,502);
+  assert.equal(parsed.links[0].hidden,false);
+  assert.equal(parsed.links.at(-1).hidden,true);
+  assert.equal(parsed.links.at(-1).routes[0].name,'LAN');
+  assert.equal(parsed.links.at(-1).note,'local note');
+  assert.equal(parsed.aiConfig,undefined);
+  assert.equal(parsed.privateVault,undefined);
 });

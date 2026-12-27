@@ -18,7 +18,7 @@
 ![TypeScript 5.8](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
 ![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
-![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)
+![Node.js 22.19.0+](https://img.shields.io/badge/Node.js-22.19.0%2B-339933?logo=nodedotjs&logoColor=white)
 ![Playwright E2E](https://img.shields.io/badge/Playwright-E2E-2EAD33)
 ![PWA Ready](https://img.shields.io/badge/PWA-Ready-5A0FC8?logo=pwa&logoColor=white)
 [![Extension Manifest V3](https://img.shields.io/badge/Extension-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)](extension/README.md)
@@ -34,44 +34,18 @@ See [performance checks](docs/PERFORMANCE.md#english) for benchmark and initial 
 
 ## Preview
 
-Screenshots captured from a live local build with public sample links and mocked sync data.
+Captured in Chromium using synthetic bookmarks on the v1.0.0 release candidate. Open Smart navigation and Self-hosted services from the desktop toolbar or the More options menu on mobile.
 
-### Home Dashboard
+![Desktop home with pinned links](docs/screenshots/v100-home.jpg)
 
-![Dataoer Nav light home](docs/screenshots/v052-home.png)
+<details>
+<summary>Mobile smart navigation</summary>
 
-Greeting, live clock, site/web search, pinned quick links, and locally persisted recent visits sit at the top. Sidebar categories jump cleanly to exact headings, and the main grid supports detailed cards, simple rows, and compact icon tiles.
+<img src="docs/screenshots/v100-mobile.jpg" width="390" alt="Mobile smart folders and search filters">
 
-| Dark Mode | Multi-Keyword Search & Highlight |
-| :---: | :---: |
-| [![Dark mode home](docs/screenshots/v052-dark.png)](docs/screenshots/v052-dark.png) | [![Search results and one-click clear](docs/screenshots/v052-search.png)](docs/screenshots/v052-search.png) |
+</details>
 
-### Custom Content Width
-
-![Width slider and wide cards](docs/screenshots/v052-wide.png)
-
-Adjust page width live from compact grids to wide cards without layout jitter while dragging; mouse wheel scrolling works across both outer gutters.
-
-### Link & Category Management
-
-| Edit Link | Category Manager |
-| :---: | :---: |
-| [![Link editing, pinning, alternate routes, and AI descriptions](docs/screenshots/v052-edit.png)](docs/screenshots/v052-edit.png) | [![Category sorting, batch selection, hiding, and subcategories](docs/screenshots/v052-categories.png)](docs/screenshots/v052-categories.png) |
-
-### Settings Center
-
-| Site Settings | Appearance & Layout |
-| :---: | :---: |
-| [![Site settings](docs/screenshots/v052-settings.png)](docs/screenshots/v052-settings.png) | [![Layout, cards, and width settings](docs/screenshots/v052-appearance.png)](docs/screenshots/v052-appearance.png) |
-| **AI Assistant** | **Cloud Sync & Data** |
-| [![OpenAI-compatible API and local models](docs/screenshots/v052-ai.png)](docs/screenshots/v052-ai.png) | [![Sync status and passwords](docs/screenshots/v052-data.png)](docs/screenshots/v052-data.png) |
-
-### Mobile
-
-<p align="center">
-  <img src="docs/screenshots/v052-mobile.png" alt="Mobile navigation home" width="300" />
-  <img src="docs/screenshots/v052-mobile-sidebar.png" alt="Mobile category drawer" width="300" />
-</p>
+Before upgrading, finish syncing and create a backup. See [release checks and rollback](docs/RELEASE.md) and [NAS backup instructions](docs/NAS.md#english).
 
 ## Architecture
 
@@ -125,7 +99,7 @@ flowchart LR
 
 ### 💻 Local Development
 
-> Prerequisite: **Node.js 22+ LTS** and npm. Frontend dev and local Worker simulation require **no Cloudflare login**; you only need a Cloudflare account to create KV, set secrets, and deploy.
+> Prerequisite: **Node.js 22.19.0+ LTS** and npm. Frontend dev and local Worker simulation require **no Cloudflare login**; you only need a Cloudflare account to create KV, set secrets, and deploy.
 
 ```bash
 git clone https://github.com/wphhyan/Dataoer-Nav.git
@@ -162,7 +136,7 @@ Flow: **Login → Create KV → Setup `wrangler.local.toml` → Pre-deploy check
 > **Confirm before starting (Agents: ask the user instead of guessing)**
 >
 > - Active Cloudflare account (and zone hosted in the same account if binding a custom domain).
-> - `node -v` is **v22+**.
+> - `node -v` is **v22.19.0+**.
 > - Unique Worker name (default template name is `nav` — confirm it will not overwrite an existing Worker).
 > - How `SYNC_PASSWORD` (and optional `VIEW_PASSWORD`) will be supplied without putting secrets in chat, Git, or command arguments.
 

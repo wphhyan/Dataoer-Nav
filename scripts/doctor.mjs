@@ -13,18 +13,20 @@ import {
   resolveWranglerConfigPath,
 } from './lib/wranglerConfig.mjs';
 
+export function supportsNode(version) {
+  const [major, minor] = version.split('.').map(Number);
+  return major > 22 || (major === 22 && minor >= 19);
+}
+
 export function runDoctor({ cwd = process.cwd(), checkAuth = false, configPath } = {}) {
   const checks = [];
   const add = (id, status, message, hint) => checks.push({ id, status, message, ...(hint ? { hint } : {}) });
 
   // 1. Node.js version
-  const nodeMajor = Number(process.versions.node.split('.')[0]);
-  if (nodeMajor >= 22) {
+  if (supportsNode(process.versions.node)) {
     add('node', 'ok', `Node.js v${process.versions.node}`);
-  } else if (nodeMajor >= 20) {
-    add('node', 'warn', `Node.js v${process.versions.node} (v22+ LTS recommended to match CI)`);
   } else {
-    add('node', 'error', `Node.js v${process.versions.node} is too old`, 'Upgrade to Node.js 22+ LTS.');
+    add('node', 'error', `Node.js v${process.versions.node} is too old`, 'Upgrade to Node.js 22.19.0 or later for Wrangler.');
   }
 
   // 2. Dependencies & Wrangler binary

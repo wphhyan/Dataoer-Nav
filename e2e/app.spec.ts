@@ -1674,8 +1674,7 @@ test('smart and service dialogs fit short and narrow screens', async ({ page }) 
   }
 });
 
-// Release preview capture using only synthetic bookmarks.
-test('capture public release previews', async ({page}) => {
+test('public demo data renders desktop and mobile navigation', async ({page}) => {
   await mockApi(page);
   await page.setViewportSize({width:1280,height:800});
   const categories = ['Engineering','Music library','Home lab'].map((name,i)=>({id:'group'+i,name,icon:['Code','Music','Server'][i]}));
@@ -1689,9 +1688,9 @@ test('capture public release previews', async ({page}) => {
   await page.goto('/');
   await expect(page.locator('#ynav-main-scroll a[data-visit-id="link6"]').first()).toBeVisible();
   async function capture(name:string) {
-    const bytes=await page.screenshot({type:'jpeg',quality:84,animations:'disabled'});
-    const base=bytes.toString('base64');
-    for(let i=0;i<base.length;i+=3000) console.log('NAVPREVIEW_'+name+'_'+i+'_'+base.slice(i,i+3000)+'_END');
+    if (process.env.NAV_CAPTURE_PREVIEWS === '1') {
+      await page.screenshot({ path:'test-results/preview-'+name+'.jpg', quality:84, animations:'disabled' });
+    }
   }
   await capture('home');
   await page.setViewportSize({width:390,height:844});

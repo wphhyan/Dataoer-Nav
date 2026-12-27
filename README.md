@@ -18,7 +18,7 @@
 ![TypeScript 5.8](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
 ![Vite 6](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
-![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)
+![Node.js 22.19.0+](https://img.shields.io/badge/Node.js-22.19.0%2B-339933?logo=nodedotjs&logoColor=white)
 ![Playwright E2E](https://img.shields.io/badge/Playwright-E2E-2EAD33)
 ![PWA Ready](https://img.shields.io/badge/PWA-Ready-5A0FC8?logo=pwa&logoColor=white)
 [![Extension Manifest V3](https://img.shields.io/badge/Extension-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)](extension/README.md)
@@ -34,44 +34,18 @@ Dataoer Nav 是一个运行在 Cloudflare Workers Static Assets 与 Cloudflare K
 
 ## 界面预览
 
-截图来自 v0.5.2 本地实际运行界面，使用公开网站示例链接与模拟同步数据。
+v1.0.0 候选版，使用 Chromium 和模拟书签拍摄。桌面端可在顶部工具栏打开智能导航和自建服务，手机端请打开「更多操作」。
 
-### 导航首页
+![桌面首页与置顶书签](docs/screenshots/v100-home.jpg)
 
-![Dataoer Nav 浅色首页](docs/screenshots/v052-home.png)
+<details>
+<summary>查看手机端智能导航</summary>
 
-大字号时间、站内外搜索、常用链接与最近访问集中在顶部。左侧分类可瞬间定位，主页面支持高密度卡片、简约条状和小图标宫格。
+<img src="docs/screenshots/v100-mobile.jpg" width="390" alt="手机端智能导航与动态筛选条件">
 
-| 深色模式 | 多关键词检索与匹配高亮 |
-| :---: | :---: |
-| [![深色首页](docs/screenshots/v052-dark.png)](docs/screenshots/v052-dark.png) | [![搜索结果与一键清空](docs/screenshots/v052-search.png)](docs/screenshots/v052-search.png) |
+</details>
 
-### 自定义宽度
-
-![宽度滑块与两列长卡片](docs/screenshots/v052-wide.png)
-
-主页面宽度支持紧凑网格到整行长卡片，拖动滑块时保持布局稳定，松开后更新页面。左右空白区均可使用鼠标滚轮浏览主列表。
-
-### 链接与分类管理
-
-| 编辑链接 | 分类管理 |
-| :---: | :---: |
-| [![链接编辑、置顶、备用线路、标签与 AI 简介](docs/screenshots/v052-edit.png)](docs/screenshots/v052-edit.png) | [![分类排序、多选、隐藏与子分类管理](docs/screenshots/v052-categories.png)](docs/screenshots/v052-categories.png) |
-
-### 设置中心
-
-| 网站设置 | 外观与布局 |
-| :---: | :---: |
-| [![网站设置](docs/screenshots/v052-settings.png)](docs/screenshots/v052-settings.png) | [![布局、卡片和宽度设置](docs/screenshots/v052-appearance.png)](docs/screenshots/v052-appearance.png) |
-| **AI 助手** | **云端同步与数据管理** |
-| [![OpenAI 兼容接口和本机模型](docs/screenshots/v052-ai.png)](docs/screenshots/v052-ai.png) | [![同步状态和密码设置](docs/screenshots/v052-data.png)](docs/screenshots/v052-data.png) |
-
-### 移动端
-
-<p align="center">
-  <img src="docs/screenshots/v052-mobile.png" alt="移动端导航首页" width="300" />
-  <img src="docs/screenshots/v052-mobile-sidebar.png" alt="移动端分类菜单" width="300" />
-</p>
+升级前请先确认同步完成并创建备份。参阅 [正式版检查与回退](docs/RELEASE.md) 和 [NAS 备份说明](docs/NAS.md)。
 
 ## 架构与数据流
 
@@ -143,7 +117,7 @@ flowchart LR
 
 ### 💻 本地运行
 
-> 前置环境：**Node.js 22+**（推荐 LTS，与 GitHub Actions CI 一致）和 npm。前端开发与本地 Worker 模拟不需要登录 Cloudflare；只有创建 KV、设置 Secret 和发布时才需要 Cloudflare 账号。
+> 前置环境：**Node.js 22.19.0+**（推荐 LTS，与 GitHub Actions CI 一致）和 npm。前端开发与本地 Worker 模拟不需要登录 Cloudflare；只有创建 KV、设置 Secret 和发布时才需要 Cloudflare 账号。
 
 ```bash
 git clone https://github.com/wphhyan/Dataoer-Nav.git
@@ -183,7 +157,7 @@ npm run test:e2e
 > **开始前确认（Agent 遇到缺失项时先停下来问用户，不要自行猜测）**
 >
 > - 已有可登录的 Cloudflare 账号；如需绑定自定义域名，域名须已托管在同一账号。
-> - 本机 `node -v` 为 **v22 或更高**。
+> - 本机 `node -v` 为 **v22.19.0 或更高**。
 > - 确定 Worker 名称：模板默认是 `nav`，同名部署会覆盖账号里已有的同名 Worker；请先确认或改成唯一名称。
 > - 准备同步密码 `SYNC_PASSWORD`，由用户在终端隐藏输入或保存在密码管理器中，不要发到聊天、写进 Git 或打印到日志；确认是否需要可选的 `VIEW_PASSWORD`。
 > - 是否需要自定义域名；可以先完成部署，之后再绑定。

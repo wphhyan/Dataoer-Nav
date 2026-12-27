@@ -16,7 +16,7 @@ This file defines architecture boundaries, standard workflows, safety guardrails
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm ci` | Install exact locked dependencies (requires Node.js 22+ LTS) |
+| `npm ci` | Install exact locked dependencies (requires Node.js 22.19.0+ LTS) |
 | `npm run doctor` | Check Node, dependencies, lockfile version sync, `.gitignore`, Wrangler config, and build status (`--json`, `--auth`) |
 | `npm run setup` | Create gitignored `wrangler.local.toml` safely without overwriting existing config (`--name`, `--kv-id`, `--custom-domain`, `--non-interactive`, `--force`) |
 | `npm run check` | Run TypeScript typecheck (frontend + Worker), all unit/Worker tests, production Vite build, gzip budgets and benchmark smoke tests |

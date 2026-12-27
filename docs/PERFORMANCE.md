@@ -4,7 +4,7 @@
 
 - 执行 `npm run check`，会在生产构建后自动执行以下两项检查。草稿 PR 及主分支 CI 运行同一命令。
 - `npm run check:assets` 读取 dist/index.html 中直接引用的入口 JS、预加载模块和 CSS，逐个 gzip 后求和。入口 JS 上限 160,000 字节，总计上限 260,000 字节。缺少入口或样式表、超出预算均失败。不计懒加载模块、图标、网络开销或用户背景图。
-- `npm run benchmark` 使用合成书签，分别生成 1,000、5,000 和 10,000 条记录。每项预热一次后取七次中位数，输出毫秒。检查结果数量，时间只作记录。比较性能请固定机器和 Node 版本。
+- `npm run benchmark` 使用合成书签，分别生成 1,000、5,000、10,000 和 50,000 条记录。每项预热一次后取七次中位数，输出毫秒。检查结果数量，时间只作记录。比较性能请固定机器和 Node 版本。
 
 ## 处理范围
 
@@ -15,4 +15,4 @@
 
 ## English
 
-Run `npm run check` to build, enforce the 160,000-byte gzipped entry and 260,000-byte combined initial JS/CSS budgets, and run `npm run benchmark`. The latter checks result counts and reports median milliseconds over seven warm runs on 1k, 5k and 10k synthetic bookmarks. These are algorithm timings, excluding messaging and rendering. Ordinary search and duplicate grouping use workers from 1,000 items. JSON imports use workers from 256 KiB. HTML parsing, smart filters and private searches remain separate.
+Run `npm run check` to build, enforce the 160,000-byte gzipped entry and 260,000-byte combined initial JS/CSS budgets, and run `npm run benchmark`. The latter checks result counts and reports median milliseconds over seven warm runs on 1k, 5k, 10k and 50k synthetic bookmarks. These are algorithm timings, excluding messaging and rendering. Ordinary search and duplicate grouping use workers from 1,000 items. JSON imports use workers from 256 KiB. HTML parsing, smart filters and private searches remain separate.
