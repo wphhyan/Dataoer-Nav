@@ -36,11 +36,15 @@ Dataoer Nav 是一个运行在 Cloudflare Workers Static Assets 与 Cloudflare K
 
 以下为 v1.0.0 使用模拟书签的界面。桌面端可在顶部工具栏打开智能导航和自建服务，手机端请打开「更多操作」。
 
-[桌面端原图](docs/screenshots/v100-home.jpg) · [手机端原图](docs/screenshots/v100-mobile.jpg) · [全部截图（含 v0.5.2）](docs/screenshots/)
-
 | 桌面端 · 首页与置顶书签 | 手机端 · 智能导航 |
 | :---: | :---: |
-| [![桌面首页与置顶书签](docs/screenshots/v100-home.jpg)](docs/screenshots/v100-home.jpg) | [![手机端智能导航与动态筛选条件](docs/screenshots/v100-mobile.jpg)](docs/screenshots/v100-mobile.jpg) |
+| [![桌面首页与置顶书签][desktop-preview]][desktop-preview] | [![手机端智能导航与动态筛选条件][mobile-preview]][mobile-preview] |
+| [打开桌面大图][desktop-preview] · [仓库原图](docs/screenshots/v100-home.jpg) | [打开手机大图][mobile-preview] · [仓库原图](docs/screenshots/v100-mobile.jpg) |
+
+[desktop-preview]: https://cdn.jsdelivr.net/gh/wphhyan/Dataoer-Nav@v1.0.0/docs/screenshots/v100-home.jpg
+[mobile-preview]: https://cdn.jsdelivr.net/gh/wphhyan/Dataoer-Nav@v1.0.0/docs/screenshots/v100-mobile.jpg
+
+预览由 jsDelivr 提供。也可以在[截图目录](docs/screenshots/)查看本版原图和 v0.5.2 的历史截图。
 
 升级前请先确认同步完成并创建备份。参阅 [正式版检查与回退](docs/RELEASE.md) 和 [NAS 备份说明](docs/NAS.md)。
 
