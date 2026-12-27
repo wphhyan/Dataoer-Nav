@@ -1635,3 +1635,68 @@ test('large JSON imports use a background worker and stop at preview', async ({ 
   await expect(modal.getByText('新增链接', {exact:true})).toBeVisible();
   await expect(page.locator('#ynav-main-scroll a[href^="https://fresh.example"]')).toHaveCount(0);
 });
+
+test('batch AI excludes unlocked hidden bookmarks and hidden descendants', async ({page}) => {
+  await mockApi(page);
+  const data = {
+    categories: [...seedData.categories, {id:'hidden',name:'Hidden',icon:'Lock',hidden:true},
+      {id:'child',parentId:'hidden',name:'Child',icon:'Folder'}],
+    links: [...seedData.links, {...seedData.links[0],id:'secret',title:'Sensitive entry',hidden:true,url:'https://secret.example'},
+      {...seedData.links[1],id:'nested',categoryId:'child',title:'Nested entry',url:'https://nested.example'}]
+  };
+  await seedLocalState(page, seedSettings, data);
+  await page.addInitScript(key => localStorage.setItem(key,'fixture-only'), SYNC_PASSWORD_KEY);
+  await page.goto('/');
+  await expect(page.locator('#ynav-main-scroll').getByText('Sensitive entry')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('dialog',{name:'命令面板'}).getByText('AI 批量整理链接',{exact:true}).click();
+  const modal = page.getByRole('dialog',{name:'AI 批量整理链接'});
+  await modal.getByLabel('整理范围').selectOption('all');
+  await expect(modal.getByText(/共匹配 3 条/)).toBeVisible();
+});
+
+test('smart and service dialogs fit short and narrow screens', async ({ page }) => {
+  await mockApi(page);
+  await seedLocalState(page, {...seedSettings,language:'en'});
+  await page.goto('/');
+  for (const [width,height] of [[320,640],[844,390]]) {
+    await page.setViewportSize({width,height});
+    for (const name of ['Smart navigation','Self-hosted services']) {
+      const more = page.getByRole('button',{name:'More options'});
+      await expect(page.locator('.nav-tools').first()).toBeVisible();
+      if (await more.isVisible()) await more.click();
+      await page.getByRole('button',{name}).click();
+      const panel = page.getByRole('dialog',{name});
+      await expect(panel).toBeVisible();
+      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight)).toBeTruthy();
+      await panel.getByRole('button',{name:'Close',exact:true}).click();
+    }
+  }
+});
+
+// Release preview capture using only synthetic bookmarks.
+test('capture public release previews', async ({page}) => {
+  await mockApi(page);
+  await page.setViewportSize({width:1280,height:800});
+  const categories = ['Engineering','Music library','Home lab'].map((name,i)=>({id:'group'+i,name,icon:['Code','Music','Server'][i]}));
+  const titles = ['React','Vite','TypeScript','Tailwind CSS','MDN Web Docs','GitHub','Cloudflare','Figma',
+    'Concert archive','Listening notes','Jazz collection','Symphony guide','Score library','Radio','Recordings','Album covers',
+    'Media server','Storage','Dashboard','Router','Backups','Network monitor','Photos','Documentation'];
+  const links = titles.map((title,order)=>({...seedData.links[0],title,id:'link'+order,categoryId:'group'+Math.floor(order/8),order,
+    url:'https://'+title.toLowerCase().replaceAll(' ','-')+'.example/',description:'',tags:[],pinned:order<4}));
+  await seedLocalState(page,{...seedSettings,navTitle:'Dataoer',language:'en',showClock:false,showGreeting:false,showHitokoto:false,
+    workspaces:[],widgets:{}} as typeof seedSettings,{categories,links});
+  await page.goto('/');
+  await expect(page.locator('#ynav-main-scroll a[data-visit-id="link6"]').first()).toBeVisible();
+  async function capture(name:string) {
+    const bytes=await page.screenshot({type:'jpeg',quality:84,animations:'disabled'});
+    const base=bytes.toString('base64');
+    for(let i=0;i<base.length;i+=3000) console.log('NAVPREVIEW_'+name+'_'+i+'_'+base.slice(i,i+3000)+'_END');
+  }
+  await capture('home');
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'More options'}).click();
+  await page.getByRole('button',{name:'Smart navigation'}).click();
+  await expect(page.getByRole('dialog').getByText('TypeScript',{exact:true})).toBeVisible();
+  await capture('mobile');
+});

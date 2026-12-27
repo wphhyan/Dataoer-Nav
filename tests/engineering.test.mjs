@@ -26,3 +26,25 @@ test('backup parser keeps valid routes and drops dangerous URLs before preview',
   assert.equal(parsed.links.length,1);
   assert.deepEqual(parsed.links[0].routes.map(route => route.name),['LAN']);
 });
+
+test('JSON restore keeps inherited privacy through public name collisions and flat imports', async () => {
+  const { planCategoryImport } = await loadTsModule('src/utils/exportData.ts');
+  const categories = [{id:'p',name:'Work',hidden:true},{id:'dev',name:'Tools',parentId:'p'}];
+  const parsed = parseBackup(JSON.stringify({categories, links:[item('a'),item('b','__private__'),item('c','orphan')]}));
+  assert.deepEqual(parsed.links.map(l => [l.id,l.hidden]), [['a',true],['c',true]]);
+  const existing = [{id:'public',name:'Work'},{id:'child',name:'Tools',parentId:'public'}];
+  const {remappedLinks} = planCategoryImport(existing,parsed.categories,parsed.links);
+  assert.equal(remappedLinks[0].categoryId,'child');
+  assert.equal(remappedLinks[0].hidden,true);
+  assert.equal(existing[1].hidden,undefined);
+});
+
+test('restored links drop arbitrary fields, normalize title and keep ordering', () => {
+  const raw = { ...item('a'), title:12, extra:'ignored', pinned:true, pinnedOrder:0, order:4 };
+  const [link] = parseBackup(JSON.stringify({categories:[{id:'dev',name:'Dev'}],links:[raw]})).links;
+  assert.equal(link.title,raw.url);
+  assert.equal(link.extra,undefined);
+  assert.equal(link.order,4);
+  assert.equal(link.pinnedOrder,0);
+  assert.equal(link.hidden,false);
+});

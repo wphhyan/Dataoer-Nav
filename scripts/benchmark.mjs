@@ -20,7 +20,7 @@ function median(fn, expected) {
 }
 
 console.log('Bookmarks | search | duplicates | single edit diff | JSON parse (median ms)');
-for (const n of [1000, 5000, 10000]) {
+for (const n of [1000, 5000, 10000, 50000]) {
   const links = Array.from({length:n}, (_,i) => ({
     id: String(i), title: 'Bookmark ' + i, url: 'https://example.org/' + (i % (n - 10)),
     categoryId: 'dev', description: 'Documentation', tags: [i % 10 ? 'general' : 'special'], createdAt: i

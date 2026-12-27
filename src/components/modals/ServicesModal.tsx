@@ -43,7 +43,7 @@ export default function ServicesModal({ rows, links, dates, health, ignored, bus
   }
   return <dialog ref={dialog} role="dialog" aria-modal="true" aria-label={t('services.title')}
     onCancel={onClose} onKeyDown={e => e.stopPropagation()}
-    className="m-auto w-[min(94vw,46rem)] rounded-2xl bg-white p-0 text-slate-800 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
+    className="nav-dashboard-dialog m-auto w-[min(94vw,46rem)] rounded-2xl bg-white p-0 text-slate-800 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
     <div className="flex max-h-[88dvh] flex-col gap-3 overflow-auto p-4 text-sm">
       <header className="flex items-center gap-2">
         <Server size={18} className="text-accent"/><h2 className="flex-1 text-base font-semibold">{t('services.title')}</h2>

@@ -945,12 +945,20 @@ function App() {
     setAiBatchOpen(true);
   }, [ensureEditable, setIsSettingsModalOpen]);
 
+  const batchCandidates = useMemo(() => !aiBatchOpen ? [] : visibleLinks.filter(link =>
+    trackableRecentIds?.has(link.id) && (!smartBatch || smartBatch.has(link.id))),
+    [aiBatchOpen, visibleLinks, trackableRecentIds, smartBatch]);
   const handleApplyOrganize = useCallback((accepted: Record<string, LinkOrganizeSuggestion>) => {
     if (!ensureEditable(translate('actions.aiBatch'))) return;
-    const nextLinks = applyOrganizeSuggestions(links, accepted);
+    const allowed = new Set(batchCandidates.map(link => link.id));
+    const targets = new Set(smartContext.categories.map(category => category.id));
+    const safe = Object.fromEntries(Object.entries(accepted).filter(([id, suggestion]) =>
+      allowed.has(id) && (!suggestion.categoryId || targets.has(suggestion.categoryId))));
+    if (!Object.keys(safe).length) return;
+    const nextLinks = applyOrganizeSuggestions(links, safe);
     updateDataForMutations(nextLinks, categories);
-    notify(translate('aiBatch.applied', undefined, { count: Object.keys(accepted).length }), 'success');
-  }, [ensureEditable, links, categories, updateDataForMutations, notify]);
+    notify(translate('aiBatch.applied', undefined, { count: Object.keys(safe).length }), 'success');
+  }, [ensureEditable, links, categories, updateDataForMutations, notify, batchCandidates, smartContext.categories]);
 
   const handleWelcomeFinish = useCallback((action: 'add' | 'import' | null) => {
     setWelcomeOpen(false);
@@ -1760,13 +1768,13 @@ function App() {
       /></Suspense>}
 
       <Suspense fallback={null}>
-        {aiBatchOpen && (
+        {aiBatchOpen && !isReadOnly && !isPrivateView && (
           <AIBatchOrganizeModal
             isOpen={aiBatchOpen}
             onClose={() => { setAiBatchOpen(false); setSmartBatch(null); }}
             config={aiConfig}
-            links={smartBatch ? visibleLinks.filter(l => smartBatch.has(l.id) && trackableRecentIds?.has(l.id)) : visibleLinks}
-            categories={smartBatch ? smartContext.categories : visibleCategories}
+            links={batchCandidates}
+            categories={smartContext.categories}
             onApply={handleApplyOrganize}
             closeOnBackdrop={closeOnBackdrop}
             showTags={showTags}

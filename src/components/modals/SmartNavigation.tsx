@@ -114,7 +114,7 @@ export default function SmartNavigation(props: Props) {
   }
   const canAI = !readOnly && config.provider === 'openai' && isAIConfigReady(config) && !!config.model.trim();
   return <dialog role="dialog" aria-modal="true" ref={dialog} aria-label={t('smart.title')} onCancel={onClose} onKeyDown={e => e.stopPropagation()}
-    className="m-auto w-[min(94vw,46rem)] rounded-2xl bg-white p-0 text-slate-700 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-200">
+    className="nav-dashboard-dialog m-auto w-[min(94vw,46rem)] rounded-2xl bg-white p-0 text-slate-800 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100">
     <div className="flex max-h-[88dvh] flex-col gap-3 overflow-auto p-4 text-sm">
       <header className="flex items-center gap-2">
         <FolderSearch className="text-accent" size={20}/><h2 className="flex-1 font-semibold">{t('smart.title')}</h2>

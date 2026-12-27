@@ -65,6 +65,9 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
     }
   }, [isOpen]);
 
+  // Stop the queue on close or changes to the eligible workspace data.
+  useEffect(() => () => { stopRef.current = true; }, [links, categories]);
+
   const handleStart = async () => {
     if (!ready) return;
     setRunning(true);
@@ -79,6 +82,7 @@ const AIBatchOrganizeModal: React.FC<AIBatchOrganizeModalProps> = ({
       if (stopRef.current) break;
       const link = candidates[index];
       const suggestion = await organizeLinkWithAI(link, categoryOptions, config);
+      if (stopRef.current) break;
       if (suggestion) {
         nextRows.push({
           linkId: link.id,

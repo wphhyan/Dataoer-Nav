@@ -522,3 +522,27 @@
     .bookmark-menu .group:focus-within > div.absolute { position:static; display:block; margin:0; max-width:100%; }
     .mobile-dock > button > svg { width:20px; height:20px; }
 }
+
+/* Keep controls reachable with a phone keyboard or in landscape. */
+.nav-dashboard-dialog button[aria-pressed="true"] {
+    background-color: color-mix(in srgb, rgb(var(--accent-color)) 12%, transparent);
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+@media (max-width: 540px), (max-height: 480px) {
+    dialog.nav-dashboard-dialog {
+        width: 100vw;
+        height: 100dvh;
+        max-width: 100vw;
+        max-height: 100dvh;
+        border-radius: 0;
+    }
+    dialog.nav-dashboard-dialog > div {
+        height: 100%;
+        max-height: 100%;
+        padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+            max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+    .nav-dashboard-dialog header { position: sticky; top: 0; z-index: 1; background: var(--modal-paper); }
+    .nav-dashboard-dialog :is(button, select, input) { min-height: 36px; }
+    .nav-dashboard-dialog input { font-size: 16px; }
+}
