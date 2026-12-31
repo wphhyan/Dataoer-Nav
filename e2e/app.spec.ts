@@ -1699,3 +1699,30 @@ test('public demo data renders desktop and mobile navigation', async ({page}) =>
   await expect(page.getByRole('dialog').getByText('TypeScript',{exact:true})).toBeVisible();
   await capture('mobile');
 });
+
+for (const showClockSeconds of [true, false]) {
+  test('clock highlights only the digit 1 ' + (showClockSeconds ? 'with seconds' : 'without seconds'), async ({ page }) => {
+    await mockApi(page);
+    await seedLocalState(page, { ...seedSettings, dashboardHeaderVersion: 1, showClock: true, showClockSeconds });
+    await page.clock.setFixedTime(new Date(2026, 0, 11, 11, 1, 21));
+    await page.goto('/');
+    const clock = page.locator('.nav-greeting time');
+    const digits = clock.locator('.clock-digit');
+    await expect(clock).toHaveAttribute('datetime', showClockSeconds ? '11:01:21' : '11:01');
+    await expect(digits).toHaveCount(showClockSeconds ? 6 : 4);
+    for (const dark of [false, true]) {
+      await page.evaluate(value => document.documentElement.classList.toggle('dark', value), dark);
+      const normal = await clock.evaluate(el => getComputedStyle(el).color);
+      const red = 'rgb(245, 1, 12)';
+      expect(normal).not.toBe(red);
+      const expected = [red, red, normal, red, normal, red].slice(0, showClockSeconds ? 6 : 4);
+      await expect.poll(() => digits.evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color))).toEqual(expected);
+    }
+    if (showClockSeconds) {
+      await page.clock.setFixedTime(new Date(2026, 0, 11, 12, 10, 10));
+      await expect(clock).toHaveAttribute('datetime', '12:10:10');
+      await expect(digits.nth(1)).not.toHaveCSS('color', 'rgb(245, 1, 12)');
+      await expect(digits.nth(4)).toHaveCSS('color', 'rgb(245, 1, 12)');
+    }
+  });
+}

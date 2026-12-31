@@ -50,27 +50,15 @@ const ClockWidget: React.FC<ClockWidgetProps> = React.memo(({ showSeconds = true
     <>
       <time dateTime={isoTime} aria-label={isoTime}>
         <NumberFlowGroup>
-          <NumberFlow
-            value={hours}
-            trend={1}
-            format={{ minimumIntegerDigits: 2 }}
-          />
-          <NumberFlow
-            prefix=":"
-            value={minutes}
-            trend={1}
-            digits={{ 1: { max: 5 } }}
-            format={{ minimumIntegerDigits: 2 }}
-          />
-          {showSeconds && (
+          {Array.from(isoTime, (digit, index) => digit === ':' ? ':' : (
             <NumberFlow
-              prefix=":"
-              value={seconds}
+              key={index}
+              className={digit === '1' ? 'clock-digit text-[#F5010C]' : 'clock-digit'}
+              value={Number(digit)}
               trend={1}
-              digits={{ 1: { max: 5 } }}
-              format={{ minimumIntegerDigits: 2 }}
+              digits={index === 3 || index === 6 ? { 0: { max: 5 } } : undefined}
             />
-          )}
+          ))}
         </NumberFlowGroup>
       </time>
       <span className="nav-date">{formatDate(time)}</span>
